@@ -80,6 +80,11 @@ class AudioProvider extends ChangeNotifier {
   List<String> _allowedArtistSeparators = List.from(
     AppConstants.defaultAllowedArtistSeparators,
   );
+  List<String> _artistSplitDelimiters = List.from(
+    AppConstants.defaultArtistSplitDelimiters,
+  );
+  int _maxArtistsInFileName = AppConstants.defaultMaxArtistsInFileName;
+  String _artistOverflowSuffix = AppConstants.defaultArtistOverflowSuffix;
   FileAddMode _singleFileAddMode = AppConstants.defaultSingleFileAddMode;
   FileAddMode _directoryAddMode = AppConstants.defaultDirectoryAddMode;
 
@@ -108,8 +113,67 @@ class AudioProvider extends ChangeNotifier {
 
   String get artistSeparator => _allowedArtistSeparators.first;
 
+  List<String> get artistSplitDelimiters =>
+      List.unmodifiable(_artistSplitDelimiters);
+
+  bool get isDefaultArtistSplitDelimiters => listEquals(
+    _artistSplitDelimiters,
+    AppConstants.defaultArtistSplitDelimiters,
+  );
+
+  int get maxArtistsInFileName => _maxArtistsInFileName;
+
+  String get artistOverflowSuffix => _artistOverflowSuffix;
+
   FileAddMode get singleFileAddMode => _singleFileAddMode;
   FileAddMode get directoryAddMode => _directoryAddMode;
+
+  void setArtistSplitDelimiters(Iterable<String> delimiters) {
+    final sanitized = AppConstants.sanitizeArtistSplitDelimiters(delimiters);
+    if (listEquals(_artistSplitDelimiters, sanitized)) return;
+    _artistSplitDelimiters = sanitized;
+    for (final file in _files) {
+      file.artistSplitDelimiters = List<String>.from(_artistSplitDelimiters);
+    }
+    if (_sortCriteria == 'artist') {
+      _sortFiles(_sortCriteria);
+    }
+    _updateNewFileNames();
+    notifyListeners();
+  }
+
+  bool addArtistSplitDelimiter(String delimiter) {
+    if (!AppConstants.isValidArtistSplitDelimiter(delimiter)) return false;
+    if (_artistSplitDelimiters.contains(delimiter)) return false;
+    setArtistSplitDelimiters([..._artistSplitDelimiters, delimiter]);
+    return true;
+  }
+
+  void removeArtistSplitDelimiter(String delimiter) {
+    if (!_artistSplitDelimiters.contains(delimiter)) return;
+    final next = List<String>.from(_artistSplitDelimiters)..remove(delimiter);
+    setArtistSplitDelimiters(next);
+  }
+
+  void resetArtistSplitDelimiters() {
+    setArtistSplitDelimiters(AppConstants.defaultArtistSplitDelimiters);
+  }
+
+  void setMaxArtistsInFileName(int value) {
+    if (!AppConstants.isValidMaxArtistsInFileName(value)) return;
+    if (_maxArtistsInFileName == value) return;
+    _maxArtistsInFileName = value;
+    _updateNewFileNames();
+    notifyListeners();
+  }
+
+  void setArtistOverflowSuffix(String suffix) {
+    if (!AppConstants.isValidArtistOverflowSuffix(suffix)) return;
+    if (_artistOverflowSuffix == suffix) return;
+    _artistOverflowSuffix = suffix;
+    _updateNewFileNames();
+    notifyListeners();
+  }
 
   void setAllowedArtistSeparators(Iterable<String> separators) {
     final sanitized = AppConstants.sanitizeAllowedArtistSeparators(separators);
@@ -190,7 +254,9 @@ class AudioProvider extends ChangeNotifier {
       if (file.status == ProcessingStatus.success && file.metadata != null) {
         file.newFileName = MetadataService.formatNewFileName(
           artist: file.namingArtist,
+          artistPartsOverride: file.namingArtistParts,
           albumArtist: file.albumArtist,
+          albumArtistPartsOverride: file.albumArtistParts,
           title: file.title,
           album: file.album,
           track: file.track,
@@ -202,6 +268,9 @@ class AudioProvider extends ChangeNotifier {
           untitledTrack: _untitledTrack,
           artistSeparator: artistSeparator,
           allowedArtistSeparators: _allowedArtistSeparators,
+          artistSplitDelimiters: _artistSplitDelimiters,
+          maxArtistsInFileName: _maxArtistsInFileName,
+          artistOverflowSuffix: _artistOverflowSuffix,
           currentFileName: file.originalFileName,
           index: i + 1,
         );
@@ -350,6 +419,7 @@ class AudioProvider extends ChangeNotifier {
             extension: p.extension(path),
             size: stat.size,
             modified: stat.modified,
+            artistSplitDelimiters: _artistSplitDelimiters,
           ),
         );
       }
@@ -527,6 +597,18 @@ class AudioProvider extends ChangeNotifier {
     String? fallbackTrackArtist,
     String? fallbackAlbumArtist,
   }) {
+    final rawTrack = artists?.rawTrackArtists ?? const <String>[];
+    final rawAlbum = artists?.rawAlbumArtists ?? const <String>[];
+    final normalizedFallbackTrack = _normalizeNullableText(fallbackTrackArtist);
+    final normalizedFallbackAlbum = _normalizeNullableText(fallbackAlbumArtist);
+
+    file.rawTagTrackArtists = rawTrack.isNotEmpty
+        ? List<String>.from(rawTrack)
+        : (normalizedFallbackTrack != null ? [normalizedFallbackTrack] : null);
+    file.rawTagAlbumArtists = rawAlbum.isNotEmpty
+        ? List<String>.from(rawAlbum)
+        : (normalizedFallbackAlbum != null ? [normalizedFallbackAlbum] : null);
+
     file.tagTrackArtist = _normalizeNullableText(
       artists?.trackArtist ?? fallbackTrackArtist,
     );

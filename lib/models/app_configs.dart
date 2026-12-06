@@ -13,6 +13,9 @@ class AppConfigs {
   final FileFilter filter;
   final List<String> allowedArtistSeparators;
   final String artistSeparator;
+  final List<String> artistSplitDelimiters;
+  final int maxArtistsInFileName;
+  final String artistOverflowSuffix;
   final FileAddMode singleFileAddMode;
   final FileAddMode directoryAddMode;
   final bool sidebarExpanded;
@@ -38,6 +41,9 @@ class AppConfigs {
     required this.filter,
     required this.allowedArtistSeparators,
     required this.artistSeparator,
+    required this.artistSplitDelimiters,
+    required this.maxArtistsInFileName,
+    required this.artistOverflowSuffix,
     required this.singleFileAddMode,
     required this.directoryAddMode,
     required this.sidebarExpanded,
@@ -65,6 +71,9 @@ class AppConfigs {
       filter: AppConstants.defaultFileFilter,
       allowedArtistSeparators: AppConstants.defaultAllowedArtistSeparators,
       artistSeparator: AppConstants.defaultArtistSeparator,
+      artistSplitDelimiters: AppConstants.defaultArtistSplitDelimiters,
+      maxArtistsInFileName: AppConstants.defaultMaxArtistsInFileName,
+      artistOverflowSuffix: AppConstants.defaultArtistOverflowSuffix,
       singleFileAddMode: AppConstants.defaultSingleFileAddMode,
       directoryAddMode: AppConstants.defaultDirectoryAddMode,
       sidebarExpanded: AppConstants.defaultSidebarExpanded,
@@ -97,6 +106,15 @@ class AppConfigs {
       allowedArtistSeparatorsRaw,
       legacySeparator: artistSeparatorRaw,
     );
+    final artistSplitDelimiters = _parseArtistSplitDelimiters(
+      json['artistSplitDelimiters'],
+    );
+    final maxArtistsInFileName = _parseMaxArtistsInFileName(
+      json['maxArtistsInFileName'],
+    );
+    final artistOverflowSuffix = _parseArtistOverflowSuffix(
+      json['artistOverflowSuffix'],
+    );
     final singleFileAddModeRaw = json['singleFileAddMode'];
     final directoryAddModeRaw = json['directoryAddMode'];
     final sidebarExpandedRaw = json['sidebarExpanded'];
@@ -126,6 +144,9 @@ class AppConfigs {
       filter: _parseFilter(filterRaw),
       allowedArtistSeparators: allowedArtistSeparators,
       artistSeparator: allowedArtistSeparators.first,
+      artistSplitDelimiters: artistSplitDelimiters,
+      maxArtistsInFileName: maxArtistsInFileName,
+      artistOverflowSuffix: artistOverflowSuffix,
       singleFileAddMode: _parseFileAddMode(
         singleFileAddModeRaw,
         AppConstants.defaultSingleFileAddMode,
@@ -181,6 +202,9 @@ class AppConfigs {
       'filter': filter.name,
       'allowedArtistSeparators': allowedArtistSeparators,
       'artistSeparator': artistSeparator,
+      'artistSplitDelimiters': artistSplitDelimiters,
+      'maxArtistsInFileName': maxArtistsInFileName,
+      'artistOverflowSuffix': artistOverflowSuffix,
       'singleFileAddMode': singleFileAddMode.name,
       'directoryAddMode': directoryAddMode.name,
       'sidebarExpanded': sidebarExpanded,
@@ -298,6 +322,34 @@ class AppConfigs {
     return AppConstants.defaultAllowedArtistSeparators;
   }
 
+  static List<String> _parseArtistSplitDelimiters(Object? raw) {
+    if (raw is List) {
+      final parsed = raw.whereType<String>().toList();
+      return AppConstants.sanitizeArtistSplitDelimiters(parsed);
+    }
+    return List<String>.from(AppConstants.defaultArtistSplitDelimiters);
+  }
+
+  static int _parseMaxArtistsInFileName(Object? raw) {
+    final parsed = switch (raw) {
+      int value => value,
+      num value => value.round(),
+      String value => int.tryParse(value),
+      _ => null,
+    };
+    if (parsed != null && AppConstants.isValidMaxArtistsInFileName(parsed)) {
+      return parsed;
+    }
+    return AppConstants.defaultMaxArtistsInFileName;
+  }
+
+  static String _parseArtistOverflowSuffix(Object? raw) {
+    if (raw is String && AppConstants.isValidArtistOverflowSuffix(raw)) {
+      return raw;
+    }
+    return AppConstants.defaultArtistOverflowSuffix;
+  }
+
   static TranscodeOutputFormat _parseTranscodeOutputFormat(Object? raw) {
     if (raw is String) {
       for (final v in TranscodeOutputFormat.values) {
@@ -407,6 +459,9 @@ class AppConfigs {
         other.filter == filter &&
         listEquals(other.allowedArtistSeparators, allowedArtistSeparators) &&
         other.artistSeparator == artistSeparator &&
+        listEquals(other.artistSplitDelimiters, artistSplitDelimiters) &&
+        other.maxArtistsInFileName == maxArtistsInFileName &&
+        other.artistOverflowSuffix == artistOverflowSuffix &&
         other.singleFileAddMode == singleFileAddMode &&
         other.directoryAddMode == directoryAddMode &&
         other.sidebarExpanded == sidebarExpanded &&
@@ -434,6 +489,9 @@ class AppConfigs {
     filter,
     Object.hashAll(allowedArtistSeparators),
     artistSeparator,
+    Object.hashAll(artistSplitDelimiters),
+    maxArtistsInFileName,
+    artistOverflowSuffix,
     singleFileAddMode,
     directoryAddMode,
     sidebarExpanded,

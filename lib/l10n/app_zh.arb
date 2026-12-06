@@ -143,7 +143,30 @@
   "addModeAppend": "叠加到列表",
   "addModeReplace": "替换现有列表",
   "artistSeparator": "艺术家分隔符",
-  "artistSeparatorSubtitle": "用于拆分标签中的多位艺术家。当前符号生成新文件名；其余选中符号用于识别已有文件名并保留不改。点击符号设为当前，再点取消。",
+  "artistSeparatorSubtitle": "当前符号用于生成新文件名；其余选中符号用于识别已有文件名并保留不改。点击符号设为当前，再点取消。",
+  "artistSplitDelimiters": "艺术家识别分隔符",
+  "artistSplitDelimitersSubtitle": "用于从音频标签中拆分多位艺术家（如 /、;、feat.）。支持自定义符号；清空后仅按标签原生多值拆分。",
+  "artistSplitDelimiterHint": "输入自定义符号（如 , 或 feat.）",
+  "artistSplitDelimiterAdd": "添加",
+  "artistSplitDelimiterReset": "恢复默认",
+  "artistSplitDelimiterEmpty": "当前无自定义分隔符，仅按标签原生多值拆分",
+  "artistSplitDelimiterInvalid": "请输入非空白且不含换行符的符号",
+  "artistSplitDelimiterDuplicate": "该分隔符已存在",
+  "maxArtistsInFileName": "文件名艺术家上限",
+  "maxArtistsInFileNameSubtitle": "限制生成文件名时最多保留的艺术家数量，避免多位合作者导致文件名过长。",
+  "maxArtistsUnlimited": "不限制",
+  "artistOverflowSuffix": "超出时的替代符号",
+  "artistOverflowSuffixNone": "仅截断",
+  "maxArtistsPreview": "示例：{preview}",
+  "@maxArtistsPreview": {
+    "placeholders": {
+      "preview": {
+        "type": "String"
+      }
+    }
+  },
+  "scrollTabsLeft": "向左滚动分类",
+  "scrollTabsRight": "向右滚动分类",
   "artistSeparatorActive": "用于生成文件名：{separator}",
   "@artistSeparatorActive": {
     "placeholders": {

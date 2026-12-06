@@ -1,0 +1,155 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+import 'package:remusic/l10n/app_localizations.dart';
+import 'package:remusic/providers/audio_provider.dart';
+import 'package:remusic/providers/theme_provider.dart';
+import 'package:remusic/providers/transcode_provider.dart';
+import 'package:remusic/screens/settings_page.dart';
+import 'package:remusic/widgets/common/category_tab_bar.dart';
+
+Widget _buildTestApp({
+  required AudioProvider audioProvider,
+  required ThemeController themeController,
+  required TranscodeProvider transcodeProvider,
+}) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: audioProvider),
+      ChangeNotifierProvider.value(value: themeController),
+      ChangeNotifierProvider.value(value: transcodeProvider),
+    ],
+    child: const MaterialApp(
+      locale: Locale('zh'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: SettingsPage(),
+    ),
+  );
+}
+
+void main() {
+  testWidgets(
+    'SettingsPage switches categories and edits custom artist settings',
+    (tester) async {
+      final audioProvider = AudioProvider();
+      final themeController = ThemeController();
+      final transcodeProvider = TranscodeProvider();
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          audioProvider: audioProvider,
+          themeController: themeController,
+          transcodeProvider: transcodeProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Starts on Appearance category.
+      expect(find.text('主题模式'), findsOneWidget);
+      expect(find.text('艺术家识别分隔符'), findsNothing);
+
+      // Switch to Rename settings category.
+      await tester.tap(find.text('重命名设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('艺术家识别分隔符'), findsOneWidget);
+      expect(find.text('文件名艺术家上限'), findsOneWidget);
+      expect(find.text('主题模式'), findsNothing);
+
+      // Add a custom delimiter.
+      await tester.enterText(find.byType(TextField), 'feat.');
+      await tester.tap(find.text('添加'));
+      await tester.pumpAndSettle();
+
+      expect(audioProvider.artistSplitDelimiters, contains('feat.'));
+      expect(find.text('feat.'), findsOneWidget);
+      expect(find.text('恢复默认'), findsOneWidget);
+
+      // Reset back to defaults.
+      await tester.tap(find.text('恢复默认'));
+      await tester.pumpAndSettle();
+      expect(audioProvider.artistSplitDelimiters, isNot(contains('feat.')));
+
+      // Verify default max artists preview and switch overflow suffix.
+      expect(find.text('示例：Artist A_Artist B…'), findsOneWidget);
+      await tester.ensureVisible(find.text('等'));
+      await tester.tap(find.text('等'));
+      await tester.pumpAndSettle();
+      expect(audioProvider.artistOverflowSuffix, '等');
+      expect(find.text('示例：Artist A_Artist B等'), findsOneWidget);
+
+      // Switch to unlimited hides overflow suffix choices and updates preview.
+      await tester.ensureVisible(find.text('不限制'));
+      await tester.tap(find.text('不限制'));
+      await tester.pumpAndSettle();
+      expect(audioProvider.maxArtistsInFileName, 0);
+      expect(find.text('超出时的替代符号'), findsNothing);
+      expect(find.text('示例：Artist A_Artist B_Artist C'), findsOneWidget);
+
+      // Switch to Transcode settings category.
+      await tester.ensureVisible(find.text('转码设置'));
+      await tester.tap(find.text('转码设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('启用三角概率密度抖动'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CategoryTabBar shows scroll arrows and supports wheel scroll on overflow',
+    (tester) async {
+      var selected = 0;
+      final items = List.generate(
+        6,
+        (index) => CategoryTabItem<int>(
+          value: index,
+          icon: Icons.tune,
+          label: 'Category $index',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 260,
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return CategoryTabBar<int>(
+                      items: items,
+                      selectedValue: selected,
+                      onChanged: (value) => setState(() => selected = value),
+                      scrollLeftTooltip: 'Left',
+                      scrollRightTooltip: 'Right',
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Overflows to the right initially: right arrow shown, left arrow hidden.
+      expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_left), findsNothing);
+
+      // Click right chevron to scroll horizontally.
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+
+      // Mouse wheel scroll works without error and shifts scroll offset.
+      final center = tester.getCenter(find.byType(CategoryTabBar<int>));
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(center));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+    },
+  );
+}

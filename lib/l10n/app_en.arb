@@ -143,7 +143,30 @@
   "addModeAppend": "Append to list",
   "addModeReplace": "Replace existing list",
   "artistSeparator": "Artist separator",
-  "artistSeparatorSubtitle": "Splits multiple artists in tags. The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.",
+  "artistSeparatorSubtitle": "The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.",
+  "artistSplitDelimiters": "Artist recognition delimiters",
+  "artistSplitDelimitersSubtitle": "Splits multiple artists from audio tags (e.g. /, ;, feat.). Custom symbols are supported; when empty, only native multi-value tags are split.",
+  "artistSplitDelimiterHint": "Enter custom delimiter (e.g. , or feat.)",
+  "artistSplitDelimiterAdd": "Add",
+  "artistSplitDelimiterReset": "Reset defaults",
+  "artistSplitDelimiterEmpty": "No custom delimiters — splitting native multi-value tags only",
+  "artistSplitDelimiterInvalid": "Enter a non-blank symbol without line breaks",
+  "artistSplitDelimiterDuplicate": "This delimiter already exists",
+  "maxArtistsInFileName": "Max artists in filename",
+  "maxArtistsInFileNameSubtitle": "Limits how many artists appear in generated filenames to prevent overly long names.",
+  "maxArtistsUnlimited": "Unlimited",
+  "artistOverflowSuffix": "Overflow suffix",
+  "artistOverflowSuffixNone": "Truncate only",
+  "maxArtistsPreview": "Preview: {preview}",
+  "@maxArtistsPreview": {
+    "placeholders": {
+      "preview": {
+        "type": "String"
+      }
+    }
+  },
+  "scrollTabsLeft": "Scroll tabs left",
+  "scrollTabsRight": "Scroll tabs right",
   "artistSeparatorActive": "Used in filenames: {separator}",
   "@artistSeparatorActive": {
     "placeholders": {

@@ -713,8 +713,104 @@ abstract class AppLocalizations {
   /// No description provided for @artistSeparatorSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Splits multiple artists in tags. The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.'**
+  /// **'The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.'**
   String get artistSeparatorSubtitle;
+
+  /// No description provided for @artistSplitDelimiters.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist recognition delimiters'**
+  String get artistSplitDelimiters;
+
+  /// No description provided for @artistSplitDelimitersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Splits multiple artists from audio tags (e.g. /, ;, feat.). Custom symbols are supported; when empty, only native multi-value tags are split.'**
+  String get artistSplitDelimitersSubtitle;
+
+  /// No description provided for @artistSplitDelimiterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter custom delimiter (e.g. , or feat.)'**
+  String get artistSplitDelimiterHint;
+
+  /// No description provided for @artistSplitDelimiterAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get artistSplitDelimiterAdd;
+
+  /// No description provided for @artistSplitDelimiterReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset defaults'**
+  String get artistSplitDelimiterReset;
+
+  /// No description provided for @artistSplitDelimiterEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No custom delimiters — splitting native multi-value tags only'**
+  String get artistSplitDelimiterEmpty;
+
+  /// No description provided for @artistSplitDelimiterInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a non-blank symbol without line breaks'**
+  String get artistSplitDelimiterInvalid;
+
+  /// No description provided for @artistSplitDelimiterDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'This delimiter already exists'**
+  String get artistSplitDelimiterDuplicate;
+
+  /// No description provided for @maxArtistsInFileName.
+  ///
+  /// In en, this message translates to:
+  /// **'Max artists in filename'**
+  String get maxArtistsInFileName;
+
+  /// No description provided for @maxArtistsInFileNameSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits how many artists appear in generated filenames to prevent overly long names.'**
+  String get maxArtistsInFileNameSubtitle;
+
+  /// No description provided for @maxArtistsUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get maxArtistsUnlimited;
+
+  /// No description provided for @artistOverflowSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'Overflow suffix'**
+  String get artistOverflowSuffix;
+
+  /// No description provided for @artistOverflowSuffixNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Truncate only'**
+  String get artistOverflowSuffixNone;
+
+  /// No description provided for @maxArtistsPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview: {preview}'**
+  String maxArtistsPreview(String preview);
+
+  /// No description provided for @scrollTabsLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll tabs left'**
+  String get scrollTabsLeft;
+
+  /// No description provided for @scrollTabsRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll tabs right'**
+  String get scrollTabsRight;
 
   /// No description provided for @artistSeparatorActive.
   ///
