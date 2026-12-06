@@ -1,6 +1,8 @@
 import 'package:http/http.dart' as http;
 import 'package:remusic/constants.dart';
 import 'package:remusic/models/lyric_document.dart';
+import 'package:remusic/services/lyrics/amll_ttml_db_source.dart';
+import 'package:remusic/services/lyrics/kugou_lyrics_source.dart';
 import 'package:remusic/services/lyrics/lrclib_lyrics_source.dart';
 import 'package:remusic/services/lyrics/lyrics_matcher.dart';
 import 'package:remusic/services/lyrics/lyrics_source.dart';
@@ -20,6 +22,8 @@ class LyricsRepository {
         <LyricsSource>[
           NeteaseLyricsSource(client: sharedClient, timeout: timeout),
           QqMusicLyricsSource(client: sharedClient, timeout: timeout),
+          KugouLyricsSource(client: sharedClient, timeout: timeout),
+          AmllTtmlDbSource(client: sharedClient, timeout: timeout),
           LrclibLyricsSource(client: sharedClient, timeout: timeout),
         ];
     _sourcesById = {for (final source in resolvedSources) source.id: source};

@@ -47,8 +47,8 @@ class LyricsItemCard extends StatelessWidget {
       LyricSourceId.netease => l10n.lyricsSourceNetease,
       LyricSourceId.qq => l10n.lyricsSourceQq,
       LyricSourceId.lrclib => l10n.lyricsSourceLrclib,
-      LyricSourceId.kugou => 'Kugou',
-      LyricSourceId.amll => 'AMLL',
+      LyricSourceId.kugou => l10n.lyricsSourceKugou,
+      LyricSourceId.amll => l10n.lyricsSourceAmll,
     };
   }
 

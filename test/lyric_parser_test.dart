@@ -266,7 +266,7 @@ void main() {
           {
             'type': 0,
             'lyricContent': [
-              ['ro', 'man'],
+              [' ro ', '', 'man  '],
               ['two'],
             ],
           },
@@ -320,6 +320,52 @@ void main() {
       expect(document.lines.last.startMs, 6000);
       expect(document.lines.last.endMs, 8000);
       expect(document.lines.last.syllables.single.startMs, 6100);
+    });
+
+    test(
+      'extracts nested background spans without polluting the main line',
+      () {
+        final document = parse('''
+<tt xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>
+  <p begin="1s" end="5s">
+    <span begin="1s" end="2s">Main</span>
+    <span ttm:role="x-bg" begin="2.2s" end="3.5s">
+      <span begin="2.2s" end="2.5s">Back</span><span begin="2.5s" end="3s">ground</span>
+      <span ttm:role="x-translation">背景</span>
+    </span>
+    <span begin="3.5s" end="4s">line</span>
+    <span ttm:role="x-roman">main roman</span>
+  </p>
+</div></body></tt>''');
+        expect(document.lines, hasLength(2));
+        final main = document.lines.first;
+        expect(main.isBackgroundVocal, isFalse);
+        expect(main.originalText, 'Mainline');
+        expect(main.romanizationText, 'main roman');
+        expect(main.syllables.map((s) => s.text), ['Main', 'line']);
+        final background = document.lines.last;
+        expect(background.isBackgroundVocal, isTrue);
+        expect(background.startMs, 2200);
+        expect(background.endMs, 3500);
+        expect(background.originalText, 'Background');
+        expect(background.translationText, '背景');
+        expect(background.syllables.map((s) => s.text), ['Back', 'ground']);
+      },
+    );
+
+    test('infers nested background timing from syllables', () {
+      final document = parse(
+        '<tt xmlns:ttm="urn:x"><p begin="1s" end="4s">'
+        '<span ttm:role="x-bg"><span begin="1.5s" end="2s">Echo</span></span>'
+        '<span begin="3s" end="3.5s">Main</span></p></tt>',
+      );
+      final background = document.lines.firstWhere(
+        (line) => line.isBackgroundVocal,
+      );
+      expect(background.startMs, 1500);
+      expect(background.endMs, 2000);
+      expect(background.originalText, 'Echo');
+      expect(document.lines.first.originalText, 'Main');
     });
 
     test('preserves inline spaces between English TTML word spans', () {

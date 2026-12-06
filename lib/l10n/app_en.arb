@@ -377,6 +377,8 @@
   "lyricsSourceNetease": "NetEase Cloud Music",
   "lyricsSourceQq": "QQ Music",
   "lyricsSourceLrclib": "LRCLIB",
+  "lyricsSourceKugou": "Kugou Music",
+  "lyricsSourceAmll": "AMLL-TTML-DB",
   "lyricsSourceMoveUp": "Move up",
   "lyricsSourceMoveDown": "Move down",
   "lyricsSourceKeepOne": "Keep at least one online source"

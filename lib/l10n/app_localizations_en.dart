@@ -865,6 +865,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lyricsSourceLrclib => 'LRCLIB';
 
   @override
+  String get lyricsSourceKugou => 'Kugou Music';
+
+  @override
+  String get lyricsSourceAmll => 'AMLL-TTML-DB';
+
+  @override
   String get lyricsSourceMoveUp => 'Move up';
 
   @override

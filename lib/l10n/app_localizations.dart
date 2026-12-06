@@ -1682,6 +1682,18 @@ abstract class AppLocalizations {
   /// **'LRCLIB'**
   String get lyricsSourceLrclib;
 
+  /// No description provided for @lyricsSourceKugou.
+  ///
+  /// In en, this message translates to:
+  /// **'Kugou Music'**
+  String get lyricsSourceKugou;
+
+  /// No description provided for @lyricsSourceAmll.
+  ///
+  /// In en, this message translates to:
+  /// **'AMLL-TTML-DB'**
+  String get lyricsSourceAmll;
+
   /// No description provided for @lyricsSourceMoveUp.
   ///
   /// In en, this message translates to:

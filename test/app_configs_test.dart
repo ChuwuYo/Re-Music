@@ -350,6 +350,23 @@ void main() {
       expect(invalid.lyricSortAscending, AppConstants.defaultSortAscending);
     });
 
+    test('accepts and preserves Kugou and AMLL enabled sources', () {
+      final config = AppConfigs.fromJson({
+        'lyricEnabledSources': ['amll', 'kugou', 'amll', 'lrclib'],
+      });
+      expect(config.lyricEnabledSources, [
+        LyricSourceId.amll,
+        LyricSourceId.kugou,
+        LyricSourceId.lrclib,
+      ]);
+      expect(config.toJson()['lyricEnabledSources'], [
+        'amll',
+        'kugou',
+        'lrclib',
+      ]);
+      expect(AppConfigs.fromJson(config.toJson()), config);
+    });
+
     test('reads, sanitizes, and serializes valid lyrics settings', () {
       final config = AppConfigs.fromJson({
         'lyricSaveTarget': 'both',

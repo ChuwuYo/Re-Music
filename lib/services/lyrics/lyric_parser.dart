@@ -816,7 +816,16 @@ class LyricParser {
           final values = <String>[];
           for (final row in rows) {
             if (row is List) {
-              values.add(row.map((v) => v.toString()).join(joiner).trim());
+              if (type == 0) {
+                values.add(
+                  row
+                      .map((v) => v.toString().trim())
+                      .where((value) => value.isNotEmpty)
+                      .join(' '),
+                );
+              } else {
+                values.add(row.map((v) => v.toString()).join(joiner).trim());
+              }
             }
           }
           if (type == 1) {
@@ -852,20 +861,179 @@ class LyricParser {
       if (begin == null) continue;
       final end = _parseTtmlTime(attributes['end']);
       final duration = _parseTtmlTime(attributes['dur']);
+      final inner = match.group(2)!;
+      if (attributes['ttm:role'] == 'x-bg') {
+        lines.add(
+          _parseTtmlContent(
+            inner,
+            begin: begin,
+            end: end ?? (duration == null ? null : begin + duration),
+            isBackgroundVocal: true,
+          ),
+        );
+        continue;
+      }
+      final backgrounds = _extractBackgroundSpans(inner);
+      if (backgrounds.isEmpty) {
+        lines.add(
+          _parseTtmlContent(
+            inner,
+            begin: begin,
+            end: end ?? (duration == null ? null : begin + duration),
+            isBackgroundVocal: false,
+          ),
+        );
+        continue;
+      }
+      final paragraphEnd = end ?? (duration == null ? null : begin + duration);
       lines.add(
         _parseTtmlContent(
-          match.group(2)!,
+          _removeXmlRanges(inner, backgrounds),
           begin: begin,
-          end: end ?? (duration == null ? null : begin + duration),
-          isBackgroundVocal: attributes['ttm:role'] == 'x-bg',
+          end: paragraphEnd,
+          isBackgroundVocal: false,
         ),
       );
+      for (final background in backgrounds) {
+        final backgroundAttributes = _readXmlAttributes(
+          inner.substring(background.start, background.openEnd),
+        );
+        final backgroundContent = inner.substring(
+          background.contentStart,
+          background.contentEnd,
+        );
+        final backgroundLine = _parseTtmlContent(
+          backgroundContent,
+          begin: _parseTtmlTime(backgroundAttributes['begin']) ?? begin,
+          end: null,
+          isBackgroundVocal: true,
+        );
+        final inferredBegin = backgroundLine.syllables.isNotEmpty
+            ? backgroundLine.syllables.first.startMs
+            : backgroundLine.startMs;
+        final inferredEnd = backgroundLine.syllables.isNotEmpty
+            ? backgroundLine.syllables.last.endMs
+            : _parseTtmlTime(backgroundAttributes['end']) ??
+                  (_parseTtmlTime(backgroundAttributes['dur']) == null
+                      ? paragraphEnd
+                      : inferredBegin +
+                            _parseTtmlTime(backgroundAttributes['dur'])!);
+        final finalBegin =
+            _parseTtmlTime(backgroundAttributes['begin']) ?? inferredBegin;
+        lines.add(
+          backgroundLine.copyWith(
+            startMs: finalBegin,
+            endMs:
+                _parseTtmlTime(backgroundAttributes['end']) ??
+                (_parseTtmlTime(backgroundAttributes['dur']) == null
+                    ? inferredEnd
+                    : finalBegin +
+                          _parseTtmlTime(backgroundAttributes['dur'])!),
+            isBackgroundVocal: true,
+          ),
+        );
+      }
     }
     _stableSort(lines);
     return LyricDocument(
       metadata: LyricMetadata(source: source, rawFormat: LyricFormat.ttml),
       lines: List<LyricLine>.unmodifiable(lines),
     );
+  }
+
+  static final RegExp _ttmlSpanOpen = RegExp(
+    r'<\s*span\b([^>]*)>',
+    caseSensitive: false,
+  );
+  static final RegExp _ttmlSpanClose = RegExp(
+    r'<\s*/\s*span\s*>',
+    caseSensitive: false,
+  );
+
+  /// Finds balanced background spans so nested spans cannot truncate a block.
+  static List<
+    ({int start, int openEnd, int contentStart, int contentEnd, int end})
+  >
+  _extractBackgroundSpans(String content) {
+    final result =
+        <
+          ({int start, int openEnd, int contentStart, int contentEnd, int end})
+        >[];
+    final openTags =
+        <({int start, int openEnd, int contentStart, String attributes})>[];
+    final tags = <({int start, int end, bool closing, String attributes})>[];
+    for (final match in _ttmlSpanOpen.allMatches(content)) {
+      final rawAttrs = match.group(1)!;
+      if (rawAttrs.trimRight().endsWith('/')) {
+        // Ignore self-closing <span .../> so the open-tag stack stays balanced.
+        continue;
+      }
+      tags.add((
+        start: match.start,
+        end: match.end,
+        closing: false,
+        attributes: rawAttrs,
+      ));
+    }
+    for (final match in _ttmlSpanClose.allMatches(content)) {
+      tags.add((
+        start: match.start,
+        end: match.end,
+        closing: true,
+        attributes: '',
+      ));
+    }
+    tags.sort((a, b) => a.start.compareTo(b.start));
+    for (final tag in tags) {
+      if (!tag.closing) {
+        openTags.add((
+          start: tag.start,
+          openEnd: tag.end,
+          contentStart: tag.end,
+          attributes: tag.attributes,
+        ));
+        continue;
+      }
+      if (openTags.isEmpty) continue;
+      final open = openTags.removeLast();
+      final attributes = _readXmlAttributes(open.attributes);
+      if (attributes['ttm:role'] == 'x-bg') {
+        final outerBackground = openTags.any(
+          (parent) =>
+              _readXmlAttributes(parent.attributes)['ttm:role'] == 'x-bg',
+        );
+        if (outerBackground) continue;
+        result.add((
+          start: open.start,
+          openEnd: open.openEnd,
+          contentStart: open.contentStart,
+          contentEnd: tag.start,
+          end: tag.end,
+        ));
+      }
+    }
+    result.sort((a, b) {
+      final byStart = a.start.compareTo(b.start);
+      if (byStart != 0) return byStart;
+      return b.end.compareTo(a.end);
+    });
+    return result;
+  }
+
+  static String _removeXmlRanges(
+    String content,
+    List<({int start, int openEnd, int contentStart, int contentEnd, int end})>
+    ranges,
+  ) {
+    final buffer = StringBuffer();
+    var cursor = 0;
+    for (final range in ranges) {
+      if (range.start < cursor) continue;
+      buffer.write(content.substring(cursor, range.start));
+      cursor = range.end;
+    }
+    buffer.write(content.substring(cursor));
+    return buffer.toString();
   }
 
   static LyricLine _parseTtmlContent(

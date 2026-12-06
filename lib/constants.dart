@@ -30,11 +30,15 @@ class AppConstants {
   static const List<LyricSourceId> defaultLyricSourceOrder = [
     LyricSourceId.netease,
     LyricSourceId.qq,
+    LyricSourceId.kugou,
+    LyricSourceId.amll,
     LyricSourceId.lrclib,
   ];
   static const List<LyricSourceId> availableLyricSources = [
     LyricSourceId.netease,
     LyricSourceId.qq,
+    LyricSourceId.kugou,
+    LyricSourceId.amll,
     LyricSourceId.lrclib,
   ];
   static const Duration lyricRequestTimeout = Duration(seconds: 10);
@@ -45,6 +49,37 @@ class AppConstants {
   static const String lrclibUserAgent =
       'ReMusic/0.2.5 (https://github.com/ChuwuYo/Re-Music)';
   static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
+  static const List<int> krcDecryptKey = [
+    0x40,
+    0x47,
+    0x61,
+    0x77,
+    0x5E,
+    0x32,
+    0x74,
+    0x47,
+    0x51,
+    0x36,
+    0x31,
+    0x2D,
+    0xCE,
+    0xD2,
+    0x6E,
+    0x69,
+  ];
+  static const String krcMagicHeader = 'krc1';
+  static const List<String> amllIndexUrls = [
+    'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/metadata/raw-lyrics-index.jsonl',
+    'https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/metadata/raw-lyrics-index.jsonl',
+  ];
+  static const List<String> amllRawLyricBaseUrls = [
+    'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/raw-lyrics/',
+    'https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/raw-lyrics/',
+  ];
+  static const Duration amllIndexCacheTtl = Duration(hours: 24);
+  static const Duration amllIndexFailureCooldown = Duration(seconds: 60);
+  static const String amllIndexCacheFileName = 'remusic_amll_ttml_index.jsonl';
+  static const double amllMinSearchScore = 0.25;
   static const LyricItemFilter defaultLyricItemFilter = LyricItemFilter.all;
   static const String defaultLyricSortCriteria = 'name';
   static const double settingHelpTooltipMaxWidth = 280.0;

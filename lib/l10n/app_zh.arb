@@ -377,6 +377,8 @@
   "lyricsSourceNetease": "网易云音乐",
   "lyricsSourceQq": "QQ 音乐",
   "lyricsSourceLrclib": "LRCLIB",
+  "lyricsSourceKugou": "酷狗音乐",
+  "lyricsSourceAmll": "AMLL-TTML-DB",
   "lyricsSourceMoveUp": "上移优先级",
   "lyricsSourceMoveDown": "下移优先级",
   "lyricsSourceKeepOne": "至少保留一个在线歌词源"

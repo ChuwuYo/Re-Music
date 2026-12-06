@@ -840,6 +840,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricsSourceLrclib => 'LRCLIB';
 
   @override
+  String get lyricsSourceKugou => '酷狗音乐';
+
+  @override
+  String get lyricsSourceAmll => 'AMLL-TTML-DB';
+
+  @override
   String get lyricsSourceMoveUp => '上移优先级';
 
   @override
