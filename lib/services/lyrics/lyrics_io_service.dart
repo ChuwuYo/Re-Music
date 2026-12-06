@@ -155,7 +155,7 @@ class LyricsIoService {
         genre: existing?.genre,
         pictures: existing?.pictures ?? const [],
       );
-      await at.AudioTags.write(audioFilePath, updatedTag);
+      await MetadataService.writeTag(audioFilePath, updatedTag);
     }
 
     String? writtenSidecarPath;

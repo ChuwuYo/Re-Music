@@ -176,6 +176,8 @@ void main() {
 
       expect(
         io.writtenTexts['/music/a.flac'],
+        '[ti:晴天]\n[ar:周杰伦]\n[by:NetEase Cloud Music]\n'
+        '[re:${AppConstants.appName}]\n[ve:${AppConstants.appVersion}]\n'
         '[00:01.00]故事的[00:01.50]小黄花[00:02.00]\n'
         '[00:01.00]Little yellow flower',
       );
@@ -218,9 +220,24 @@ void main() {
           score: 0.96,
         );
 
-        expect(io.writtenTexts['/music/c.mp3'], '[00:34.00]Look at the stars');
+        expect(
+          io.writtenTexts['/music/c.mp3'],
+          '[ti:Yellow]\n[ar:Coldplay]\n[by:LRCLIB]\n'
+          '[re:${AppConstants.appName}]\n[ve:${AppConstants.appVersion}]\n'
+          '[00:34.00]Look at the stars',
+        );
         expect(provider.items.single.status, LyricItemStatus.saved);
         expect(provider.items.single.effectiveSyncType, LyricSyncType.line);
+
+        // Disabling metadata headers omits header tags cleanly.
+        provider.setIncludeMetadataHeaders(false);
+        await provider.applyDocumentToItem(
+          '/music/c.mp3',
+          doc,
+          sourceId: LyricSourceId.lrclib,
+          score: 0.96,
+        );
+        expect(io.writtenTexts['/music/c.mp3'], '[00:34.00]Look at the stars');
       },
     );
   });

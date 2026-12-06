@@ -347,7 +347,11 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       );
     }
 
-    final formatted = provider.formatPreview(_previewDocument!);
+    final formatted = provider.formatPreview(
+      _previewDocument!,
+      item: widget.item,
+      sourceId: _selected?.candidate.sourceId,
+    );
     return SingleChildScrollView(
       child: SelectableText(
         formatted,

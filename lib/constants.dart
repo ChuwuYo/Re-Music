@@ -14,6 +14,7 @@ class AppConstants {
       LyricSaveTarget.embedded;
   static const LyricConflictPolicy defaultLyricConflictPolicy =
       LyricConflictPolicy.skipVerbatim;
+  static const bool defaultLyricIncludeMetadataHeaders = true;
   static const List<LyricTrackType> defaultLyricTrackOrder = [
     LyricTrackType.original,
     LyricTrackType.translation,
@@ -44,8 +45,10 @@ class AppConstants {
   static const Duration lyricRequestTimeout = Duration(seconds: 10);
   static const int lyricSearchLimit = 10;
   static const int lyricBatchConcurrency = 3;
+  static const int lyricMaxAutoFetchAttempts = 8;
+  static const int lyricMaxAutoFetchPerSource = 2;
   static const double lyricMinAutoMatchScore = 0.55;
-  static const double lyricMatchPriorityTieDelta = 0.02;
+  static const double lyricHighConfidenceMatchScore = 0.85;
   static const String lrclibUserAgent =
       'ReMusic/0.2.5 (https://github.com/ChuwuYo/Re-Music)';
   static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
@@ -459,6 +462,7 @@ class AppConstants {
   static const String programFilesPath = 'program files';
   static const String windowsAppsPath = 'windowsapps';
   static const String appName = 'ReMusic';
+  static const String appVersion = '0.2.5';
 
   /// UI 尺寸常量
   static const double defaultMenuWidth = 260.0;

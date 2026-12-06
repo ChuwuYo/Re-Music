@@ -1652,6 +1652,18 @@ abstract class AppLocalizations {
   /// **'Overwrite all'**
   String get lyricsConflictOverwrite;
 
+  /// No description provided for @lyricsIncludeMetadataHeaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Include lyric metadata headers'**
+  String get lyricsIncludeMetadataHeaders;
+
+  /// No description provided for @lyricsIncludeMetadataHeadersHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Writes standard header tags (title, artist, album, source, and ReMusic version) at the top of saved lyrics.'**
+  String get lyricsIncludeMetadataHeadersHelp;
+
   /// No description provided for @lyricsSources.
   ///
   /// In en, this message translates to:
@@ -1661,7 +1673,7 @@ abstract class AppLocalizations {
   /// No description provided for @lyricsSourcesHelp.
   ///
   /// In en, this message translates to:
-  /// **'Enabled sources are queried in parallel; higher priority sources win near-ties.'**
+  /// **'Searches enabled sources in parallel; among high-confidence matches, prefers verbatim lyrics first, then this source order.'**
   String get lyricsSourcesHelp;
 
   /// No description provided for @lyricsSourceNetease.

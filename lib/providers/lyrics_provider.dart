@@ -44,6 +44,8 @@ class LyricsProvider with ChangeNotifier {
     AppConstants.defaultLyricTrackOrder,
   );
   LyricConflictPolicy _conflictPolicy = AppConstants.defaultLyricConflictPolicy;
+  bool _includeMetadataHeaders =
+      AppConstants.defaultLyricIncludeMetadataHeaders;
   List<LyricSourceId> _enabledSources = List<LyricSourceId>.from(
     AppConstants.defaultLyricSourceOrder,
   );
@@ -62,6 +64,7 @@ class LyricsProvider with ChangeNotifier {
   List<LyricTrackType> get trackOrder =>
       List<LyricTrackType>.unmodifiable(_trackOrder);
   LyricConflictPolicy get conflictPolicy => _conflictPolicy;
+  bool get includeMetadataHeaders => _includeMetadataHeaders;
   List<LyricSourceId> get enabledSources =>
       List<LyricSourceId>.unmodifiable(_enabledSources);
   LyricItemFilter get filter => _filter;
@@ -77,6 +80,7 @@ class LyricsProvider with ChangeNotifier {
     outputFormat: _outputFormat,
     translationLayout: _translationLayout,
     trackOrder: _trackOrder,
+    includeMetadataHeaders: _includeMetadataHeaders,
   );
 
   bool get canStart => !_isBusy && _items.isNotEmpty;
@@ -130,6 +134,12 @@ class LyricsProvider with ChangeNotifier {
   void setConflictPolicy(LyricConflictPolicy policy) {
     if (_conflictPolicy == policy) return;
     _conflictPolicy = policy;
+    notifyListeners();
+  }
+
+  void setIncludeMetadataHeaders(bool value) {
+    if (_includeMetadataHeaders == value) return;
+    _includeMetadataHeaders = value;
     notifyListeners();
   }
 
@@ -415,15 +425,58 @@ class LyricsProvider with ChangeNotifier {
             album: item.album,
             durationMs: item.durationMs,
           );
-    return _repository.searchAll(query, enabledSources: _enabledSources);
+    return _repository.searchAll(
+      query,
+      enabledSources: _enabledSources,
+      preferVerbatim: _outputFormat != LyricOutputFormat.lineLrc,
+    );
   }
 
   Future<LyricDocument?> fetchCandidateDocument(LyricCandidate candidate) {
     return _repository.fetchLyrics(candidate);
   }
 
-  String formatPreview(LyricDocument document) {
-    return LyricFormatter.format(document, options: formatOptions);
+  String formatPreview(
+    LyricDocument document, {
+    LyricTaskItem? item,
+    LyricSourceId? sourceId,
+  }) {
+    final enriched = _enrichDocumentMetadata(
+      document,
+      item: item,
+      sourceId: sourceId,
+    );
+    return LyricFormatter.format(enriched, options: formatOptions);
+  }
+
+  LyricDocument _enrichDocumentMetadata(
+    LyricDocument document, {
+    LyricTaskItem? item,
+    LyricSourceId? sourceId,
+  }) {
+    final meta = document.metadata;
+    final resolvedTitle = (meta.title?.trim().isNotEmpty ?? false)
+        ? meta.title!.trim()
+        : item?.displayTitle;
+    final resolvedArtist = (meta.artist?.trim().isNotEmpty ?? false)
+        ? meta.artist!.trim()
+        : (item != null && item.artists.isNotEmpty
+              ? item.artists.join(' / ')
+              : null);
+    final resolvedAlbum = (meta.album?.trim().isNotEmpty ?? false)
+        ? meta.album!.trim()
+        : (item != null && item.album.trim().isNotEmpty
+              ? item.album.trim()
+              : null);
+    final resolvedSource = sourceId?.name ?? meta.source;
+    return document.copyWith(
+      metadata: meta.copyWith(
+        title: resolvedTitle,
+        artist: resolvedArtist,
+        album: resolvedAlbum,
+        source: resolvedSource,
+      ),
+    );
   }
 
   Future<void> applyDocumentToItem(
@@ -445,7 +498,12 @@ class LyricsProvider with ChangeNotifier {
     double? score,
   }) async {
     final item = _items[index];
-    final formatted = LyricFormatter.format(document, options: formatOptions);
+    final enriched = _enrichDocumentMetadata(
+      document,
+      item: item,
+      sourceId: sourceId,
+    );
+    final formatted = LyricFormatter.format(enriched, options: formatOptions);
     final writtenSidecar = await _ioService.writeLyrics(
       audioFilePath: item.filePath,
       formattedText: formatted,

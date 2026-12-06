@@ -849,11 +849,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lyricsConflictOverwrite => 'Overwrite all';
 
   @override
+  String get lyricsIncludeMetadataHeaders => 'Include lyric metadata headers';
+
+  @override
+  String get lyricsIncludeMetadataHeadersHelp =>
+      'Writes standard header tags (title, artist, album, source, and ReMusic version) at the top of saved lyrics.';
+
+  @override
   String get lyricsSources => 'Online sources';
 
   @override
   String get lyricsSourcesHelp =>
-      'Enabled sources are queried in parallel; higher priority sources win near-ties.';
+      'Searches enabled sources in parallel; among high-confidence matches, prefers verbatim lyrics first, then this source order.';
 
   @override
   String get lyricsSourceNetease => 'NetEase Cloud Music';

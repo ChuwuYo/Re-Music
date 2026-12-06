@@ -325,6 +325,10 @@ void main() {
         missing.lyricConflictPolicy,
         AppConstants.defaultLyricConflictPolicy,
       );
+      expect(
+        missing.lyricIncludeMetadataHeaders,
+        AppConstants.defaultLyricIncludeMetadataHeaders,
+      );
       expect(missing.lyricEnabledSources, AppConstants.defaultLyricSourceOrder);
       expect(missing.lyricFilter, AppConstants.defaultLyricItemFilter);
       expect(missing.lyricSortCriteria, AppConstants.defaultLyricSortCriteria);
@@ -336,6 +340,7 @@ void main() {
         'lyricTranslationLayout': 'invalid',
         'lyricTrackOrder': ['invalid'],
         'lyricConflictPolicy': 'invalid',
+        'lyricIncludeMetadataHeaders': 'not_bool',
         'lyricEnabledSources': ['unknown'],
         'lyricFilter': 'invalid',
         'lyricSortCriteria': 'unknown',
@@ -344,6 +349,10 @@ void main() {
       expect(invalid.lyricSaveTarget, AppConstants.defaultLyricSaveTarget);
       expect(invalid.lyricOutputFormat, AppConstants.defaultLyricOutputFormat);
       expect(invalid.lyricTrackOrder, AppConstants.defaultLyricTrackOrder);
+      expect(
+        invalid.lyricIncludeMetadataHeaders,
+        AppConstants.defaultLyricIncludeMetadataHeaders,
+      );
       expect(invalid.lyricEnabledSources, AppConstants.defaultLyricSourceOrder);
       expect(invalid.lyricFilter, AppConstants.defaultLyricItemFilter);
       expect(invalid.lyricSortCriteria, AppConstants.defaultLyricSortCriteria);
@@ -374,6 +383,7 @@ void main() {
         'lyricTranslationLayout': 'slashInline',
         'lyricTrackOrder': ['translation', 'romanization'],
         'lyricConflictPolicy': 'overwrite',
+        'lyricIncludeMetadataHeaders': false,
         'lyricEnabledSources': ['qq', 'netease', 'qq'],
         'lyricFilter': 'lineOnly',
         'lyricSortCriteria': 'artist',
@@ -390,6 +400,7 @@ void main() {
         LyricTrackType.romanization,
       ]);
       expect(config.lyricConflictPolicy, LyricConflictPolicy.overwrite);
+      expect(config.lyricIncludeMetadataHeaders, isFalse);
       expect(config.lyricEnabledSources, [
         LyricSourceId.qq,
         LyricSourceId.netease,
@@ -408,6 +419,7 @@ void main() {
         'romanization',
       ]);
       expect(json['lyricConflictPolicy'], 'overwrite');
+      expect(json['lyricIncludeMetadataHeaders'], isFalse);
       expect(json['lyricEnabledSources'], ['qq', 'netease']);
       expect(json['lyricFilter'], 'lineOnly');
       expect(json['lyricSortCriteria'], 'artist');

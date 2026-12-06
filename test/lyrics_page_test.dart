@@ -130,16 +130,17 @@ void main() {
       await tester.tap(find.byTooltip('手动搜词'));
       await tester.pumpAndSettle();
 
+      const expectedOutput =
+          '[ti:晴天]\n[ar:周杰伦]\n[al:叶惠美]\n[by:NetEase Cloud Music]\n'
+          '[re:${AppConstants.appName}]\n[ve:${AppConstants.appVersion}]\n'
+          '[00:01.00]故事的[00:01.50]小黄花[00:02.00]';
       expect(find.text('手动匹配歌词'), findsOneWidget);
-      expect(find.text('[00:01.00]故事的[00:01.50]小黄花[00:02.00]'), findsOneWidget);
+      expect(find.text(expectedOutput), findsOneWidget);
 
       await tester.tap(find.text('应用并保存'));
       await tester.pumpAndSettle();
 
-      expect(
-        io.written['/music/sunny.flac'],
-        '[00:01.00]故事的[00:01.50]小黄花[00:02.00]',
-      );
+      expect(io.written['/music/sunny.flac'], expectedOutput);
       expect(find.text('逐字'), findsOneWidget);
       expect(find.text('已保存'), findsOneWidget);
     },

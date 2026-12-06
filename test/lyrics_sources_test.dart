@@ -402,8 +402,25 @@ void main() {
     });
 
     test(
-      'fetchBestMatch upgrades to verbatim candidate within close score',
+      'fetchBestMatch prefers verbatim and source priority within high-confidence tier',
       () async {
+        const verbatimDoc = LyricDocument(
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 2000,
+              originalText: '逐字歌词',
+              syllables: [
+                LyricSyllable(startMs: 1000, endMs: 1500, text: '逐字'),
+                LyricSyllable(startMs: 1500, endMs: 2000, text: '歌词'),
+              ],
+            ),
+          ],
+        );
+        const lineDoc = LyricDocument(
+          lines: [LyricLine(startMs: 1000, originalText: '行级歌词')],
+        );
+
         final repo = LyricsRepository(
           sources: [
             _StubSource(
@@ -418,9 +435,7 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => const LyricDocument(
-                lines: [LyricLine(startMs: 1000, originalText: '行级歌词')],
-              ),
+              onFetch: (_) async => lineDoc,
             ),
             _StubSource(
               id: LyricSourceId.qq,
@@ -430,37 +445,183 @@ void main() {
                   id: 'qq-verbatim',
                   title: '晴天',
                   artists: ['周杰伦'],
+                  durationMs: 274000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => verbatimDoc,
+            ),
+            _StubSource(
+              id: LyricSourceId.kugou,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.kugou,
+                  id: 'kg-verbatim-perfect',
+                  title: '晴天',
+                  artists: ['周杰伦'],
                   durationMs: 269000,
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => const LyricDocument(
-                lines: [
-                  LyricLine(
-                    startMs: 1000,
-                    endMs: 2000,
-                    originalText: '逐字歌词',
-                    syllables: [
-                      LyricSyllable(startMs: 1000, endMs: 1500, text: '逐字'),
-                      LyricSyllable(startMs: 1500, endMs: 2000, text: '歌词'),
-                    ],
-                  ),
-                ],
-              ),
+              onFetch: (_) async => verbatimDoc,
             ),
           ],
         );
 
+        // NetEase returns line-only; QQ (priority #2, high-confidence 0.97)
+        // beats Kugou (priority #3, score 1.0) because both are high-confidence verbatim.
         final match = await repo.fetchBestMatch(
           const LyricSearchQuery(
             title: '晴天',
             artists: ['周杰伦'],
             durationMs: 269000,
           ),
+          enabledSources: const [
+            LyricSourceId.netease,
+            LyricSourceId.qq,
+            LyricSourceId.kugou,
+          ],
         );
         expect(match, isNotNull);
         expect(match!.candidate.sourceId, LyricSourceId.qq);
         expect(match.document!.syncType, LyricSyncType.verbatim);
+
+        // In line-only mode (preferVerbatim: false), priority #1 NetEase wins immediately.
+        final lineOnlyMatch = await repo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: '晴天',
+            artists: ['周杰伦'],
+            durationMs: 269000,
+          ),
+          enabledSources: const [
+            LyricSourceId.netease,
+            LyricSourceId.qq,
+            LyricSourceId.kugou,
+          ],
+          preferVerbatim: false,
+        );
+        expect(lineOnlyMatch, isNotNull);
+        expect(lineOnlyMatch!.candidate.sourceId, LyricSourceId.netease);
+      },
+    );
+
+    test(
+      'fetchBestMatch keeps high-confidence line lyric instead of downgrading to fuzzy wrong-artist verbatim',
+      () async {
+        const lineDoc = LyricDocument(
+          lines: [LyricLine(startMs: 1000, originalText: '鹿乃准确行级')],
+        );
+        const verbatimDoc = LyricDocument(
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 2000,
+              originalText: '错歌手逐字',
+              syllables: [
+                LyricSyllable(startMs: 1000, endMs: 2000, text: '错歌手逐字'),
+              ],
+            ),
+          ],
+        );
+        final repo = LyricsRepository(
+          sources: [
+            _StubSource(
+              id: LyricSourceId.netease,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: 'kano-exact-line',
+                  title: '天ノ弱',
+                  artists: ['鹿乃'],
+                  durationMs: 185000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => lineDoc,
+            ),
+            _StubSource(
+              id: LyricSourceId.kugou,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.kugou,
+                  id: 'wrong-artist-verbatim',
+                  title: '天ノ弱',
+                  artists: ['初音ミク'],
+                  durationMs: 185000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => verbatimDoc,
+            ),
+          ],
+        );
+
+        final match = await repo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: '天ノ弱',
+            artists: ['鹿乃'],
+            durationMs: 185000,
+          ),
+          enabledSources: const [LyricSourceId.netease, LyricSourceId.kugou],
+          preferVerbatim: true,
+        );
+        expect(match, isNotNull);
+        expect(match!.candidate.id, 'kano-exact-line');
+      },
+    );
+
+    test(
+      'fetchBestMatch falls back to highest-priority source when no verbatim exists',
+      () async {
+        const lineDoc = LyricDocument(
+          lines: [LyricLine(startMs: 1000, originalText: '行级歌词')],
+        );
+        final repo = LyricsRepository(
+          sources: [
+            _StubSource(
+              id: LyricSourceId.lrclib,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.lrclib,
+                  id: 'lrc-first',
+                  title: '晴天',
+                  artists: ['周杰伦'],
+                  durationMs: 273000,
+                  hasVerbatimHint: false,
+                ),
+              ],
+              onFetch: (_) async => lineDoc,
+            ),
+            _StubSource(
+              id: LyricSourceId.netease,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: 'ne-line',
+                  title: '晴天',
+                  artists: ['周杰伦'],
+                  durationMs: 269000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => lineDoc,
+            ),
+          ],
+        );
+
+        // User put LRCLIB #1 and NetEase #2; NetEase is checked first for verbatim
+        // but only yields line-level, so LRCLIB (#1 source) wins the line fallback.
+        final match = await repo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: '晴天',
+            artists: ['周杰伦'],
+            durationMs: 269000,
+          ),
+          enabledSources: const [LyricSourceId.lrclib, LyricSourceId.netease],
+          preferVerbatim: true,
+        );
+        expect(match, isNotNull);
+        expect(match!.candidate.sourceId, LyricSourceId.lrclib);
       },
     );
 

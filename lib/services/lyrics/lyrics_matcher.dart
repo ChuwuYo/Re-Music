@@ -193,12 +193,20 @@ class LyricsMatcher {
     return previous[b.length];
   }
 
-  /// Ranks candidates by score, using provider priority, verbatim hint, then
-  /// raw score to break ties within [AppConstants.lyricMatchPriorityTieDelta].
+  /// Ranks candidates using two confidence tiers:
+  /// 1. High-confidence matches (`score >= highConfidenceScore`)
+  /// 2. Eligible fuzzy matches (`minScore <= score < highConfidenceScore`)
+  /// 3. Below-threshold results (`score < minScore`)
+  ///
+  /// Within tier 1 and tier 2, strictly honors [preferVerbatim] (verbatim hint
+  /// first), then [sourcePriority], then raw score descending.
   static List<LyricMatchResult> rankCandidates(
     LyricSearchQuery query,
     Iterable<LyricCandidate> candidates, {
     List<LyricSourceId> sourcePriority = AppConstants.defaultLyricSourceOrder,
+    bool preferVerbatim = true,
+    double minScore = AppConstants.lyricMinAutoMatchScore,
+    double highConfidenceScore = AppConstants.lyricHighConfidenceMatchScore,
   }) {
     final priority = sourcePriority.toList();
     final results = candidates
@@ -215,19 +223,31 @@ class LyricsMatcher {
       return index < 0 ? priority.length : index;
     }
 
+    int matchTier(double value) {
+      if (value >= highConfidenceScore) return 2;
+      if (value >= minScore) return 1;
+      return 0;
+    }
+
     results.sort((a, b) {
-      final difference = a.score - b.score;
-      if (difference.abs() > AppConstants.lyricMatchPriorityTieDelta) {
-        return difference < 0 ? 1 : -1;
+      final aTier = matchTier(a.score);
+      final bTier = matchTier(b.score);
+      if (aTier != bTier) return bTier.compareTo(aTier);
+
+      if (aTier > 0) {
+        if (preferVerbatim &&
+            a.candidate.hasVerbatimHint != b.candidate.hasVerbatimHint) {
+          return a.candidate.hasVerbatimHint ? -1 : 1;
+        }
+        final aPriority = priorityIndex(a.candidate.sourceId);
+        final bPriority = priorityIndex(b.candidate.sourceId);
+        if (aPriority != bPriority) return aPriority - bPriority;
       }
+
+      if (a.score != b.score) return a.score < b.score ? 1 : -1;
       final aPriority = priorityIndex(a.candidate.sourceId);
       final bPriority = priorityIndex(b.candidate.sourceId);
-      if (aPriority != bPriority) return aPriority - bPriority;
-      if (a.candidate.hasVerbatimHint != b.candidate.hasVerbatimHint) {
-        return a.candidate.hasVerbatimHint ? -1 : 1;
-      }
-      if (a.score != b.score) return a.score < b.score ? 1 : -1;
-      return 0;
+      return aPriority - bPriority;
     });
     return results;
   }

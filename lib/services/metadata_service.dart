@@ -5,6 +5,7 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:audiotags/audiotags.dart' as at;
 import '../constants.dart';
 import 'artist_name_service.dart';
+import 'file_service.dart';
 import 'mp3_artist_tag_parser.dart';
 import 'vorbis_artist_tag_parser.dart';
 
@@ -49,6 +50,171 @@ class ExtendedTagDetails {
 }
 
 class MetadataService {
+  static const int _flacRepairChunkBytes = 65536;
+  static const int _flacMaxMetadataBlocks = 256;
+
+  /// Writes audio tags via `audiotags` and repairs FLAC `last_metadata_block`
+  /// header flags that `lofty 0.18.2` can leave cleared during in-place padding
+  /// rewrites.
+  static Future<void> writeTag(String filePath, at.Tag tag) async {
+    await at.AudioTags.write(filePath, tag);
+    await repairFlacLastMetadataBlockFlag(filePath);
+  }
+
+  /// Ensures a FLAC metadata block chain ending at a valid audio frame sync
+  /// (`0xFF 0xF8`/`0xFF 0xF9`) marks only the final metadata block with `isLast`.
+  /// Returns `true` if a corrupted flag was repaired, `false` if untouched.
+  static Future<bool> repairFlacLastMetadataBlockFlag(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) return false;
+
+    final patches = await _detectFlacLastBlockFlagPatches(file);
+    if (patches.isEmpty) return false;
+
+    final tempPath =
+        '$filePath.remusic-flac-fix.${DateTime.now().microsecondsSinceEpoch}.tmp';
+    final tempFile = File(tempPath);
+    try {
+      await _copyWithBytePatches(file, tempFile, patches);
+      await FileService.replaceFileAtomically(tempPath, filePath);
+      return true;
+    } catch (_) {
+      if (await tempFile.exists()) {
+        try {
+          await tempFile.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  static bool _isFlacFrameSync(int b0, int b1) {
+    return b0 == 0xFF && (b1 & 0xFE) == 0xF8;
+  }
+
+  static Future<Map<int, int>> _detectFlacLastBlockFlagPatches(
+    File file,
+  ) async {
+    final raf = await file.open(mode: FileMode.read);
+    try {
+      final fileLength = await raf.length();
+      if (fileLength < 42) return const {};
+
+      var flacOffset = 0;
+      final head = await raf.read(10);
+      if (head.length < 4) return const {};
+      if (head.length == 10 &&
+          head[0] == 0x49 &&
+          head[1] == 0x44 &&
+          head[2] == 0x33) {
+        final id3Size =
+            ((head[6] & 0x7F) << 21) |
+            ((head[7] & 0x7F) << 14) |
+            ((head[8] & 0x7F) << 7) |
+            (head[9] & 0x7F);
+        final hasFooter = (head[5] & 0x10) != 0;
+        flacOffset = 10 + id3Size + (hasFooter ? 10 : 0);
+        if (flacOffset + 42 > fileLength) return const {};
+      }
+
+      await raf.setPosition(flacOffset);
+      final magic = await raf.read(4);
+      if (magic.length != 4 ||
+          magic[0] != 0x66 ||
+          magic[1] != 0x4C ||
+          magic[2] != 0x61 ||
+          magic[3] != 0x43) {
+        return const {};
+      }
+
+      final blocks = <({int offset, int headerByte})>[];
+      var offset = flacOffset + 4;
+      var reachedAudioBoundary = false;
+
+      while (offset + 4 <= fileLength &&
+          blocks.length < _flacMaxMetadataBlocks) {
+        await raf.setPosition(offset);
+        final header = await raf.read(4);
+        if (header.length != 4) return const {};
+        final b0 = header[0];
+        final b1 = header[1];
+        if (blocks.isNotEmpty && _isFlacFrameSync(b0, b1)) {
+          reachedAudioBoundary = true;
+          break;
+        }
+        final type = b0 & 0x7F;
+        final length = (b1 << 16) | (header[2] << 8) | header[3];
+        if (blocks.isEmpty && (type != 0 || length != 34)) return const {};
+        if (blocks.isNotEmpty && (type < 1 || type > 6)) return const {};
+
+        final nextOffset = offset + 4 + length;
+        if (nextOffset > fileLength) return const {};
+        blocks.add((offset: offset, headerByte: b0));
+        offset = nextOffset;
+
+        if ((b0 & 0x80) != 0) {
+          if (offset == fileLength) {
+            reachedAudioBoundary = true;
+            break;
+          }
+          if (offset + 2 <= fileLength) {
+            await raf.setPosition(offset);
+            final peek = await raf.read(2);
+            if (peek.length == 2 && _isFlacFrameSync(peek[0], peek[1])) {
+              reachedAudioBoundary = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!reachedAudioBoundary || blocks.isEmpty) return const {};
+
+      final patches = <int, int>{};
+      for (var i = 0; i < blocks.length; i++) {
+        final block = blocks[i];
+        final expected = i == blocks.length - 1
+            ? (block.headerByte | 0x80)
+            : (block.headerByte & 0x7F);
+        if (expected != block.headerByte) {
+          patches[block.offset] = expected;
+        }
+      }
+      return patches;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  static Future<void> _copyWithBytePatches(
+    File source,
+    File target,
+    Map<int, int> patches,
+  ) async {
+    final reader = await source.open(mode: FileMode.read);
+    final writer = await target.open(mode: FileMode.write);
+    try {
+      final buffer = Uint8List(_flacRepairChunkBytes);
+      var position = 0;
+      while (true) {
+        final bytesRead = await reader.readInto(buffer);
+        if (bytesRead == 0) break;
+        final chunkEnd = position + bytesRead;
+        for (final entry in patches.entries) {
+          if (entry.key >= position && entry.key < chunkEnd) {
+            buffer[entry.key - position] = entry.value;
+          }
+        }
+        await writer.writeFrom(buffer, 0, bytesRead);
+        position = chunkEnd;
+      }
+      await writer.flush();
+    } finally {
+      await reader.close();
+      await writer.close();
+    }
+  }
+
   static Future<AudioMetadata?> getMetadata(String filePath) async {
     try {
       return await compute(_readMetadataIsolate, filePath);

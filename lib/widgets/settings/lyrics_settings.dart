@@ -97,6 +97,11 @@ class LyricsSettings extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppConstants.spacingLarge),
+        _MetadataHeadersToggle(
+          enabled: provider.includeMetadataHeaders,
+          onChanged: readProvider.setIncludeMetadataHeaders,
+        ),
+        const SizedBox(height: AppConstants.spacingLarge),
         _OnlineSourceSelector(
           enabledSources: provider.enabledSources,
           onToggle: readProvider.toggleSource,
@@ -209,6 +214,26 @@ class _TrackOrderSelector extends StatelessWidget {
           }).toList(),
         ),
       ],
+    );
+  }
+}
+
+class _MetadataHeadersToggle extends StatelessWidget {
+  const _MetadataHeadersToggle({
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return SettingItemHeader(
+      title: l10n.lyricsIncludeMetadataHeaders,
+      helpText: l10n.lyricsIncludeMetadataHeadersHelp,
+      trailing: Switch.adaptive(value: enabled, onChanged: onChanged),
     );
   }
 }

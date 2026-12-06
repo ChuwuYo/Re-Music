@@ -825,10 +825,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricsConflictOverwrite => '强制覆盖';
 
   @override
+  String get lyricsIncludeMetadataHeaders => '写入歌词头信息';
+
+  @override
+  String get lyricsIncludeMetadataHeadersHelp =>
+      '在歌词顶部写入歌名、歌手、专辑、来源及 ReMusic 版本等标准头标签，主流播放器会自动忽略不显示。';
+
+  @override
   String get lyricsSources => '在线歌词源';
 
   @override
-  String get lyricsSourcesHelp => '匹配时并发查询已启用的来源；分数接近时优先采用排在前面的来源。';
+  String get lyricsSourcesHelp => '匹配时并发搜索已启用的来源；精准匹配下优先逐字歌词，再按此处的优先级顺序选用。';
 
   @override
   String get lyricsSourceNetease => '网易云音乐';

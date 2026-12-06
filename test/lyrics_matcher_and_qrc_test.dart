@@ -273,64 +273,141 @@ void main() {
   });
 
   group('LyricsMatcher.rankCandidates', () {
-    test('sorts descending outside the priority tie window', () {
-      const query = LyricSearchQuery(
-        title: 'Hello',
-        artists: ['Adele'],
-        album: '25',
-        durationMs: 200000,
-      );
-      final results = LyricsMatcher.rankCandidates(query, [
-        candidate(id: 'weak', title: 'Goodbye'),
-        candidate(id: 'qq', sourceId: LyricSourceId.qq),
-        candidate(id: 'strong'),
-      ]);
-      expect(results.first.candidate.id, 'strong');
-      expect(results.last.candidate.id, 'weak');
-      for (var i = 1; i < results.length; i++) {
-        expect(
-          results[i].score,
-          lessThanOrEqualTo(results[i - 1].score + 0.02),
+    test(
+      'places eligible matches ahead of weak matches and orders same-source by score',
+      () {
+        const query = LyricSearchQuery(
+          title: 'Hello',
+          artists: ['Adele'],
+          album: '25',
+          durationMs: 200000,
         );
-      }
-    });
-
-    test('near ties use explicit source priority', () {
-      final results = LyricsMatcher.rankCandidates(
-        const LyricSearchQuery(title: 'Hello', artists: []),
-        [
-          candidate(id: 'netease', artists: []),
-          candidate(id: 'qq', artists: [], sourceId: LyricSourceId.qq),
-          candidate(id: 'lrclib', artists: [], sourceId: LyricSourceId.lrclib),
-        ],
-        sourcePriority: const [LyricSourceId.qq, LyricSourceId.netease],
-      );
-      expect(results.map((result) => result.candidate.id), [
-        'qq',
-        'netease',
-        'lrclib',
-      ]);
-    });
-
-    test('verbatim hint breaks same-source ties before raw score', () {
-      final results = LyricsMatcher.rankCandidates(
-        const LyricSearchQuery(title: 'Hello', artists: []),
-        [
-          candidate(id: 'plain', artists: []),
-          candidate(
-            id: 'verbatim',
-            title: 'Hello!',
-            artists: [],
-            hasVerbatimHint: true,
-          ),
-        ],
-      );
-      expect(results.first.candidate.id, 'verbatim');
-      expect(results.first.candidate.hasVerbatimHint, isTrue);
-    });
+        final results = LyricsMatcher.rankCandidates(query, [
+          candidate(id: 'weak', title: 'Goodbye'),
+          candidate(id: 'partial', title: 'Hello (Album Version)'),
+          candidate(id: 'strong'),
+        ]);
+        expect(results.first.candidate.id, 'strong');
+        expect(results.last.candidate.id, 'weak');
+        expect(results[0].score, greaterThan(results[1].score));
+      },
+    );
 
     test(
-      'ties outside a tiny window retain score order and input is stable',
+      'high-confidence candidates strictly honor user source priority over small score gaps, while outranking fuzzy version mismatches',
+      () {
+        const query = LyricSearchQuery(
+          title: '天ノ弱',
+          artists: ['鹿乃'],
+          durationMs: 185000,
+        );
+        final results = LyricsMatcher.rankCandidates(
+          query,
+          [
+            // Exact 1.0 match from lower-priority Kugou (high-confidence tier)
+            candidate(
+              id: 'kugou-perfect',
+              sourceId: LyricSourceId.kugou,
+              title: '天ノ弱',
+              artists: ['鹿乃'],
+              durationMs: 185000,
+              hasVerbatimHint: true,
+            ),
+            // High-confidence (>= 0.85) match from #1 AMLL (slightly lower score)
+            candidate(
+              id: 'amll-high',
+              sourceId: LyricSourceId.amll,
+              title: '天ノ弱 ',
+              artists: ['鹿乃'],
+              durationMs: 189000,
+              hasVerbatimHint: true,
+            ),
+            // Fuzzy (< 0.85) Acoustic version mismatch from #1 AMLL
+            candidate(
+              id: 'amll-fuzzy-acoustic',
+              sourceId: LyricSourceId.amll,
+              title: '天ノ弱 (Acoustic)',
+              artists: ['鹿乃'],
+              durationMs: 185000,
+              hasVerbatimHint: true,
+            ),
+          ],
+          sourcePriority: const [LyricSourceId.amll, LyricSourceId.kugou],
+        );
+        expect(results.map((r) => r.candidate.id), [
+          'amll-high',
+          'kugou-perfect',
+          'amll-fuzzy-acoustic',
+        ]);
+        expect(results[0].score, lessThan(results[1].score));
+        expect(results[0].score, greaterThanOrEqualTo(0.85));
+        expect(results[2].score, lessThan(0.85));
+      },
+    );
+
+    test(
+      'preferVerbatim ranks verbatim-capable sources ahead of line-only sources within the same confidence tier',
+      () {
+        const query = LyricSearchQuery(
+          title: 'Hello',
+          artists: ['Adele'],
+          durationMs: 200000,
+        );
+        final results = LyricsMatcher.rankCandidates(
+          query,
+          [
+            candidate(
+              id: 'lrclib-line',
+              sourceId: LyricSourceId.lrclib,
+              title: 'Hello',
+              artists: ['Adele'],
+              durationMs: 200000,
+              hasVerbatimHint: false,
+            ),
+            candidate(
+              id: 'qq-verbatim',
+              sourceId: LyricSourceId.qq,
+              title: 'Hello',
+              artists: ['Adele'],
+              durationMs: 204000,
+              hasVerbatimHint: true,
+            ),
+          ],
+          sourcePriority: const [LyricSourceId.lrclib, LyricSourceId.qq],
+          preferVerbatim: true,
+        );
+        expect(results.first.candidate.id, 'qq-verbatim');
+
+        // When preferVerbatim is false (lineLrc), source priority wins directly.
+        final lineModeResults = LyricsMatcher.rankCandidates(
+          query,
+          [
+            candidate(
+              id: 'lrclib-line',
+              sourceId: LyricSourceId.lrclib,
+              title: 'Hello',
+              artists: ['Adele'],
+              durationMs: 200000,
+              hasVerbatimHint: false,
+            ),
+            candidate(
+              id: 'qq-verbatim',
+              sourceId: LyricSourceId.qq,
+              title: 'Hello',
+              artists: ['Adele'],
+              durationMs: 204000,
+              hasVerbatimHint: true,
+            ),
+          ],
+          sourcePriority: const [LyricSourceId.lrclib, LyricSourceId.qq],
+          preferVerbatim: false,
+        );
+        expect(lineModeResults.first.candidate.id, 'lrclib-line');
+      },
+    );
+
+    test(
+      'preserves input order on identical scores and handles empty input',
       () {
         final a = candidate(id: 'a', title: 'Hello', artists: []);
         final b = candidate(id: 'b', title: 'Hello', artists: []);

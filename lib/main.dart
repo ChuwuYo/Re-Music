@@ -62,6 +62,9 @@ void main() async {
     lyricsProvider.setTranslationLayout(settings.lyricTranslationLayout);
     lyricsProvider.setTrackOrder(settings.lyricTrackOrder);
     lyricsProvider.setConflictPolicy(settings.lyricConflictPolicy);
+    lyricsProvider.setIncludeMetadataHeaders(
+      settings.lyricIncludeMetadataHeaders,
+    );
     lyricsProvider.setEnabledSources(settings.lyricEnabledSources);
     lyricsProvider.setFilter(settings.lyricFilter);
     lyricsProvider.setSortCriteria(settings.lyricSortCriteria);
@@ -101,6 +104,7 @@ void main() async {
       lyricTranslationLayout: lyricsProvider.translationLayout,
       lyricTrackOrder: lyricsProvider.trackOrder,
       lyricConflictPolicy: lyricsProvider.conflictPolicy,
+      lyricIncludeMetadataHeaders: lyricsProvider.includeMetadataHeaders,
       lyricEnabledSources: lyricsProvider.enabledSources,
       lyricFilter: lyricsProvider.filter,
       lyricSortCriteria: lyricsProvider.sortCriteria,

@@ -29,19 +29,20 @@ class LyricsRepository {
     _sourcesById = {for (final source in resolvedSources) source.id: source};
   }
 
-  static const double _verbatimUpgradeScoreDelta = 0.05;
-
   final http.Client? _ownedClient;
   late final Map<LyricSourceId, LyricsSource> _sourcesById;
 
   List<LyricSourceId> get registeredSourceIds =>
       List<LyricSourceId>.unmodifiable(_sourcesById.keys);
 
-  /// 并发搜索所有启用的在线歌词源并按加权匹配度排序。
+  /// 并发搜索所有启用的在线歌词源并按匹配档位、逐字偏好、来源优先级与匹配度排序。
   /// 单个源发生网络异常或超时会被局部吞掉，不影响其他源正常返回。
   Future<List<LyricMatchResult>> searchAll(
     LyricSearchQuery query, {
     List<LyricSourceId>? enabledSources,
+    bool preferVerbatim = true,
+    double minScore = AppConstants.lyricMinAutoMatchScore,
+    double highConfidenceScore = AppConstants.lyricHighConfidenceMatchScore,
     int limitPerSource = AppConstants.lyricSearchLimit,
   }) async {
     final priority = enabledSources ?? AppConstants.defaultLyricSourceOrder;
@@ -67,6 +68,9 @@ class LyricsRepository {
       query,
       allCandidates,
       sourcePriority: priority,
+      preferVerbatim: preferVerbatim,
+      minScore: minScore,
+      highConfidenceScore: highConfidenceScore,
     );
   }
 
@@ -78,48 +82,126 @@ class LyricsRepository {
   }
 
   /// 自动并发搜索并拉取最佳匹配歌词。
-  /// 当 [preferVerbatim] 为 true 且首个命中仅含行级歌词时，会在分差相近的候选中优先尝试逐字源。
+  /// 先在「精准匹配档」（`>= highConfidenceScore`）内完成择优，无有效歌词时才回退至「模糊候选档」；
+  /// 同一档位内严格遵循：开启 [preferVerbatim] 时逐字优先，同级别按 [enabledSources] 顺序选用。
   Future<LyricMatchResult?> fetchBestMatch(
     LyricSearchQuery query, {
     List<LyricSourceId>? enabledSources,
     bool preferVerbatim = true,
     double minScore = AppConstants.lyricMinAutoMatchScore,
-    int maxFetchAttempts = 3,
+    double highConfidenceScore = AppConstants.lyricHighConfidenceMatchScore,
+    int maxFetchAttempts = AppConstants.lyricMaxAutoFetchAttempts,
   }) async {
-    final ranked = await searchAll(query, enabledSources: enabledSources);
+    final priority = enabledSources ?? AppConstants.defaultLyricSourceOrder;
+    final ranked = await searchAll(
+      query,
+      enabledSources: priority,
+      preferVerbatim: preferVerbatim,
+      minScore: minScore,
+      highConfidenceScore: highConfidenceScore,
+    );
     final eligible = ranked
         .where((result) => result.score >= minScore)
         .toList();
     if (eligible.isEmpty || maxFetchAttempts <= 0) return null;
 
+    final highTier = eligible
+        .where((result) => result.score >= highConfidenceScore)
+        .toList();
+    final fuzzyTier = eligible
+        .where((result) => result.score < highConfidenceScore)
+        .toList();
+
+    var remainingAttempts = maxFetchAttempts;
+    for (final tierItems in [highTier, fuzzyTier]) {
+      if (tierItems.isEmpty || remainingAttempts <= 0) continue;
+      final outcome = await _fetchFromTier(
+        tierItems,
+        priority: priority,
+        preferVerbatim: preferVerbatim,
+        maxAttempts: remainingAttempts,
+      );
+      remainingAttempts -= outcome.attemptsUsed;
+      if (outcome.match != null) return outcome.match;
+    }
+
+    return null;
+  }
+
+  Future<({LyricMatchResult? match, int attemptsUsed})> _fetchFromTier(
+    List<LyricMatchResult> tierItems, {
+    required List<LyricSourceId> priority,
+    required bool preferVerbatim,
+    required int maxAttempts,
+  }) async {
+    int priorityIndex(LyricSourceId source) {
+      final index = priority.indexOf(source);
+      return index < 0 ? priority.length : index;
+    }
+
+    final buckets = <List<LyricMatchResult>>[];
+    final bucketByKey = <(bool, LyricSourceId), List<LyricMatchResult>>{};
+    for (final item in tierItems) {
+      final key = (
+        preferVerbatim ? item.candidate.hasVerbatimHint : false,
+        item.candidate.sourceId,
+      );
+      final bucket = bucketByKey.putIfAbsent(key, () {
+        final created = <LyricMatchResult>[];
+        buckets.add(created);
+        return created;
+      });
+      bucket.add(item);
+    }
+
     LyricMatchResult? fallback;
     var attempts = 0;
 
-    for (final item in eligible) {
-      if (attempts >= maxFetchAttempts) break;
-      if (fallback != null) {
-        final closeEnough =
-            (fallback.score - item.score).abs() <= _verbatimUpgradeScoreDelta;
-        if (!closeEnough || !item.candidate.hasVerbatimHint) continue;
-      }
+    for (final bucket in buckets) {
+      if (attempts >= maxAttempts) break;
+      final bucketSource = bucket.first.candidate.sourceId;
+      final bucketHasVerbatimHint = bucket.first.candidate.hasVerbatimHint;
 
-      attempts++;
-      LyricDocument? doc;
-      try {
-        doc = await fetchLyrics(item.candidate);
-      } on Object {
+      if (fallback != null &&
+          preferVerbatim &&
+          !bucketHasVerbatimHint &&
+          priorityIndex(bucketSource) >=
+              priorityIndex(fallback.candidate.sourceId)) {
         continue;
       }
-      if (doc == null || doc.isEmpty) continue;
 
-      final populated = item.copyWith(document: doc);
-      if (!preferVerbatim || doc.syncType == LyricSyncType.verbatim) {
-        return populated;
+      var sourceAttempts = 0;
+      for (final item in bucket) {
+        if (attempts >= maxAttempts ||
+            sourceAttempts >= AppConstants.lyricMaxAutoFetchPerSource) {
+          break;
+        }
+        attempts++;
+        sourceAttempts++;
+
+        LyricDocument? doc;
+        try {
+          doc = await fetchLyrics(item.candidate);
+        } on Object {
+          continue;
+        }
+        if (doc == null || doc.isEmpty) continue;
+
+        final populated = item.copyWith(document: doc);
+        if (!preferVerbatim || doc.syncType == LyricSyncType.verbatim) {
+          return (match: populated, attemptsUsed: attempts);
+        }
+
+        if (fallback == null ||
+            priorityIndex(bucketSource) <
+                priorityIndex(fallback.candidate.sourceId)) {
+          fallback = populated;
+        }
+        break;
       }
-      fallback ??= populated;
     }
 
-    return fallback;
+    return (match: fallback, attemptsUsed: attempts);
   }
 
   void close() {

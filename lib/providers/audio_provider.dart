@@ -337,7 +337,7 @@ class AudioProvider extends ChangeNotifier {
         pictures: existingTags?.pictures ?? [],
       );
 
-      await at.AudioTags.write(file.path, tags);
+      await MetadataService.writeTag(file.path, tags);
 
       // Re-read metadata to ensure consistency
       final metadata = await MetadataService.getMetadata(file.path);

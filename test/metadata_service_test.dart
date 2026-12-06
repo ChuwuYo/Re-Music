@@ -692,4 +692,164 @@ void main() {
       expect(parsed['trackArtist']?.length, 2);
     },
   );
+
+  group('MetadataService.repairFlacLastMetadataBlockFlag', () {
+    Uint8List buildFlac({
+      required List<({int type, bool isLast, List<int> payload})> blocks,
+      List<int> audioFrames = const [0xFF, 0xF8, 0x59, 0x18, 0x00, 0x6B],
+      List<int> prefix = const [],
+    }) {
+      final builder = BytesBuilder()
+        ..add(prefix)
+        ..add(utf8.encode('fLaC'));
+      for (final block in blocks) {
+        final headerByte = (block.isLast ? 0x80 : 0x00) | (block.type & 0x7F);
+        final len = block.payload.length;
+        builder
+          ..add([headerByte, (len >> 16) & 0xFF, (len >> 8) & 0xFF, len & 0xFF])
+          ..add(block.payload);
+      }
+      builder.add(audioFrames);
+      return builder.toBytes();
+    }
+
+    test(
+      'sets missing isLast bit on final metadata block before audio sync',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'remusic-flac-fix-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/broken.flac');
+        final streamInfo = List<int>.filled(34, 0);
+        final padding = List<int>.filled(16, 0);
+        final audio = [0xFF, 0xF8, 0x59, 0x18, 0x00, 0x6B, 0x4E, 0x00];
+        final original = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: streamInfo),
+            (type: 1, isLast: false, payload: padding),
+          ],
+          audioFrames: audio,
+        );
+        await file.writeAsBytes(original, flush: true);
+
+        final repaired = await MetadataService.repairFlacLastMetadataBlockFlag(
+          file.path,
+        );
+        expect(repaired, isTrue);
+
+        final after = await file.readAsBytes();
+        expect(after.length, original.length);
+        // Block 0 (offset 4) stays isLast=false; Block 1 (offset 4+4+34=42) becomes 0x81.
+        expect(after[4], 0x00);
+        expect(after[42], 0x81);
+        // Audio bytes remain bit-identical.
+        expect(after.sublist(after.length - audio.length), audio);
+
+        // Idempotent on second call.
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(file.path),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'clears premature isLast bit when valid blocks continue to audio sync',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'remusic-flac-premature-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/premature.flac');
+        final bytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: true, payload: List<int>.filled(34, 0)),
+            (type: 1, isLast: false, payload: List<int>.filled(12, 0)),
+          ],
+          audioFrames: const [0xFF, 0xF9, 0x10, 0x20],
+        );
+        await file.writeAsBytes(bytes, flush: true);
+
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(file.path),
+          isTrue,
+        );
+        final after = await file.readAsBytes();
+        expect(after[4], 0x00);
+        expect(after[42], 0x81);
+      },
+    );
+
+    test(
+      'handles ID3v2-prefixed FLAC and leaves valid or non-FLAC files untouched',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'remusic-flac-id3-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+
+        final id3Prefix = [
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x04,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        ];
+        final prefixedFile = File('${tempDir.path}/id3_prefixed.flac');
+        await prefixedFile.writeAsBytes(
+          buildFlac(
+            prefix: id3Prefix,
+            blocks: [
+              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 1, isLast: false, payload: List<int>.filled(8, 0)),
+            ],
+          ),
+          flush: true,
+        );
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(
+            prefixedFile.path,
+          ),
+          isTrue,
+        );
+        final repairedBytes = await prefixedFile.readAsBytes();
+        expect(repairedBytes[id3Prefix.length + 4 + 4 + 34], 0x81);
+
+        final validFile = File('${tempDir.path}/valid.flac');
+        await validFile.writeAsBytes(
+          buildFlac(
+            blocks: [(type: 0, isLast: true, payload: List<int>.filled(34, 0))],
+          ),
+          flush: true,
+        );
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(validFile.path),
+          isFalse,
+        );
+
+        final mp3File = File('${tempDir.path}/audio.mp3');
+        await mp3File.writeAsBytes(const [
+          0xFF,
+          0xFB,
+          0x90,
+          0x64,
+          0x00,
+        ], flush: true);
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(mp3File.path),
+          isFalse,
+        );
+      },
+    );
+  });
 }
