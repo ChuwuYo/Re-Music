@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/audio_provider.dart';
 import '../../services/artist_name_service.dart';
 import '../common/selectable_card.dart';
+import '../common/setting_item_header.dart';
 
 class RenameSettings extends StatelessWidget {
   const RenameSettings({super.key, this.delimiterDraftController});
@@ -231,33 +232,19 @@ class _ArtistSplitDelimiterSelectorState
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.artistSplitDelimiters,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
+        SettingItemHeader(
+          title: l10n.artistSplitDelimiters,
+          helpText: l10n.artistSplitDelimitersSubtitle,
+          trailing: isDefault
+              ? null
+              : TextButton.icon(
+                  onPressed: audioProvider.resetArtistSplitDelimiters,
+                  icon: const Icon(
+                    Icons.restart_alt,
+                    size: AppConstants.iconSizeSmall,
+                  ),
+                  label: Text(l10n.artistSplitDelimiterReset),
                 ),
-              ),
-            ),
-            if (!isDefault)
-              TextButton.icon(
-                onPressed: audioProvider.resetArtistSplitDelimiters,
-                icon: const Icon(
-                  Icons.restart_alt,
-                  size: AppConstants.iconSizeSmall,
-                ),
-                label: Text(l10n.artistSplitDelimiterReset),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppConstants.spacingSmall),
-        Text(
-          l10n.artistSplitDelimitersSubtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         if (delimiters.isEmpty)
@@ -347,18 +334,9 @@ class _ArtistSeparatorSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          l10n.artistSeparator,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: AppConstants.spacingSmall),
-        Text(
-          l10n.artistSeparatorSubtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+        SettingItemHeader(
+          title: l10n.artistSeparator,
+          helpText: l10n.artistSeparatorSubtitle,
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         Wrap(
@@ -444,18 +422,9 @@ class _MaxArtistsSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          l10n.maxArtistsInFileName,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: AppConstants.spacingSmall),
-        Text(
-          l10n.maxArtistsInFileNameSubtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+        SettingItemHeader(
+          title: l10n.maxArtistsInFileName,
+          helpText: l10n.maxArtistsInFileNameSubtitle,
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         Wrap(

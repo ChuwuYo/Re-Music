@@ -26,19 +26,68 @@ class AppConstants {
   static const String lyricInlineTranslationSeparator = ' / ';
   static const List<String> supportedSidecarLyricExtensions = ['lrc', 'ttml'];
 
-  /// Online lyric retrieval defaults.
+  /// 在线歌词检索与工作台默认值
   static const List<LyricSourceId> defaultLyricSourceOrder = [
+    LyricSourceId.netease,
+    LyricSourceId.qq,
+    LyricSourceId.lrclib,
+  ];
+  static const List<LyricSourceId> availableLyricSources = [
     LyricSourceId.netease,
     LyricSourceId.qq,
     LyricSourceId.lrclib,
   ];
   static const Duration lyricRequestTimeout = Duration(seconds: 10);
   static const int lyricSearchLimit = 10;
+  static const int lyricBatchConcurrency = 3;
   static const double lyricMinAutoMatchScore = 0.55;
   static const double lyricMatchPriorityTieDelta = 0.02;
   static const String lrclibUserAgent =
       'ReMusic/0.2.5 (https://github.com/ChuwuYo/Re-Music)';
   static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
+  static const LyricItemFilter defaultLyricItemFilter = LyricItemFilter.all;
+  static const String defaultLyricSortCriteria = 'name';
+  static const double settingHelpTooltipMaxWidth = 280.0;
+  static const Duration settingHelpTooltipWaitDuration = Duration(
+    milliseconds: 300,
+  );
+
+  /// 过滤并返回合法的歌词轨道顺序，保证始终包含原文轨道且无重复。
+  static List<LyricTrackType> sanitizeLyricTrackOrder(
+    Iterable<LyricTrackType>? tracks,
+  ) {
+    if (tracks == null) {
+      return List<LyricTrackType>.from(defaultLyricTrackOrder);
+    }
+    final seen = <LyricTrackType>{};
+    final ordered = <LyricTrackType>[];
+    for (final track in tracks) {
+      if (seen.add(track)) ordered.add(track);
+    }
+    if (!ordered.contains(LyricTrackType.original)) {
+      ordered.insert(0, LyricTrackType.original);
+    }
+    return ordered;
+  }
+
+  /// 过滤并返回合法的在线歌词源优先级列表，保证至少包含一个可用源。
+  static List<LyricSourceId> sanitizeLyricSourceOrder(
+    Iterable<LyricSourceId>? sources,
+  ) {
+    if (sources == null) {
+      return List<LyricSourceId>.from(defaultLyricSourceOrder);
+    }
+    final seen = <LyricSourceId>{};
+    final ordered = <LyricSourceId>[];
+    for (final source in sources) {
+      if (availableLyricSources.contains(source) && seen.add(source)) {
+        ordered.add(source);
+      }
+    }
+    return ordered.isEmpty
+        ? List<LyricSourceId>.from(defaultLyricSourceOrder)
+        : ordered;
+  }
 
   /// 支持的音频文件扩展名
   static const List<String> supportedAudioExtensions = [
@@ -477,10 +526,10 @@ enum FileAddMode { append, replace }
 enum ProcessingStatus { pending, success, error }
 
 /// 应用页面枚举
-enum AppPage { home, transcode, settings }
+enum AppPage { home, transcode, lyrics, settings }
 
 /// 设置页分类枚举
-enum SettingsCategory { appearance, rename, transcode }
+enum SettingsCategory { appearance, rename, transcode, lyrics }
 
 /// 列表内容状态
 enum ListState { empty, noMatch, ready }
@@ -556,3 +605,17 @@ enum LyricTrackType { original, translation, romanization }
 
 /// Supported online lyric providers.
 enum LyricSourceId { netease, qq, lrclib, kugou, amll }
+
+/// 歌词任务单项状态
+enum LyricItemStatus {
+  idle,
+  scanning,
+  searching,
+  saved,
+  skipped,
+  notFound,
+  error,
+}
+
+/// 歌词列表筛选器
+enum LyricItemFilter { all, missing, lineOnly, verbatim, saved, error }

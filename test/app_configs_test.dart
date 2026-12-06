@@ -310,4 +310,92 @@ void main() {
       expect(unlimited.artistOverflowSuffix, '');
     });
   });
+
+  group('AppConfigs lyrics settings', () {
+    test('falls back to defaults when missing or invalid', () {
+      final missing = AppConfigs.fromJson({});
+      expect(missing.lyricSaveTarget, AppConstants.defaultLyricSaveTarget);
+      expect(missing.lyricOutputFormat, AppConstants.defaultLyricOutputFormat);
+      expect(
+        missing.lyricTranslationLayout,
+        AppConstants.defaultLyricTranslationLayout,
+      );
+      expect(missing.lyricTrackOrder, AppConstants.defaultLyricTrackOrder);
+      expect(
+        missing.lyricConflictPolicy,
+        AppConstants.defaultLyricConflictPolicy,
+      );
+      expect(missing.lyricEnabledSources, AppConstants.defaultLyricSourceOrder);
+      expect(missing.lyricFilter, AppConstants.defaultLyricItemFilter);
+      expect(missing.lyricSortCriteria, AppConstants.defaultLyricSortCriteria);
+      expect(missing.lyricSortAscending, AppConstants.defaultSortAscending);
+
+      final invalid = AppConfigs.fromJson({
+        'lyricSaveTarget': 'unknown',
+        'lyricOutputFormat': 'invalid',
+        'lyricTranslationLayout': 'invalid',
+        'lyricTrackOrder': ['invalid'],
+        'lyricConflictPolicy': 'invalid',
+        'lyricEnabledSources': ['unknown'],
+        'lyricFilter': 'invalid',
+        'lyricSortCriteria': 'unknown',
+        'lyricSortAscending': 'not_bool',
+      });
+      expect(invalid.lyricSaveTarget, AppConstants.defaultLyricSaveTarget);
+      expect(invalid.lyricOutputFormat, AppConstants.defaultLyricOutputFormat);
+      expect(invalid.lyricTrackOrder, AppConstants.defaultLyricTrackOrder);
+      expect(invalid.lyricEnabledSources, AppConstants.defaultLyricSourceOrder);
+      expect(invalid.lyricFilter, AppConstants.defaultLyricItemFilter);
+      expect(invalid.lyricSortCriteria, AppConstants.defaultLyricSortCriteria);
+      expect(invalid.lyricSortAscending, AppConstants.defaultSortAscending);
+    });
+
+    test('reads, sanitizes, and serializes valid lyrics settings', () {
+      final config = AppConfigs.fromJson({
+        'lyricSaveTarget': 'both',
+        'lyricOutputFormat': 'ttml',
+        'lyricTranslationLayout': 'slashInline',
+        'lyricTrackOrder': ['translation', 'romanization'],
+        'lyricConflictPolicy': 'overwrite',
+        'lyricEnabledSources': ['qq', 'netease', 'qq'],
+        'lyricFilter': 'lineOnly',
+        'lyricSortCriteria': 'artist',
+        'lyricSortAscending': false,
+      });
+
+      expect(config.lyricSaveTarget, LyricSaveTarget.both);
+      expect(config.lyricOutputFormat, LyricOutputFormat.ttml);
+      expect(config.lyricTranslationLayout, LyricTranslationLayout.slashInline);
+      // Original track is always prepended when omitted.
+      expect(config.lyricTrackOrder, [
+        LyricTrackType.original,
+        LyricTrackType.translation,
+        LyricTrackType.romanization,
+      ]);
+      expect(config.lyricConflictPolicy, LyricConflictPolicy.overwrite);
+      expect(config.lyricEnabledSources, [
+        LyricSourceId.qq,
+        LyricSourceId.netease,
+      ]);
+      expect(config.lyricFilter, LyricItemFilter.lineOnly);
+      expect(config.lyricSortCriteria, 'artist');
+      expect(config.lyricSortAscending, isFalse);
+
+      final json = config.toJson();
+      expect(json['lyricSaveTarget'], 'both');
+      expect(json['lyricOutputFormat'], 'ttml');
+      expect(json['lyricTranslationLayout'], 'slashInline');
+      expect(json['lyricTrackOrder'], [
+        'original',
+        'translation',
+        'romanization',
+      ]);
+      expect(json['lyricConflictPolicy'], 'overwrite');
+      expect(json['lyricEnabledSources'], ['qq', 'netease']);
+      expect(json['lyricFilter'], 'lineOnly');
+      expect(json['lyricSortCriteria'], 'artist');
+      expect(json['lyricSortAscending'], isFalse);
+      expect(AppConfigs.fromJson(json), config);
+    });
+  });
 }

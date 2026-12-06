@@ -327,15 +327,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get artistSeparator => '艺术家分隔符';
 
   @override
-  String get artistSeparatorSubtitle =>
-      '当前符号用于生成新文件名；其余选中符号用于识别已有文件名并保留不改。点击符号设为当前，再点取消。';
+  String get artistSeparatorSubtitle => '当前选中项用于生成文件名，其余选中项用于识别已有文件名并保持不变。';
 
   @override
   String get artistSplitDelimiters => '艺术家识别分隔符';
 
   @override
-  String get artistSplitDelimitersSubtitle =>
-      '用于从音频标签中拆分多位艺术家（如 /、;、feat.）。支持自定义符号；清空后仅按标签原生多值拆分。';
+  String get artistSplitDelimitersSubtitle => '按这些符号拆分标签中的多位艺术家；清空后仅按标签原生多值拆分。';
 
   @override
   String get artistSplitDelimiterHint => '输入自定义符号（如 , 或 feat.）';
@@ -359,8 +357,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get maxArtistsInFileName => '文件名艺术家上限';
 
   @override
-  String get maxArtistsInFileNameSubtitle =>
-      '限制生成文件名时最多保留的艺术家数量，避免多位合作者导致文件名过长。';
+  String get maxArtistsInFileNameSubtitle => '限制文件名中最多保留的艺术家数量，防止文件名过长。';
 
   @override
   String get maxArtistsUnlimited => '不限制';
@@ -433,13 +430,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transcodeAllowFormatOnly => '也转换仅需换格式的文件';
 
   @override
-  String get transcodeAllowFormatOnlySubtitle => '同时转换仅需更换容器或格式、无需重新编码音频的曲目。';
+  String get transcodeAllowFormatOnlySubtitle => '规格已达标但容器/格式不同时，仍执行无损封装转换。';
 
   @override
   String get transcodeEnableDither => '启用三角概率密度抖动';
 
   @override
-  String get transcodeEnableDitherSubtitle => '降低位深时减少量化噪声';
+  String get transcodeEnableDitherSubtitle => '降低位深时加入 TPDF 抖动以减少量化失真。';
 
   @override
   String get transcodeConcurrency => '并发数';
@@ -601,4 +598,253 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get transcodeSettings => '转码设置';
+
+  @override
+  String get navLyrics => '歌词';
+
+  @override
+  String get lyricsTitle => '歌词';
+
+  @override
+  String get lyricsSettings => '歌词设置';
+
+  @override
+  String get lyricsStartMatch => '开始匹配';
+
+  @override
+  String get lyricsEmptyTitle => '添加音频文件以检查或获取歌词';
+
+  @override
+  String get lyricsEmptySubtitle => '自动识别内嵌及同目录歌词状态，支持批量匹配与单曲手动检索';
+
+  @override
+  String get lyricsNoMatchTitle => '没有符合当前筛选的曲目';
+
+  @override
+  String get lyricsNoMatchSubtitle => '切换筛选条件以查看其他曲目';
+
+  @override
+  String lyricsProgress(int percent) {
+    return '正在处理... $percent%';
+  }
+
+  @override
+  String lyricsTotalFiles(int count) {
+    return '共 $count 首曲目';
+  }
+
+  @override
+  String lyricsBatchCompleted(
+    int saved,
+    int skipped,
+    int notFound,
+    int failed,
+  ) {
+    return '完成：保存 $saved，跳过 $skipped，未找到 $notFound，失败 $failed';
+  }
+
+  @override
+  String get lyricsFilterAll => '全部';
+
+  @override
+  String get lyricsFilterMissing => '无歌词';
+
+  @override
+  String get lyricsFilterLineOnly => '仅行级';
+
+  @override
+  String get lyricsFilterVerbatim => '已有逐字';
+
+  @override
+  String get lyricsFilterSaved => '本次已保存';
+
+  @override
+  String get lyricsFilterError => '未找到 / 失败';
+
+  @override
+  String get lyricsSortByName => '按文件名';
+
+  @override
+  String get lyricsSortByTitle => '按标题';
+
+  @override
+  String get lyricsSortByArtist => '按艺术家';
+
+  @override
+  String get lyricsSortByStatus => '按歌词状态';
+
+  @override
+  String get lyricsSyncNone => '无歌词';
+
+  @override
+  String get lyricsSyncPlain => '纯文本';
+
+  @override
+  String get lyricsSyncLine => '行级';
+
+  @override
+  String get lyricsSyncVerbatim => '逐字';
+
+  @override
+  String get lyricsTagEmbedded => '内嵌';
+
+  @override
+  String get lyricsTagSidecar => '外挂';
+
+  @override
+  String get lyricsStatusScanning => '扫描中';
+
+  @override
+  String get lyricsStatusSearching => '匹配中';
+
+  @override
+  String get lyricsStatusSaved => '已保存';
+
+  @override
+  String get lyricsStatusSkipped => '已跳过';
+
+  @override
+  String get lyricsStatusNotFound => '未找到';
+
+  @override
+  String get lyricsStatusError => '失败';
+
+  @override
+  String get lyricsManualSearch => '手动搜词';
+
+  @override
+  String get lyricsRemoveItem => '移除';
+
+  @override
+  String get lyricsSearchDialogTitle => '手动匹配歌词';
+
+  @override
+  String get lyricsSearchKeywordHint => '输入歌名或歌手关键词';
+
+  @override
+  String get lyricsSearchAction => '搜索';
+
+  @override
+  String get lyricsSearchEmpty => '未找到匹配的歌词候选';
+
+  @override
+  String get lyricsPreviewPlaceholder => '选择左侧候选以预览格式化后的歌词';
+
+  @override
+  String get lyricsPreviewLoading => '正在加载歌词...';
+
+  @override
+  String get lyricsPreviewUnavailable => '该候选暂无可用歌词';
+
+  @override
+  String get lyricsApplyAndSave => '应用并保存';
+
+  @override
+  String lyricsAppliedSuccess(String title) {
+    return '已保存歌词：$title';
+  }
+
+  @override
+  String get lyricsSaveTarget => '保存方式';
+
+  @override
+  String get lyricsSaveTargetHelp =>
+      '内嵌方式直接写入音频标签（FLAC/MP3/M4A 等），外挂方式保存在同目录同名 .lrc / .ttml 文件中。';
+
+  @override
+  String get lyricsSaveTargetEmbedded => '内嵌标签';
+
+  @override
+  String get lyricsSaveTargetSidecar => '外挂文件';
+
+  @override
+  String get lyricsSaveTargetBoth => '内嵌 + 外挂';
+
+  @override
+  String get lyricsOutputFormat => '导出格式';
+
+  @override
+  String get lyricsOutputFormatHelp => '逐字格式在无逐字时间轴时会自动降级为标准行级 LRC。';
+
+  @override
+  String get lyricsFormatVerbatimLrc => '方括号逐字 LRC';
+
+  @override
+  String get lyricsFormatEnhancedLrc => '尖括号增强 LRC';
+
+  @override
+  String get lyricsFormatLineLrc => '标准行级 LRC';
+
+  @override
+  String get lyricsFormatTtml => 'TTML';
+
+  @override
+  String get lyricsTranslationLayout => '翻译排版';
+
+  @override
+  String get lyricsTranslationLayoutHelp =>
+      '同时间戳多行通用性最好；同行斜杠兼容 MusicPlayer2 等播放器。翻译与罗马音行不附加逐字时间戳。';
+
+  @override
+  String get lyricsTranslationSameTimestamp => '同时间戳多行';
+
+  @override
+  String get lyricsTranslationSlashInline => '同行 / 分隔';
+
+  @override
+  String get lyricsTranslationNone => '仅原文';
+
+  @override
+  String get lyricsTracks => '歌词轨道';
+
+  @override
+  String get lyricsTracksHelp => '原文必选；开启译文或罗马音后会在源站提供时自动合并。';
+
+  @override
+  String get lyricsTrackOriginal => '原文';
+
+  @override
+  String get lyricsTrackTranslation => '译文';
+
+  @override
+  String get lyricsTrackRomanization => '罗马音';
+
+  @override
+  String get lyricsConflictPolicy => '已有歌词策略';
+
+  @override
+  String get lyricsConflictPolicyHelp => '默认跳过已有逐字歌词，允许把无歌词或仅行级曲目自动升级为逐字。';
+
+  @override
+  String get lyricsConflictSkipVerbatim => '跳过已有逐字';
+
+  @override
+  String get lyricsConflictSkipExisting => '跳过全部已有';
+
+  @override
+  String get lyricsConflictOverwrite => '强制覆盖';
+
+  @override
+  String get lyricsSources => '在线歌词源';
+
+  @override
+  String get lyricsSourcesHelp => '匹配时并发查询已启用的来源；分数接近时优先采用排在前面的来源。';
+
+  @override
+  String get lyricsSourceNetease => '网易云音乐';
+
+  @override
+  String get lyricsSourceQq => 'QQ 音乐';
+
+  @override
+  String get lyricsSourceLrclib => 'LRCLIB';
+
+  @override
+  String get lyricsSourceMoveUp => '上移优先级';
+
+  @override
+  String get lyricsSourceMoveDown => '下移优先级';
+
+  @override
+  String get lyricsSourceKeepOne => '至少保留一个在线歌词源';
 }

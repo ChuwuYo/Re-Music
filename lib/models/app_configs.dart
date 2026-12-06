@@ -30,6 +30,15 @@ class AppConfigs {
   final String transcodeSortCriteria;
   final bool transcodeSortAscending;
   final TranscodeItemFilter transcodeFilter;
+  final LyricSaveTarget lyricSaveTarget;
+  final LyricOutputFormat lyricOutputFormat;
+  final LyricTranslationLayout lyricTranslationLayout;
+  final List<LyricTrackType> lyricTrackOrder;
+  final LyricConflictPolicy lyricConflictPolicy;
+  final List<LyricSourceId> lyricEnabledSources;
+  final LyricItemFilter lyricFilter;
+  final String lyricSortCriteria;
+  final bool lyricSortAscending;
 
   const AppConfigs({
     required this.locale,
@@ -58,6 +67,15 @@ class AppConfigs {
     required this.transcodeSortCriteria,
     required this.transcodeSortAscending,
     required this.transcodeFilter,
+    this.lyricSaveTarget = AppConstants.defaultLyricSaveTarget,
+    this.lyricOutputFormat = AppConstants.defaultLyricOutputFormat,
+    this.lyricTranslationLayout = AppConstants.defaultLyricTranslationLayout,
+    this.lyricTrackOrder = AppConstants.defaultLyricTrackOrder,
+    this.lyricConflictPolicy = AppConstants.defaultLyricConflictPolicy,
+    this.lyricEnabledSources = AppConstants.defaultLyricSourceOrder,
+    this.lyricFilter = AppConstants.defaultLyricItemFilter,
+    this.lyricSortCriteria = AppConstants.defaultLyricSortCriteria,
+    this.lyricSortAscending = AppConstants.defaultSortAscending,
   });
 
   static AppConfigs defaults() {
@@ -88,6 +106,15 @@ class AppConfigs {
       transcodeSortCriteria: AppConstants.defaultTranscodeSortCriteria,
       transcodeSortAscending: AppConstants.defaultSortAscending,
       transcodeFilter: AppConstants.defaultTranscodeItemFilter,
+      lyricSaveTarget: AppConstants.defaultLyricSaveTarget,
+      lyricOutputFormat: AppConstants.defaultLyricOutputFormat,
+      lyricTranslationLayout: AppConstants.defaultLyricTranslationLayout,
+      lyricTrackOrder: AppConstants.defaultLyricTrackOrder,
+      lyricConflictPolicy: AppConstants.defaultLyricConflictPolicy,
+      lyricEnabledSources: AppConstants.defaultLyricSourceOrder,
+      lyricFilter: AppConstants.defaultLyricItemFilter,
+      lyricSortCriteria: AppConstants.defaultLyricSortCriteria,
+      lyricSortAscending: AppConstants.defaultSortAscending,
     );
   }
 
@@ -188,6 +215,23 @@ class AppConfigs {
           ? transcodeSortAscendingRaw
           : AppConstants.defaultSortAscending,
       transcodeFilter: _parseTranscodeFilter(transcodeFilterRaw),
+      lyricSaveTarget: _parseLyricSaveTarget(json['lyricSaveTarget']),
+      lyricOutputFormat: _parseLyricOutputFormat(json['lyricOutputFormat']),
+      lyricTranslationLayout: _parseLyricTranslationLayout(
+        json['lyricTranslationLayout'],
+      ),
+      lyricTrackOrder: _parseLyricTrackOrder(json['lyricTrackOrder']),
+      lyricConflictPolicy: _parseLyricConflictPolicy(
+        json['lyricConflictPolicy'],
+      ),
+      lyricEnabledSources: _parseLyricEnabledSources(
+        json['lyricEnabledSources'],
+      ),
+      lyricFilter: _parseLyricFilter(json['lyricFilter']),
+      lyricSortCriteria: _parseLyricSortCriteria(json['lyricSortCriteria']),
+      lyricSortAscending: json['lyricSortAscending'] is bool
+          ? json['lyricSortAscending'] as bool
+          : AppConstants.defaultSortAscending,
     );
   }
 
@@ -219,6 +263,15 @@ class AppConfigs {
       'transcodeSortCriteria': transcodeSortCriteria,
       'transcodeSortAscending': transcodeSortAscending,
       'transcodeFilter': transcodeFilter.name,
+      'lyricSaveTarget': lyricSaveTarget.name,
+      'lyricOutputFormat': lyricOutputFormat.name,
+      'lyricTranslationLayout': lyricTranslationLayout.name,
+      'lyricTrackOrder': lyricTrackOrder.map((t) => t.name).toList(),
+      'lyricConflictPolicy': lyricConflictPolicy.name,
+      'lyricEnabledSources': lyricEnabledSources.map((s) => s.name).toList(),
+      'lyricFilter': lyricFilter.name,
+      'lyricSortCriteria': lyricSortCriteria,
+      'lyricSortAscending': lyricSortAscending,
     };
   }
 
@@ -447,6 +500,104 @@ class AppConfigs {
     return AppConstants.defaultTranscodeItemFilter;
   }
 
+  static LyricSaveTarget _parseLyricSaveTarget(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricSaveTarget.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricSaveTarget;
+  }
+
+  static LyricOutputFormat _parseLyricOutputFormat(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricOutputFormat.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricOutputFormat;
+  }
+
+  static LyricTranslationLayout _parseLyricTranslationLayout(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricTranslationLayout.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricTranslationLayout;
+  }
+
+  static List<LyricTrackType> _parseLyricTrackOrder(Object? raw) {
+    if (raw is List) {
+      final parsed = <LyricTrackType>[];
+      for (final item in raw) {
+        if (item is String) {
+          for (final v in LyricTrackType.values) {
+            if (v.name == item) {
+              parsed.add(v);
+              break;
+            }
+          }
+        }
+      }
+      if (parsed.isNotEmpty) {
+        return AppConstants.sanitizeLyricTrackOrder(parsed);
+      }
+    }
+    return List<LyricTrackType>.from(AppConstants.defaultLyricTrackOrder);
+  }
+
+  static LyricConflictPolicy _parseLyricConflictPolicy(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricConflictPolicy.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricConflictPolicy;
+  }
+
+  static List<LyricSourceId> _parseLyricEnabledSources(Object? raw) {
+    if (raw is List) {
+      final parsed = <LyricSourceId>[];
+      for (final item in raw) {
+        if (item is String) {
+          for (final v in LyricSourceId.values) {
+            if (v.name == item) {
+              parsed.add(v);
+              break;
+            }
+          }
+        }
+      }
+      if (parsed.isNotEmpty) {
+        return AppConstants.sanitizeLyricSourceOrder(parsed);
+      }
+    }
+    return List<LyricSourceId>.from(AppConstants.defaultLyricSourceOrder);
+  }
+
+  static LyricItemFilter _parseLyricFilter(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricItemFilter.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricItemFilter;
+  }
+
+  static String _parseLyricSortCriteria(Object? raw) {
+    if (raw is String) {
+      switch (raw) {
+        case 'name':
+        case 'title':
+        case 'artist':
+        case 'status':
+          return raw;
+      }
+    }
+    return AppConstants.defaultLyricSortCriteria;
+  }
+
   @override
   bool operator ==(Object other) {
     return other is AppConfigs &&
@@ -475,7 +626,16 @@ class AppConfigs {
         other.transcodeConcurrency == transcodeConcurrency &&
         other.transcodeSortCriteria == transcodeSortCriteria &&
         other.transcodeSortAscending == transcodeSortAscending &&
-        other.transcodeFilter == transcodeFilter;
+        other.transcodeFilter == transcodeFilter &&
+        other.lyricSaveTarget == lyricSaveTarget &&
+        other.lyricOutputFormat == lyricOutputFormat &&
+        other.lyricTranslationLayout == lyricTranslationLayout &&
+        listEquals(other.lyricTrackOrder, lyricTrackOrder) &&
+        other.lyricConflictPolicy == lyricConflictPolicy &&
+        listEquals(other.lyricEnabledSources, lyricEnabledSources) &&
+        other.lyricFilter == lyricFilter &&
+        other.lyricSortCriteria == lyricSortCriteria &&
+        other.lyricSortAscending == lyricSortAscending;
   }
 
   @override
@@ -506,5 +666,14 @@ class AppConfigs {
     transcodeSortCriteria,
     transcodeSortAscending,
     transcodeFilter,
+    lyricSaveTarget,
+    lyricOutputFormat,
+    lyricTranslationLayout,
+    Object.hashAll(lyricTrackOrder),
+    lyricConflictPolicy,
+    Object.hashAll(lyricEnabledSources),
+    lyricFilter,
+    lyricSortCriteria,
+    lyricSortAscending,
   ]);
 }

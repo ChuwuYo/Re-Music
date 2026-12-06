@@ -3,23 +3,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:remusic/constants.dart';
 import 'package:remusic/l10n/app_localizations.dart';
 import 'package:remusic/providers/audio_provider.dart';
+import 'package:remusic/providers/lyrics_provider.dart';
 import 'package:remusic/providers/theme_provider.dart';
 import 'package:remusic/providers/transcode_provider.dart';
 import 'package:remusic/screens/settings_page.dart';
 import 'package:remusic/widgets/common/category_tab_bar.dart';
+import 'package:remusic/widgets/common/setting_item_header.dart';
 
 Widget _buildTestApp({
   required AudioProvider audioProvider,
   required ThemeController themeController,
   required TranscodeProvider transcodeProvider,
+  required LyricsProvider lyricsProvider,
 }) {
   return MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: audioProvider),
       ChangeNotifierProvider.value(value: themeController),
       ChangeNotifierProvider.value(value: transcodeProvider),
+      ChangeNotifierProvider.value(value: lyricsProvider),
     ],
     child: const MaterialApp(
       locale: Locale('zh'),
@@ -37,12 +42,14 @@ void main() {
       final audioProvider = AudioProvider();
       final themeController = ThemeController();
       final transcodeProvider = TranscodeProvider();
+      final lyricsProvider = LyricsProvider();
 
       await tester.pumpWidget(
         _buildTestApp(
           audioProvider: audioProvider,
           themeController: themeController,
           transcodeProvider: transcodeProvider,
+          lyricsProvider: lyricsProvider,
         ),
       );
       await tester.pumpAndSettle();
@@ -107,6 +114,29 @@ void main() {
       await tester.tap(find.text('转码设置'));
       await tester.pumpAndSettle();
       expect(find.text('启用三角概率密度抖动'), findsOneWidget);
+      expect(find.byType(SettingItemHeader), findsNWidgets(2));
+
+      // Switch to Lyrics settings category.
+      await tester.ensureVisible(find.text('歌词设置'));
+      await tester.tap(find.text('歌词设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('保存方式'), findsOneWidget);
+      expect(find.text('导出格式'), findsOneWidget);
+      expect(find.text('翻译排版'), findsOneWidget);
+      expect(find.text('在线歌词源'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('外挂文件'));
+      await tester.tap(find.text('外挂文件'));
+      await tester.pumpAndSettle();
+      expect(lyricsProvider.saveTarget, LyricSaveTarget.sidecar);
+
+      await tester.ensureVisible(find.text('同行 / 分隔'));
+      await tester.tap(find.text('同行 / 分隔'));
+      await tester.pumpAndSettle();
+      expect(
+        lyricsProvider.translationLayout,
+        LyricTranslationLayout.slashInline,
+      );
     },
   );
 

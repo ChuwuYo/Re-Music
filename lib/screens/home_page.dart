@@ -12,6 +12,7 @@ import '../widgets/home/bottom_right_panel.dart';
 import '../widgets/home/file_list_item.dart';
 import '../widgets/home/list_states.dart';
 import '../widgets/home/rename_control_panel.dart';
+import 'lyrics_page.dart';
 import 'settings_page.dart';
 import 'transcode_page.dart';
 
@@ -63,6 +64,9 @@ class HomePage extends StatelessWidget {
                       ),
                       AppPage.transcode => const TranscodePage(
                         key: ValueKey(AppPage.transcode),
+                      ),
+                      AppPage.lyrics => const LyricsPage(
+                        key: ValueKey(AppPage.lyrics),
                       ),
                       AppPage.settings => const SettingsPage(
                         key: ValueKey(AppPage.settings),

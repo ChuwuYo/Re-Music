@@ -143,9 +143,9 @@
   "addModeAppend": "Append to list",
   "addModeReplace": "Replace existing list",
   "artistSeparator": "Artist separator",
-  "artistSeparatorSubtitle": "The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.",
+  "artistSeparatorSubtitle": "The active symbol generates new filenames; other selected symbols match existing filenames without rewriting them.",
   "artistSplitDelimiters": "Artist recognition delimiters",
-  "artistSplitDelimitersSubtitle": "Splits multiple artists from audio tags (e.g. /, ;, feat.). Custom symbols are supported; when empty, only native multi-value tags are split.",
+  "artistSplitDelimitersSubtitle": "Splits multiple artists in audio tags by these symbols; leave empty to split native multi-value tags only.",
   "artistSplitDelimiterHint": "Enter custom delimiter (e.g. , or feat.)",
   "artistSplitDelimiterAdd": "Add",
   "artistSplitDelimiterReset": "Reset defaults",
@@ -153,7 +153,7 @@
   "artistSplitDelimiterInvalid": "Enter a non-blank symbol without line breaks",
   "artistSplitDelimiterDuplicate": "This delimiter already exists",
   "maxArtistsInFileName": "Max artists in filename",
-  "maxArtistsInFileNameSubtitle": "Limits how many artists appear in generated filenames to prevent overly long names.",
+  "maxArtistsInFileNameSubtitle": "Caps how many artists appear in generated filenames.",
   "maxArtistsUnlimited": "Unlimited",
   "artistOverflowSuffix": "Overflow suffix",
   "artistOverflowSuffixNone": "Truncate only",
@@ -209,9 +209,9 @@
   "transcodePreset": "Lossless preset",
   "transcodeMp3Bitrate": "MP3 bitrate",
   "transcodeAllowFormatOnly": "Convert files that only need a format change",
-  "transcodeAllowFormatOnlySubtitle": "Also converts tracks needing only a container/format change, without re-encoding audio.",
+  "transcodeAllowFormatOnlySubtitle": "Remuxes/converts tracks when spec matches but container format differs.",
   "transcodeEnableDither": "Enable triangular dither",
-  "transcodeEnableDitherSubtitle": "Reduces quantization noise when lowering bit depth",
+  "transcodeEnableDitherSubtitle": "Adds TPDF dither when lowering bit depth to reduce quantization noise.",
   "transcodeConcurrency": "Concurrency",
   "transcodeInvalidNumber": "Enter a valid value",
   "transcodeConcurrencyLabel": "Concurrency ({from}-{to})",
@@ -264,6 +264,121 @@
   "transcodeSortByStatus": "By status",
   "transcodeNoMatchTitle": "No tasks match the current filter",
   "transcodeNoMatchSubtitle": "Adjust the filter to see your tasks",
-  "transcodeSettings": "Transcode settings"
+  "transcodeSettings": "Transcode settings",
+  "navLyrics": "Lyrics",
+  "lyricsTitle": "Lyrics",
+  "lyricsSettings": "Lyrics settings",
+  "lyricsStartMatch": "Fetch lyrics",
+  "lyricsEmptyTitle": "Add audio files to inspect or fetch lyrics",
+  "lyricsEmptySubtitle": "Detects embedded and sidecar lyrics, with batch matching and manual lookup",
+  "lyricsNoMatchTitle": "No tracks match the current filter",
+  "lyricsNoMatchSubtitle": "Adjust the filter to see other tracks",
+  "lyricsProgress": "Processing... {percent}%",
+  "@lyricsProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsTotalFiles": "{count} tracks",
+  "@lyricsTotalFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsBatchCompleted": "Done: {saved} saved, {skipped} skipped, {notFound} not found, {failed} failed",
+  "@lyricsBatchCompleted": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "notFound": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsFilterAll": "All",
+  "lyricsFilterMissing": "No lyrics",
+  "lyricsFilterLineOnly": "Line-synced only",
+  "lyricsFilterVerbatim": "Verbatim",
+  "lyricsFilterSaved": "Saved",
+  "lyricsFilterError": "Not found / Error",
+  "lyricsSortByName": "By file name",
+  "lyricsSortByTitle": "By title",
+  "lyricsSortByArtist": "By artist",
+  "lyricsSortByStatus": "By lyric status",
+  "lyricsSyncNone": "None",
+  "lyricsSyncPlain": "Plain",
+  "lyricsSyncLine": "Line",
+  "lyricsSyncVerbatim": "Verbatim",
+  "lyricsTagEmbedded": "Embedded",
+  "lyricsTagSidecar": "Sidecar",
+  "lyricsStatusScanning": "Scanning",
+  "lyricsStatusSearching": "Searching",
+  "lyricsStatusSaved": "Saved",
+  "lyricsStatusSkipped": "Skipped",
+  "lyricsStatusNotFound": "Not found",
+  "lyricsStatusError": "Error",
+  "lyricsManualSearch": "Manual search",
+  "lyricsRemoveItem": "Remove",
+  "lyricsSearchDialogTitle": "Search lyrics",
+  "lyricsSearchKeywordHint": "Enter track title or artist",
+  "lyricsSearchAction": "Search",
+  "lyricsSearchEmpty": "No matching lyric candidates found",
+  "lyricsPreviewPlaceholder": "Select a candidate on the left to preview formatted lyrics",
+  "lyricsPreviewLoading": "Loading lyrics...",
+  "lyricsPreviewUnavailable": "No usable lyrics for this candidate",
+  "lyricsApplyAndSave": "Apply & Save",
+  "lyricsAppliedSuccess": "Saved lyrics: {title}",
+  "@lyricsAppliedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsSaveTarget": "Save target",
+  "lyricsSaveTargetHelp": "Embedded writes directly to audio tags; sidecar saves a matching .lrc or .ttml file beside the track.",
+  "lyricsSaveTargetEmbedded": "Embedded tag",
+  "lyricsSaveTargetSidecar": "Sidecar file",
+  "lyricsSaveTargetBoth": "Embedded + Sidecar",
+  "lyricsOutputFormat": "Output format",
+  "lyricsOutputFormatHelp": "Verbatim formats automatically fall back to standard line-synced LRC when word timing is unavailable.",
+  "lyricsFormatVerbatimLrc": "Bracket verbatim LRC",
+  "lyricsFormatEnhancedLrc": "Enhanced LRC (<>)",
+  "lyricsFormatLineLrc": "Line-synced LRC",
+  "lyricsFormatTtml": "TTML",
+  "lyricsTranslationLayout": "Translation layout",
+  "lyricsTranslationLayoutHelp": "Same-timestamp lines work across modern players; inline slash matches MusicPlayer2. Translation and romanization never carry word timestamps.",
+  "lyricsTranslationSameTimestamp": "Same-timestamp lines",
+  "lyricsTranslationSlashInline": "Inline / separator",
+  "lyricsTranslationNone": "Original only",
+  "lyricsTracks": "Lyric tracks",
+  "lyricsTracksHelp": "Original is always included; enable translation or romanization to merge when available.",
+  "lyricsTrackOriginal": "Original",
+  "lyricsTrackTranslation": "Translation",
+  "lyricsTrackRomanization": "Romanization",
+  "lyricsConflictPolicy": "Existing lyrics",
+  "lyricsConflictPolicyHelp": "Skips tracks that already have verbatim lyrics by default, while upgrading missing or line-only tracks.",
+  "lyricsConflictSkipVerbatim": "Skip verbatim",
+  "lyricsConflictSkipExisting": "Skip all existing",
+  "lyricsConflictOverwrite": "Overwrite all",
+  "lyricsSources": "Online sources",
+  "lyricsSourcesHelp": "Enabled sources are queried in parallel; higher priority sources win near-ties.",
+  "lyricsSourceNetease": "NetEase Cloud Music",
+  "lyricsSourceQq": "QQ Music",
+  "lyricsSourceLrclib": "LRCLIB",
+  "lyricsSourceMoveUp": "Move up",
+  "lyricsSourceMoveDown": "Move down",
+  "lyricsSourceKeepOne": "Keep at least one online source"
 }
 

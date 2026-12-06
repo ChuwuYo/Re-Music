@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/audio_provider.dart';
 import '../../providers/locale_provider.dart';
+import '../../providers/lyrics_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/transcode_provider.dart';
@@ -118,6 +119,18 @@ class _LeftSidebarState extends State<LeftSidebar> {
                         .navigateTo(AppPage.transcode),
                   ),
 
+                  _SidebarItem(
+                    icon: currentPage == AppPage.lyrics
+                        ? Icons.lyrics
+                        : Icons.lyrics_outlined,
+                    label: l10n.navLyrics,
+                    expanded: expanded,
+                    isActive: currentPage == AppPage.lyrics,
+                    onPressed: () => context
+                        .read<NavigationController>()
+                        .navigateTo(AppPage.lyrics),
+                  ),
+
                   const Spacer(),
 
                   const Divider(height: 1, indent: 8, endIndent: 8),
@@ -191,14 +204,24 @@ class _LeftSidebarState extends State<LeftSidebar> {
                   ),
 
                   // ── 清空列表 ───────────────────────────────────────
-                  Consumer2<AudioProvider, TranscodeProvider>(
+                  Consumer3<AudioProvider, TranscodeProvider, LyricsProvider>(
                     builder:
-                        (context, audioProvider, transcodeProvider, child) {
-                          final isTranscodePage =
-                              currentPage == AppPage.transcode;
-                          final canClear = isTranscodePage
-                              ? transcodeProvider.totalFilesCount > 0
-                              : audioProvider.totalFilesCount > 0;
+                        (
+                          context,
+                          audioProvider,
+                          transcodeProvider,
+                          lyricsProvider,
+                          child,
+                        ) {
+                          final canClear = switch (currentPage) {
+                            AppPage.transcode =>
+                              transcodeProvider.totalFilesCount > 0,
+                            AppPage.lyrics =>
+                              lyricsProvider.totalFilesCount > 0 &&
+                                  !lyricsProvider.isBusy,
+                            AppPage.home || AppPage.settings =>
+                              audioProvider.totalFilesCount > 0,
+                          };
                           return _SidebarItem(
                             icon: Icons.delete_sweep_outlined,
                             label: l10n.clearList,
@@ -206,10 +229,13 @@ class _LeftSidebarState extends State<LeftSidebar> {
                             onPressed: !canClear
                                 ? null
                                 : () async {
-                                    if (isTranscodePage) {
-                                      await transcodeProvider.clearItems();
-                                    } else {
-                                      audioProvider.clearFiles();
+                                    switch (currentPage) {
+                                      case AppPage.transcode:
+                                        await transcodeProvider.clearItems();
+                                      case AppPage.lyrics:
+                                        lyricsProvider.clearItems();
+                                      case AppPage.home || AppPage.settings:
+                                        audioProvider.clearFiles();
                                     }
                                   },
                           );

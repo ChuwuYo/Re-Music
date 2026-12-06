@@ -6,6 +6,7 @@ import 'package:remusic/constants.dart';
 import 'package:remusic/main.dart';
 import 'package:remusic/providers/audio_provider.dart';
 import 'package:remusic/providers/locale_provider.dart';
+import 'package:remusic/providers/lyrics_provider.dart';
 import 'package:remusic/providers/navigation_provider.dart';
 import 'package:remusic/providers/theme_provider.dart';
 import 'package:remusic/providers/transcode_provider.dart';
@@ -29,6 +30,7 @@ void main() {
         providers: [
           ChangeNotifierProvider.value(value: audioProvider),
           ChangeNotifierProvider.value(value: transcodeProvider),
+          ChangeNotifierProvider.value(value: LyricsProvider()),
           ChangeNotifierProvider.value(value: localeController),
           ChangeNotifierProvider.value(value: themeController),
           ChangeNotifierProvider.value(value: navigationController),
@@ -53,6 +55,7 @@ void main() {
         providers: [
           ChangeNotifierProvider.value(value: AudioProvider()),
           ChangeNotifierProvider.value(value: transcodeProvider),
+          ChangeNotifierProvider.value(value: LyricsProvider()),
           ChangeNotifierProvider.value(
             value: LocaleController()..setLocale(const Locale('en')),
           ),

@@ -713,7 +713,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistSeparatorSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.'**
+  /// **'The active symbol generates new filenames; other selected symbols match existing filenames without rewriting them.'**
   String get artistSeparatorSubtitle;
 
   /// No description provided for @artistSplitDelimiters.
@@ -725,7 +725,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistSplitDelimitersSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Splits multiple artists from audio tags (e.g. /, ;, feat.). Custom symbols are supported; when empty, only native multi-value tags are split.'**
+  /// **'Splits multiple artists in audio tags by these symbols; leave empty to split native multi-value tags only.'**
   String get artistSplitDelimitersSubtitle;
 
   /// No description provided for @artistSplitDelimiterHint.
@@ -773,7 +773,7 @@ abstract class AppLocalizations {
   /// No description provided for @maxArtistsInFileNameSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Limits how many artists appear in generated filenames to prevent overly long names.'**
+  /// **'Caps how many artists appear in generated filenames.'**
   String get maxArtistsInFileNameSubtitle;
 
   /// No description provided for @maxArtistsUnlimited.
@@ -899,7 +899,7 @@ abstract class AppLocalizations {
   /// No description provided for @transcodeAllowFormatOnlySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Also converts tracks needing only a container/format change, without re-encoding audio.'**
+  /// **'Remuxes/converts tracks when spec matches but container format differs.'**
   String get transcodeAllowFormatOnlySubtitle;
 
   /// No description provided for @transcodeEnableDither.
@@ -911,7 +911,7 @@ abstract class AppLocalizations {
   /// No description provided for @transcodeEnableDitherSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Reduces quantization noise when lowering bit depth'**
+  /// **'Adds TPDF dither when lowering bit depth to reduce quantization noise.'**
   String get transcodeEnableDitherSubtitle;
 
   /// No description provided for @transcodeConcurrency.
@@ -1231,6 +1231,474 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transcode settings'**
   String get transcodeSettings;
+
+  /// No description provided for @navLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics'**
+  String get navLyrics;
+
+  /// No description provided for @lyricsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics'**
+  String get lyricsTitle;
+
+  /// No description provided for @lyricsSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics settings'**
+  String get lyricsSettings;
+
+  /// No description provided for @lyricsStartMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch lyrics'**
+  String get lyricsStartMatch;
+
+  /// No description provided for @lyricsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add audio files to inspect or fetch lyrics'**
+  String get lyricsEmptyTitle;
+
+  /// No description provided for @lyricsEmptySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Detects embedded and sidecar lyrics, with batch matching and manual lookup'**
+  String get lyricsEmptySubtitle;
+
+  /// No description provided for @lyricsNoMatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks match the current filter'**
+  String get lyricsNoMatchTitle;
+
+  /// No description provided for @lyricsNoMatchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust the filter to see other tracks'**
+  String get lyricsNoMatchSubtitle;
+
+  /// No description provided for @lyricsProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing... {percent}%'**
+  String lyricsProgress(int percent);
+
+  /// No description provided for @lyricsTotalFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tracks'**
+  String lyricsTotalFiles(int count);
+
+  /// No description provided for @lyricsBatchCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Done: {saved} saved, {skipped} skipped, {notFound} not found, {failed} failed'**
+  String lyricsBatchCompleted(int saved, int skipped, int notFound, int failed);
+
+  /// No description provided for @lyricsFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get lyricsFilterAll;
+
+  /// No description provided for @lyricsFilterMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No lyrics'**
+  String get lyricsFilterMissing;
+
+  /// No description provided for @lyricsFilterLineOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Line-synced only'**
+  String get lyricsFilterLineOnly;
+
+  /// No description provided for @lyricsFilterVerbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Verbatim'**
+  String get lyricsFilterVerbatim;
+
+  /// No description provided for @lyricsFilterSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get lyricsFilterSaved;
+
+  /// No description provided for @lyricsFilterError.
+  ///
+  /// In en, this message translates to:
+  /// **'Not found / Error'**
+  String get lyricsFilterError;
+
+  /// No description provided for @lyricsSortByName.
+  ///
+  /// In en, this message translates to:
+  /// **'By file name'**
+  String get lyricsSortByName;
+
+  /// No description provided for @lyricsSortByTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'By title'**
+  String get lyricsSortByTitle;
+
+  /// No description provided for @lyricsSortByArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'By artist'**
+  String get lyricsSortByArtist;
+
+  /// No description provided for @lyricsSortByStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'By lyric status'**
+  String get lyricsSortByStatus;
+
+  /// No description provided for @lyricsSyncNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get lyricsSyncNone;
+
+  /// No description provided for @lyricsSyncPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain'**
+  String get lyricsSyncPlain;
+
+  /// No description provided for @lyricsSyncLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Line'**
+  String get lyricsSyncLine;
+
+  /// No description provided for @lyricsSyncVerbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Verbatim'**
+  String get lyricsSyncVerbatim;
+
+  /// No description provided for @lyricsTagEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get lyricsTagEmbedded;
+
+  /// No description provided for @lyricsTagSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidecar'**
+  String get lyricsTagSidecar;
+
+  /// No description provided for @lyricsStatusScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning'**
+  String get lyricsStatusScanning;
+
+  /// No description provided for @lyricsStatusSearching.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching'**
+  String get lyricsStatusSearching;
+
+  /// No description provided for @lyricsStatusSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get lyricsStatusSaved;
+
+  /// No description provided for @lyricsStatusSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get lyricsStatusSkipped;
+
+  /// No description provided for @lyricsStatusNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Not found'**
+  String get lyricsStatusNotFound;
+
+  /// No description provided for @lyricsStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get lyricsStatusError;
+
+  /// No description provided for @lyricsManualSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual search'**
+  String get lyricsManualSearch;
+
+  /// No description provided for @lyricsRemoveItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get lyricsRemoveItem;
+
+  /// No description provided for @lyricsSearchDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search lyrics'**
+  String get lyricsSearchDialogTitle;
+
+  /// No description provided for @lyricsSearchKeywordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter track title or artist'**
+  String get lyricsSearchKeywordHint;
+
+  /// No description provided for @lyricsSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get lyricsSearchAction;
+
+  /// No description provided for @lyricsSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching lyric candidates found'**
+  String get lyricsSearchEmpty;
+
+  /// No description provided for @lyricsPreviewPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a candidate on the left to preview formatted lyrics'**
+  String get lyricsPreviewPlaceholder;
+
+  /// No description provided for @lyricsPreviewLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading lyrics...'**
+  String get lyricsPreviewLoading;
+
+  /// No description provided for @lyricsPreviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No usable lyrics for this candidate'**
+  String get lyricsPreviewUnavailable;
+
+  /// No description provided for @lyricsApplyAndSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply & Save'**
+  String get lyricsApplyAndSave;
+
+  /// No description provided for @lyricsAppliedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved lyrics: {title}'**
+  String lyricsAppliedSuccess(String title);
+
+  /// No description provided for @lyricsSaveTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Save target'**
+  String get lyricsSaveTarget;
+
+  /// No description provided for @lyricsSaveTargetHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded writes directly to audio tags; sidecar saves a matching .lrc or .ttml file beside the track.'**
+  String get lyricsSaveTargetHelp;
+
+  /// No description provided for @lyricsSaveTargetEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded tag'**
+  String get lyricsSaveTargetEmbedded;
+
+  /// No description provided for @lyricsSaveTargetSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidecar file'**
+  String get lyricsSaveTargetSidecar;
+
+  /// No description provided for @lyricsSaveTargetBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded + Sidecar'**
+  String get lyricsSaveTargetBoth;
+
+  /// No description provided for @lyricsOutputFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Output format'**
+  String get lyricsOutputFormat;
+
+  /// No description provided for @lyricsOutputFormatHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Verbatim formats automatically fall back to standard line-synced LRC when word timing is unavailable.'**
+  String get lyricsOutputFormatHelp;
+
+  /// No description provided for @lyricsFormatVerbatimLrc.
+  ///
+  /// In en, this message translates to:
+  /// **'Bracket verbatim LRC'**
+  String get lyricsFormatVerbatimLrc;
+
+  /// No description provided for @lyricsFormatEnhancedLrc.
+  ///
+  /// In en, this message translates to:
+  /// **'Enhanced LRC (<>)'**
+  String get lyricsFormatEnhancedLrc;
+
+  /// No description provided for @lyricsFormatLineLrc.
+  ///
+  /// In en, this message translates to:
+  /// **'Line-synced LRC'**
+  String get lyricsFormatLineLrc;
+
+  /// No description provided for @lyricsFormatTtml.
+  ///
+  /// In en, this message translates to:
+  /// **'TTML'**
+  String get lyricsFormatTtml;
+
+  /// No description provided for @lyricsTranslationLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation layout'**
+  String get lyricsTranslationLayout;
+
+  /// No description provided for @lyricsTranslationLayoutHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Same-timestamp lines work across modern players; inline slash matches MusicPlayer2. Translation and romanization never carry word timestamps.'**
+  String get lyricsTranslationLayoutHelp;
+
+  /// No description provided for @lyricsTranslationSameTimestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'Same-timestamp lines'**
+  String get lyricsTranslationSameTimestamp;
+
+  /// No description provided for @lyricsTranslationSlashInline.
+  ///
+  /// In en, this message translates to:
+  /// **'Inline / separator'**
+  String get lyricsTranslationSlashInline;
+
+  /// No description provided for @lyricsTranslationNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Original only'**
+  String get lyricsTranslationNone;
+
+  /// No description provided for @lyricsTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyric tracks'**
+  String get lyricsTracks;
+
+  /// No description provided for @lyricsTracksHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Original is always included; enable translation or romanization to merge when available.'**
+  String get lyricsTracksHelp;
+
+  /// No description provided for @lyricsTrackOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get lyricsTrackOriginal;
+
+  /// No description provided for @lyricsTrackTranslation.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation'**
+  String get lyricsTrackTranslation;
+
+  /// No description provided for @lyricsTrackRomanization.
+  ///
+  /// In en, this message translates to:
+  /// **'Romanization'**
+  String get lyricsTrackRomanization;
+
+  /// No description provided for @lyricsConflictPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing lyrics'**
+  String get lyricsConflictPolicy;
+
+  /// No description provided for @lyricsConflictPolicyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Skips tracks that already have verbatim lyrics by default, while upgrading missing or line-only tracks.'**
+  String get lyricsConflictPolicyHelp;
+
+  /// No description provided for @lyricsConflictSkipVerbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip verbatim'**
+  String get lyricsConflictSkipVerbatim;
+
+  /// No description provided for @lyricsConflictSkipExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip all existing'**
+  String get lyricsConflictSkipExisting;
+
+  /// No description provided for @lyricsConflictOverwrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite all'**
+  String get lyricsConflictOverwrite;
+
+  /// No description provided for @lyricsSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Online sources'**
+  String get lyricsSources;
+
+  /// No description provided for @lyricsSourcesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled sources are queried in parallel; higher priority sources win near-ties.'**
+  String get lyricsSourcesHelp;
+
+  /// No description provided for @lyricsSourceNetease.
+  ///
+  /// In en, this message translates to:
+  /// **'NetEase Cloud Music'**
+  String get lyricsSourceNetease;
+
+  /// No description provided for @lyricsSourceQq.
+  ///
+  /// In en, this message translates to:
+  /// **'QQ Music'**
+  String get lyricsSourceQq;
+
+  /// No description provided for @lyricsSourceLrclib.
+  ///
+  /// In en, this message translates to:
+  /// **'LRCLIB'**
+  String get lyricsSourceLrclib;
+
+  /// No description provided for @lyricsSourceMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get lyricsSourceMoveUp;
+
+  /// No description provided for @lyricsSourceMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get lyricsSourceMoveDown;
+
+  /// No description provided for @lyricsSourceKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one online source'**
+  String get lyricsSourceKeepOne;
 }
 
 class _AppLocalizationsDelegate

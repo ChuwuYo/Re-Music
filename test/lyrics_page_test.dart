@@ -1,0 +1,147 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:remusic/constants.dart';
+import 'package:remusic/l10n/app_localizations.dart';
+import 'package:remusic/models/lyric_document.dart';
+import 'package:remusic/models/lyric_task_item.dart';
+import 'package:remusic/providers/audio_provider.dart';
+import 'package:remusic/providers/lyrics_provider.dart';
+import 'package:remusic/screens/lyrics_page.dart';
+import 'package:remusic/services/lyrics/lyrics_io_service.dart';
+import 'package:remusic/services/lyrics/lyrics_repository.dart';
+import 'package:remusic/services/lyrics/lyrics_source.dart';
+
+class _TestIoService extends LyricsIoService {
+  _TestIoService(this.tracks);
+
+  final Map<String, LyricTaskItem> tracks;
+  final Map<String, String> written = {};
+
+  @override
+  Future<LyricTaskItem> loadTrackItem(
+    String audioFilePath, {
+    List<String> artistSplitDelimiters =
+        AppConstants.defaultArtistSplitDelimiters,
+  }) async => tracks[audioFilePath]!;
+
+  @override
+  Future<String?> writeLyrics({
+    required String audioFilePath,
+    required String formattedText,
+    required LyricSaveTarget saveTarget,
+    required LyricOutputFormat outputFormat,
+  }) async {
+    written[audioFilePath] = formattedText;
+    return null;
+  }
+}
+
+class _TestLyricsSource extends LyricsSource {
+  @override
+  LyricSourceId get id => LyricSourceId.netease;
+
+  @override
+  Future<List<LyricCandidate>> search(
+    LyricSearchQuery query, {
+    int limit = AppConstants.lyricSearchLimit,
+  }) async {
+    return const [
+      LyricCandidate(
+        sourceId: LyricSourceId.netease,
+        id: '186016',
+        title: '晴天',
+        artists: ['周杰伦'],
+        durationMs: 269000,
+        hasVerbatimHint: true,
+      ),
+    ];
+  }
+
+  @override
+  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
+    return const LyricDocument(
+      lines: [
+        LyricLine(
+          startMs: 1000,
+          endMs: 2000,
+          originalText: '故事的小黄花',
+          syllables: [
+            LyricSyllable(startMs: 1000, endMs: 1500, text: '故事的'),
+            LyricSyllable(startMs: 1500, endMs: 2000, text: '小黄花'),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+void main() {
+  testWidgets(
+    'LyricsPage renders empty state, track badges, and manual search dialog',
+    (tester) async {
+      final io = _TestIoService({
+        '/music/sunny.flac': const LyricTaskItem(
+          filePath: '/music/sunny.flac',
+          fileName: 'sunny.flac',
+          title: '晴天',
+          artists: ['周杰伦'],
+          album: '叶惠美',
+          durationMs: 269000,
+          localSyncType: LyricSyncType.line,
+          hasEmbeddedLyric: true,
+        ),
+      });
+      final lyricsProvider = LyricsProvider(
+        repository: LyricsRepository(sources: [_TestLyricsSource()]),
+        ioService: io,
+      );
+      final audioProvider = AudioProvider();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: audioProvider),
+            ChangeNotifierProvider.value(value: lyricsProvider),
+          ],
+          child: const MaterialApp(
+            locale: Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: LyricsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Empty state shown initially.
+      expect(find.text('添加音频文件以检查或获取歌词'), findsOneWidget);
+
+      // Add a track and verify status badges.
+      await lyricsProvider.addFiles(['/music/sunny.flac']);
+      await tester.pumpAndSettle();
+
+      expect(find.text('晴天'), findsOneWidget);
+      expect(find.text('行级'), findsOneWidget);
+      expect(find.text('内嵌'), findsOneWidget);
+      expect(find.text('共 1 首曲目'), findsOneWidget);
+
+      // Open manual search dialog, preview formatted verbatim lyrics, and apply.
+      await tester.tap(find.byTooltip('手动搜词'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('手动匹配歌词'), findsOneWidget);
+      expect(find.text('[00:01.00]故事的[00:01.50]小黄花[00:02.00]'), findsOneWidget);
+
+      await tester.tap(find.text('应用并保存'));
+      await tester.pumpAndSettle();
+
+      expect(
+        io.written['/music/sunny.flac'],
+        '[00:01.00]故事的[00:01.50]小黄花[00:02.00]',
+      );
+      expect(find.text('逐字'), findsOneWidget);
+      expect(find.text('已保存'), findsOneWidget);
+    },
+  );
+}

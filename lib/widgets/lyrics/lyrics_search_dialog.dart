@@ -1,0 +1,358 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../constants.dart';
+import '../../l10n/app_localizations.dart';
+import '../../models/lyric_document.dart';
+import '../../models/lyric_task_item.dart';
+import '../../providers/lyrics_provider.dart';
+import '../../services/lyrics/lyrics_source.dart';
+import '../common/remusic_snack_bar.dart';
+
+/// 单曲手动搜词、候选切换与实时预览对话框。
+class LyricsSearchDialog extends StatefulWidget {
+  const LyricsSearchDialog({super.key, required this.item});
+
+  final LyricTaskItem item;
+
+  @override
+  State<LyricsSearchDialog> createState() => _LyricsSearchDialogState();
+}
+
+class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
+  late final TextEditingController _keywordController;
+  List<LyricMatchResult> _candidates = const [];
+  bool _isSearching = false;
+  LyricMatchResult? _selected;
+  LyricDocument? _previewDocument;
+  bool _isLoadingPreview = false;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialKeyword = [
+      widget.item.displayTitle,
+      ...widget.item.artists.take(2),
+    ].where((s) => s.trim().isNotEmpty).join(' ');
+    _keywordController = TextEditingController(text: initialKeyword);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _runSearch();
+    });
+  }
+
+  @override
+  void dispose() {
+    _keywordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSearch() async {
+    setState(() {
+      _isSearching = true;
+      _selected = null;
+      _previewDocument = null;
+    });
+    final provider = context.read<LyricsProvider>();
+    final results = await provider.searchCandidatesForItem(
+      widget.item,
+      customKeyword: _keywordController.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _candidates = results;
+      _isSearching = false;
+    });
+    if (results.isNotEmpty) {
+      await _selectCandidate(results.first);
+    }
+  }
+
+  Future<void> _selectCandidate(LyricMatchResult match) async {
+    setState(() {
+      _selected = match;
+      _previewDocument = null;
+      _isLoadingPreview = true;
+    });
+    final provider = context.read<LyricsProvider>();
+    LyricDocument? doc;
+    try {
+      doc = await provider.fetchCandidateDocument(match.candidate);
+    } catch (_) {
+      doc = null;
+    }
+    if (!mounted || _selected != match) return;
+    setState(() {
+      _previewDocument = doc;
+      _isLoadingPreview = false;
+    });
+  }
+
+  Future<void> _applySelected() async {
+    final doc = _previewDocument;
+    final selected = _selected;
+    if (doc == null || selected == null || _isSaving) return;
+    setState(() => _isSaving = true);
+    final provider = context.read<LyricsProvider>();
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      await provider.applyDocumentToItem(
+        widget.item.filePath,
+        doc,
+        sourceId: selected.candidate.sourceId,
+        score: selected.score,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ReMusicSnackBar.showFloating(
+        context,
+        message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
+        adaptiveHorizontalMargin: true,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ReMusicSnackBar.showFloating(
+        context,
+        message: '$error',
+        adaptiveHorizontalMargin: true,
+      );
+    }
+  }
+
+  String _sourceLabel(AppLocalizations l10n, LyricSourceId source) {
+    return switch (source) {
+      LyricSourceId.netease => l10n.lyricsSourceNetease,
+      LyricSourceId.qq => l10n.lyricsSourceQq,
+      LyricSourceId.lrclib => l10n.lyricsSourceLrclib,
+      LyricSourceId.kugou => 'Kugou',
+      LyricSourceId.amll => 'AMLL',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final provider = context.watch<LyricsProvider>();
+
+    return Dialog(
+      insetPadding: const EdgeInsets.all(AppConstants.dialogHorizontalPadding),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AppConstants.metadataDialogMaxWidth,
+          maxHeight: AppConstants.metadataDialogMaxHeight,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppConstants.dialogPadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.lyricsSearchDialogTitle,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppConstants.spacingMediumSmall),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _keywordController,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: l10n.lyricsSearchKeywordHint,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.borderRadiusMedium,
+                          ),
+                        ),
+                      ),
+                      onSubmitted: (_) => _runSearch(),
+                    ),
+                  ),
+                  const SizedBox(width: AppConstants.spacingSmall),
+                  FilledButton.tonalIcon(
+                    onPressed: _isSearching ? null : _runSearch,
+                    icon: const Icon(Icons.search),
+                    label: Text(l10n.lyricsSearchAction),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppConstants.spacingMedium),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.borderRadiusMedium,
+                          ),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: _isSearching
+                            ? const Center(child: CircularProgressIndicator())
+                            : _candidates.isEmpty
+                            ? Center(
+                                child: Text(
+                                  l10n.lyricsSearchEmpty,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                                itemCount: _candidates.length,
+                                separatorBuilder: (_, _) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final match = _candidates[index];
+                                  final candidate = match.candidate;
+                                  final isSelected = _selected == match;
+                                  return ListTile(
+                                    dense: true,
+                                    selected: isSelected,
+                                    selectedTileColor: scheme.primaryContainer
+                                        .withValues(alpha: 0.35),
+                                    title: Text(
+                                      candidate.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      [
+                                        if (candidate.artists.isNotEmpty)
+                                          candidate.artists.join(' / '),
+                                        _sourceLabel(l10n, candidate.sourceId),
+                                        '${(match.score * 100).round()}%',
+                                      ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onTap: () => _selectCandidate(match),
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: AppConstants.spacingMedium),
+                    Expanded(
+                      flex: 6,
+                      child: Container(
+                        padding: const EdgeInsets.all(
+                          AppConstants.spacingMediumSmall,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.borderRadiusMedium,
+                          ),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: _buildPreviewPane(context, l10n, provider),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppConstants.spacingMedium),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _isSaving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Text(l10n.cancel),
+                  ),
+                  const SizedBox(width: AppConstants.spacingSmall),
+                  FilledButton.icon(
+                    onPressed:
+                        _previewDocument != null &&
+                            _previewDocument!.isNotEmpty &&
+                            !_isSaving
+                        ? _applySelected
+                        : null,
+                    icon: const Icon(Icons.check),
+                    label: Text(l10n.lyricsApplyAndSave),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPreviewPane(
+    BuildContext context,
+    AppLocalizations l10n,
+    LyricsProvider provider,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (_isLoadingPreview) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: AppConstants.spacingSmall),
+            Text(l10n.lyricsPreviewLoading),
+          ],
+        ),
+      );
+    }
+    if (_selected == null) {
+      return Center(
+        child: Text(
+          l10n.lyricsPreviewPlaceholder,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+    if (_previewDocument == null || _previewDocument!.isEmpty) {
+      return Center(
+        child: Text(
+          l10n.lyricsPreviewUnavailable,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    final formatted = provider.formatPreview(_previewDocument!);
+    return SingleChildScrollView(
+      child: SelectableText(
+        formatted,
+        style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
+      ),
+    );
+  }
+}

@@ -328,14 +328,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistSeparatorSubtitle =>
-      'The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.';
+      'The active symbol generates new filenames; other selected symbols match existing filenames without rewriting them.';
 
   @override
   String get artistSplitDelimiters => 'Artist recognition delimiters';
 
   @override
   String get artistSplitDelimitersSubtitle =>
-      'Splits multiple artists from audio tags (e.g. /, ;, feat.). Custom symbols are supported; when empty, only native multi-value tags are split.';
+      'Splits multiple artists in audio tags by these symbols; leave empty to split native multi-value tags only.';
 
   @override
   String get artistSplitDelimiterHint =>
@@ -363,7 +363,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get maxArtistsInFileNameSubtitle =>
-      'Limits how many artists appear in generated filenames to prevent overly long names.';
+      'Caps how many artists appear in generated filenames.';
 
   @override
   String get maxArtistsUnlimited => 'Unlimited';
@@ -440,14 +440,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transcodeAllowFormatOnlySubtitle =>
-      'Also converts tracks needing only a container/format change, without re-encoding audio.';
+      'Remuxes/converts tracks when spec matches but container format differs.';
 
   @override
   String get transcodeEnableDither => 'Enable triangular dither';
 
   @override
   String get transcodeEnableDitherSubtitle =>
-      'Reduces quantization noise when lowering bit depth';
+      'Adds TPDF dither when lowering bit depth to reduce quantization noise.';
 
   @override
   String get transcodeConcurrency => 'Concurrency';
@@ -617,4 +617,259 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transcodeSettings => 'Transcode settings';
+
+  @override
+  String get navLyrics => 'Lyrics';
+
+  @override
+  String get lyricsTitle => 'Lyrics';
+
+  @override
+  String get lyricsSettings => 'Lyrics settings';
+
+  @override
+  String get lyricsStartMatch => 'Fetch lyrics';
+
+  @override
+  String get lyricsEmptyTitle => 'Add audio files to inspect or fetch lyrics';
+
+  @override
+  String get lyricsEmptySubtitle =>
+      'Detects embedded and sidecar lyrics, with batch matching and manual lookup';
+
+  @override
+  String get lyricsNoMatchTitle => 'No tracks match the current filter';
+
+  @override
+  String get lyricsNoMatchSubtitle => 'Adjust the filter to see other tracks';
+
+  @override
+  String lyricsProgress(int percent) {
+    return 'Processing... $percent%';
+  }
+
+  @override
+  String lyricsTotalFiles(int count) {
+    return '$count tracks';
+  }
+
+  @override
+  String lyricsBatchCompleted(
+    int saved,
+    int skipped,
+    int notFound,
+    int failed,
+  ) {
+    return 'Done: $saved saved, $skipped skipped, $notFound not found, $failed failed';
+  }
+
+  @override
+  String get lyricsFilterAll => 'All';
+
+  @override
+  String get lyricsFilterMissing => 'No lyrics';
+
+  @override
+  String get lyricsFilterLineOnly => 'Line-synced only';
+
+  @override
+  String get lyricsFilterVerbatim => 'Verbatim';
+
+  @override
+  String get lyricsFilterSaved => 'Saved';
+
+  @override
+  String get lyricsFilterError => 'Not found / Error';
+
+  @override
+  String get lyricsSortByName => 'By file name';
+
+  @override
+  String get lyricsSortByTitle => 'By title';
+
+  @override
+  String get lyricsSortByArtist => 'By artist';
+
+  @override
+  String get lyricsSortByStatus => 'By lyric status';
+
+  @override
+  String get lyricsSyncNone => 'None';
+
+  @override
+  String get lyricsSyncPlain => 'Plain';
+
+  @override
+  String get lyricsSyncLine => 'Line';
+
+  @override
+  String get lyricsSyncVerbatim => 'Verbatim';
+
+  @override
+  String get lyricsTagEmbedded => 'Embedded';
+
+  @override
+  String get lyricsTagSidecar => 'Sidecar';
+
+  @override
+  String get lyricsStatusScanning => 'Scanning';
+
+  @override
+  String get lyricsStatusSearching => 'Searching';
+
+  @override
+  String get lyricsStatusSaved => 'Saved';
+
+  @override
+  String get lyricsStatusSkipped => 'Skipped';
+
+  @override
+  String get lyricsStatusNotFound => 'Not found';
+
+  @override
+  String get lyricsStatusError => 'Error';
+
+  @override
+  String get lyricsManualSearch => 'Manual search';
+
+  @override
+  String get lyricsRemoveItem => 'Remove';
+
+  @override
+  String get lyricsSearchDialogTitle => 'Search lyrics';
+
+  @override
+  String get lyricsSearchKeywordHint => 'Enter track title or artist';
+
+  @override
+  String get lyricsSearchAction => 'Search';
+
+  @override
+  String get lyricsSearchEmpty => 'No matching lyric candidates found';
+
+  @override
+  String get lyricsPreviewPlaceholder =>
+      'Select a candidate on the left to preview formatted lyrics';
+
+  @override
+  String get lyricsPreviewLoading => 'Loading lyrics...';
+
+  @override
+  String get lyricsPreviewUnavailable => 'No usable lyrics for this candidate';
+
+  @override
+  String get lyricsApplyAndSave => 'Apply & Save';
+
+  @override
+  String lyricsAppliedSuccess(String title) {
+    return 'Saved lyrics: $title';
+  }
+
+  @override
+  String get lyricsSaveTarget => 'Save target';
+
+  @override
+  String get lyricsSaveTargetHelp =>
+      'Embedded writes directly to audio tags; sidecar saves a matching .lrc or .ttml file beside the track.';
+
+  @override
+  String get lyricsSaveTargetEmbedded => 'Embedded tag';
+
+  @override
+  String get lyricsSaveTargetSidecar => 'Sidecar file';
+
+  @override
+  String get lyricsSaveTargetBoth => 'Embedded + Sidecar';
+
+  @override
+  String get lyricsOutputFormat => 'Output format';
+
+  @override
+  String get lyricsOutputFormatHelp =>
+      'Verbatim formats automatically fall back to standard line-synced LRC when word timing is unavailable.';
+
+  @override
+  String get lyricsFormatVerbatimLrc => 'Bracket verbatim LRC';
+
+  @override
+  String get lyricsFormatEnhancedLrc => 'Enhanced LRC (<>)';
+
+  @override
+  String get lyricsFormatLineLrc => 'Line-synced LRC';
+
+  @override
+  String get lyricsFormatTtml => 'TTML';
+
+  @override
+  String get lyricsTranslationLayout => 'Translation layout';
+
+  @override
+  String get lyricsTranslationLayoutHelp =>
+      'Same-timestamp lines work across modern players; inline slash matches MusicPlayer2. Translation and romanization never carry word timestamps.';
+
+  @override
+  String get lyricsTranslationSameTimestamp => 'Same-timestamp lines';
+
+  @override
+  String get lyricsTranslationSlashInline => 'Inline / separator';
+
+  @override
+  String get lyricsTranslationNone => 'Original only';
+
+  @override
+  String get lyricsTracks => 'Lyric tracks';
+
+  @override
+  String get lyricsTracksHelp =>
+      'Original is always included; enable translation or romanization to merge when available.';
+
+  @override
+  String get lyricsTrackOriginal => 'Original';
+
+  @override
+  String get lyricsTrackTranslation => 'Translation';
+
+  @override
+  String get lyricsTrackRomanization => 'Romanization';
+
+  @override
+  String get lyricsConflictPolicy => 'Existing lyrics';
+
+  @override
+  String get lyricsConflictPolicyHelp =>
+      'Skips tracks that already have verbatim lyrics by default, while upgrading missing or line-only tracks.';
+
+  @override
+  String get lyricsConflictSkipVerbatim => 'Skip verbatim';
+
+  @override
+  String get lyricsConflictSkipExisting => 'Skip all existing';
+
+  @override
+  String get lyricsConflictOverwrite => 'Overwrite all';
+
+  @override
+  String get lyricsSources => 'Online sources';
+
+  @override
+  String get lyricsSourcesHelp =>
+      'Enabled sources are queried in parallel; higher priority sources win near-ties.';
+
+  @override
+  String get lyricsSourceNetease => 'NetEase Cloud Music';
+
+  @override
+  String get lyricsSourceQq => 'QQ Music';
+
+  @override
+  String get lyricsSourceLrclib => 'LRCLIB';
+
+  @override
+  String get lyricsSourceMoveUp => 'Move up';
+
+  @override
+  String get lyricsSourceMoveDown => 'Move down';
+
+  @override
+  String get lyricsSourceKeepOne => 'Keep at least one online source';
 }

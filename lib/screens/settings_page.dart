@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/common/category_tab_bar.dart';
 import '../widgets/common/selectable_card.dart';
+import '../widgets/settings/lyrics_settings.dart';
 import '../widgets/settings/theme_color_selector.dart';
 import '../widgets/settings/rename_settings.dart';
 import '../widgets/settings/transcode_settings.dart';
@@ -57,6 +58,11 @@ class _SettingsPageState extends State<SettingsPage> {
         value: SettingsCategory.transcode,
         icon: Icons.transform,
         label: l10n.transcodeSettings,
+      ),
+      CategoryTabItem(
+        value: SettingsCategory.lyrics,
+        icon: Icons.lyrics_outlined,
+        label: l10n.lyricsSettings,
       ),
     ];
 
@@ -153,6 +159,10 @@ class _SettingsPageState extends State<SettingsPage> {
       SettingsCategory.transcode => _SettingsCard(
         title: l10n.transcodeSettings,
         children: const [TranscodeSettings()],
+      ),
+      SettingsCategory.lyrics => _SettingsCard(
+        title: l10n.lyricsSettings,
+        children: const [LyricsSettings()],
       ),
     };
   }

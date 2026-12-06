@@ -7,6 +7,7 @@ import 'l10n/app_localizations.dart';
 import 'models/app_configs.dart';
 import 'providers/audio_provider.dart';
 import 'providers/locale_provider.dart';
+import 'providers/lyrics_provider.dart';
 import 'providers/navigation_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/transcode_provider.dart';
@@ -20,6 +21,7 @@ void main() async {
   final configsStore = AppConfigsStore();
   final audioProvider = AudioProvider();
   final transcodeProvider = TranscodeProvider();
+  final lyricsProvider = LyricsProvider();
   final localeController = LocaleController();
   final themeController = ThemeController();
   final navigationController = NavigationController();
@@ -55,6 +57,15 @@ void main() async {
     transcodeProvider.setSortCriteria(settings.transcodeSortCriteria);
     transcodeProvider.setSortAscending(settings.transcodeSortAscending);
     transcodeProvider.setFilter(settings.transcodeFilter);
+    lyricsProvider.setSaveTarget(settings.lyricSaveTarget);
+    lyricsProvider.setOutputFormat(settings.lyricOutputFormat);
+    lyricsProvider.setTranslationLayout(settings.lyricTranslationLayout);
+    lyricsProvider.setTrackOrder(settings.lyricTrackOrder);
+    lyricsProvider.setConflictPolicy(settings.lyricConflictPolicy);
+    lyricsProvider.setEnabledSources(settings.lyricEnabledSources);
+    lyricsProvider.setFilter(settings.lyricFilter);
+    lyricsProvider.setSortCriteria(settings.lyricSortCriteria);
+    lyricsProvider.setSortAscending(settings.lyricSortAscending);
   }
 
   AppConfigs currentConfigsSnapshot() {
@@ -85,6 +96,15 @@ void main() async {
       transcodeSortCriteria: transcodeProvider.sortCriteria,
       transcodeSortAscending: transcodeProvider.sortAscending,
       transcodeFilter: transcodeProvider.filter,
+      lyricSaveTarget: lyricsProvider.saveTarget,
+      lyricOutputFormat: lyricsProvider.outputFormat,
+      lyricTranslationLayout: lyricsProvider.translationLayout,
+      lyricTrackOrder: lyricsProvider.trackOrder,
+      lyricConflictPolicy: lyricsProvider.conflictPolicy,
+      lyricEnabledSources: lyricsProvider.enabledSources,
+      lyricFilter: lyricsProvider.filter,
+      lyricSortCriteria: lyricsProvider.sortCriteria,
+      lyricSortAscending: lyricsProvider.sortAscending,
     );
   }
 
@@ -103,6 +123,7 @@ void main() async {
   themeController.addListener(handleThemeChanged);
   audioProvider.addListener(scheduleSave);
   transcodeProvider.addListener(scheduleSave);
+  lyricsProvider.addListener(scheduleSave);
   navigationController.addListener(scheduleSave);
 
   const windowOptions = WindowOptions(
@@ -127,6 +148,7 @@ void main() async {
       providers: [
         ChangeNotifierProvider.value(value: audioProvider),
         ChangeNotifierProvider.value(value: transcodeProvider),
+        ChangeNotifierProvider.value(value: lyricsProvider),
         ChangeNotifierProvider.value(value: localeController),
         ChangeNotifierProvider.value(value: themeController),
         ChangeNotifierProvider.value(value: navigationController),
