@@ -72,6 +72,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(audioProvider.artistSplitDelimiters, isNot(contains('feat.')));
 
+      // Unsaved delimiter draft survives switching categories and returning.
+      await tester.enterText(find.byType(TextField), ' & ');
+      await tester.ensureVisible(find.text('外观'));
+      await tester.tap(find.text('外观'));
+      await tester.pumpAndSettle();
+      expect(find.text('主题模式'), findsOneWidget);
+
+      await tester.tap(find.text('重命名设置'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        ' & ',
+      );
+
       // Verify default max artists preview and switch overflow suffix.
       expect(find.text('示例：Artist A_Artist B…'), findsOneWidget);
       await tester.ensureVisible(find.text('等'));

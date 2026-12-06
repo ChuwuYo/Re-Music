@@ -335,6 +335,29 @@ void main() {
       ArtistNameService.splitArtists('Alex x Bob', delimiters: const [' x ']),
       ['Alex', 'Bob'],
     );
+    // Bare alphanumeric delimiters enforce word boundaries so names aren't split.
+    expect(ArtistNameService.splitArtists('Alex', delimiters: const ['x']), [
+      'Alex',
+    ]);
+    expect(
+      ArtistNameService.splitArtists('Alex x Bob', delimiters: const ['x']),
+      ['Alex', 'Bob'],
+    );
+    expect(ArtistNameService.splitArtists('周杰伦x林俊杰', delimiters: const ['x']), [
+      '周杰伦',
+      '林俊杰',
+    ]);
+    expect(
+      ArtistNameService.splitArtists('defeat.exe', delimiters: const ['feat.']),
+      ['defeat.exe'],
+    );
+    expect(
+      ArtistNameService.splitArtists(
+        'featuring Artist',
+        delimiters: const ['feat'],
+      ),
+      ['featuring Artist'],
+    );
     // Empty custom delimiters only split on structural boundaries.
     expect(
       ArtistNameService.splitArtists('Artist A/Artist B', delimiters: const []),

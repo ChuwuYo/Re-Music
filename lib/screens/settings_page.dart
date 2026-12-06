@@ -20,6 +20,14 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   SettingsCategory _selectedCategory = SettingsCategory.appearance;
   int _transitionDirection = 1;
+  final TextEditingController _delimiterDraftController =
+      TextEditingController();
+
+  @override
+  void dispose() {
+    _delimiterDraftController.dispose();
+    super.dispose();
+  }
 
   void _selectCategory(SettingsCategory category) {
     if (_selectedCategory == category) return;
@@ -138,7 +146,9 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       SettingsCategory.rename => _SettingsCard(
         title: l10n.renameSettings,
-        children: const [RenameSettings()],
+        children: [
+          RenameSettings(delimiterDraftController: _delimiterDraftController),
+        ],
       ),
       SettingsCategory.transcode => _SettingsCard(
         title: l10n.transcodeSettings,

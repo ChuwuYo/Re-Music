@@ -8,20 +8,24 @@ import '../../services/artist_name_service.dart';
 import '../common/selectable_card.dart';
 
 class RenameSettings extends StatelessWidget {
-  const RenameSettings({super.key});
+  const RenameSettings({super.key, this.delimiterDraftController});
+
+  final TextEditingController? delimiterDraftController;
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _FileAddModeSelector(),
-        SizedBox(height: AppConstants.spacingLarge),
-        _ArtistSplitDelimiterSelector(),
-        SizedBox(height: AppConstants.spacingLarge),
-        _ArtistSeparatorSelector(),
-        SizedBox(height: AppConstants.spacingLarge),
-        _MaxArtistsSelector(),
+        const _FileAddModeSelector(),
+        const SizedBox(height: AppConstants.spacingLarge),
+        _ArtistSplitDelimiterSelector(
+          draftController: delimiterDraftController,
+        ),
+        const SizedBox(height: AppConstants.spacingLarge),
+        const _ArtistSeparatorSelector(),
+        const SizedBox(height: AppConstants.spacingLarge),
+        const _MaxArtistsSelector(),
       ],
     );
   }
@@ -144,7 +148,9 @@ class _AddModeColumn extends StatelessWidget {
 }
 
 class _ArtistSplitDelimiterSelector extends StatefulWidget {
-  const _ArtistSplitDelimiterSelector();
+  const _ArtistSplitDelimiterSelector({this.draftController});
+
+  final TextEditingController? draftController;
 
   @override
   State<_ArtistSplitDelimiterSelector> createState() =>
@@ -153,12 +159,35 @@ class _ArtistSplitDelimiterSelector extends StatefulWidget {
 
 class _ArtistSplitDelimiterSelectorState
     extends State<_ArtistSplitDelimiterSelector> {
-  final TextEditingController _controller = TextEditingController();
+  TextEditingController? _ownedController;
+  late TextEditingController _controller;
   String? _errorText;
 
   @override
+  void initState() {
+    super.initState();
+    _controller =
+        widget.draftController ?? (_ownedController = TextEditingController());
+  }
+
+  @override
+  void didUpdateWidget(covariant _ArtistSplitDelimiterSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.draftController != widget.draftController) {
+      if (widget.draftController != null) {
+        _ownedController?.dispose();
+        _ownedController = null;
+        _controller = widget.draftController!;
+      } else {
+        _ownedController = TextEditingController();
+        _controller = _ownedController!;
+      }
+    }
+  }
+
+  @override
   void dispose() {
-    _controller.dispose();
+    _ownedController?.dispose();
     super.dispose();
   }
 

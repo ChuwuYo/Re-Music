@@ -58,15 +58,23 @@ void main() {
       expect(provider.isDefaultArtistSplitDelimiters, isTrue);
 
       expect(provider.addArtistSplitDelimiter('feat.'), isTrue);
-      expect(provider.artistSplitDelimiters, contains('feat.'));
+      expect(provider.artistSplitDelimiters, [
+        ...AppConstants.defaultArtistSplitDelimiters,
+        'feat.',
+      ]);
       expect(provider.isDefaultArtistSplitDelimiters, isFalse);
 
-      // Duplicate and blank entries are rejected.
+      // Duplicate, blank, and zero-width entries are rejected.
       expect(provider.addArtistSplitDelimiter('feat.'), isFalse);
       expect(provider.addArtistSplitDelimiter('   '), isFalse);
+      expect(provider.addArtistSplitDelimiter('\u200B'), isFalse);
+      expect(provider.addArtistSplitDelimiter('a\uFEFFb'), isFalse);
 
       provider.removeArtistSplitDelimiter('feat.');
-      expect(provider.artistSplitDelimiters, isNot(contains('feat.')));
+      expect(
+        provider.artistSplitDelimiters,
+        AppConstants.defaultArtistSplitDelimiters,
+      );
 
       provider.setArtistSplitDelimiters(const []);
       expect(provider.artistSplitDelimiters, isEmpty);

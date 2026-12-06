@@ -5,7 +5,7 @@ import '../constants.dart';
 class ArtistNameService {
   ArtistNameService._();
 
-  static final RegExp _zeroWidthChars = RegExp(r'[\u200B-\u200D\uFEFF]');
+  static final RegExp _asciiAlnum = RegExp(r'[A-Za-z0-9]');
   static final RegExp _structuralSplitPattern = RegExp(r'(?:\u0000+|\r?\n+)');
 
   static List<String>? _cachedDelimiters;
@@ -33,7 +33,17 @@ class ArtistNameService {
         if (delimiter != delimiter.trim()) {
           parts.add(escaped);
         } else {
-          parts.add(r'\s*' + escaped + r'\s*');
+          final needsLeadingGuard = _asciiAlnum.hasMatch(delimiter[0]);
+          final needsTrailingGuard = _asciiAlnum.hasMatch(
+            delimiter[delimiter.length - 1],
+          );
+          parts.add(
+            r'\s*' +
+                (needsLeadingGuard ? r'(?<![A-Za-z0-9])' : '') +
+                escaped +
+                (needsTrailingGuard ? r'(?![A-Za-z0-9])' : '') +
+                r'\s*',
+          );
         }
       }
       pattern = RegExp(parts.join('|'), caseSensitive: false);
@@ -50,7 +60,9 @@ class ArtistNameService {
   }) {
     if (rawValue == null) return const [];
 
-    final normalized = rawValue.replaceAll(_zeroWidthChars, '').trim();
+    final normalized = rawValue
+        .replaceAll(AppConstants.zeroWidthChars, '')
+        .trim();
     if (normalized.isEmpty) return const [];
 
     final parts = normalized

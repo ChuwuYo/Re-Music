@@ -62,6 +62,9 @@ class AppConstants {
   static const TranscodeItemFilter defaultTranscodeItemFilter =
       TranscodeItemFilter.all;
 
+  /// 零宽字符（拆分前会被移除，不能作为有效分隔符保存）
+  static final RegExp zeroWidthChars = RegExp(r'[\u200B-\u200D\uFEFF]');
+
   /// 文件名非法字符正则表达式
   static final RegExp invalidFilenameChars = RegExp(r'[\\/:*?"<>|]');
 
@@ -133,7 +136,8 @@ class AppConstants {
     return delimiter.trim().isNotEmpty &&
         !delimiter.contains('\u0000') &&
         !delimiter.contains('\r') &&
-        !delimiter.contains('\n');
+        !delimiter.contains('\n') &&
+        !zeroWidthChars.hasMatch(delimiter);
   }
 
   /// 过滤并返回合法的艺术家识别分隔符列表，保持传入顺序并去重。
