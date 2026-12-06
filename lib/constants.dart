@@ -26,6 +26,20 @@ class AppConstants {
   static const String lyricInlineTranslationSeparator = ' / ';
   static const List<String> supportedSidecarLyricExtensions = ['lrc', 'ttml'];
 
+  /// Online lyric retrieval defaults.
+  static const List<LyricSourceId> defaultLyricSourceOrder = [
+    LyricSourceId.netease,
+    LyricSourceId.qq,
+    LyricSourceId.lrclib,
+  ];
+  static const Duration lyricRequestTimeout = Duration(seconds: 10);
+  static const int lyricSearchLimit = 10;
+  static const double lyricMinAutoMatchScore = 0.55;
+  static const double lyricMatchPriorityTieDelta = 0.02;
+  static const String lrclibUserAgent =
+      'ReMusic/0.2.5 (https://github.com/ChuwuYo/Re-Music)';
+  static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
+
   /// 支持的音频文件扩展名
   static const List<String> supportedAudioExtensions = [
     'mp3',
@@ -539,3 +553,6 @@ enum LyricConflictPolicy { skipVerbatim, skipExisting, overwrite }
 
 /// Logical lyric track.
 enum LyricTrackType { original, translation, romanization }
+
+/// Supported online lyric providers.
+enum LyricSourceId { netease, qq, lrclib, kugou, amll }

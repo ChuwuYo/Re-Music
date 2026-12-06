@@ -1,0 +1,520 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:remusic/constants.dart';
+import 'package:remusic/models/lyric_document.dart';
+import 'package:remusic/services/lyrics/lrclib_lyrics_source.dart';
+import 'package:remusic/services/lyrics/lyrics_repository.dart';
+import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:remusic/services/lyrics/netease_lyrics_source.dart';
+import 'package:remusic/services/lyrics/qq_music_lyrics_source.dart';
+import 'package:remusic/services/lyrics/qrc_decryptor.dart';
+
+http.Response _jsonResponse(Object body, {int statusCode = 200}) {
+  return http.Response.bytes(
+    utf8.encode(jsonEncode(body)),
+    statusCode,
+    headers: const {
+      HttpHeaders.contentTypeHeader: 'application/json; charset=utf-8',
+    },
+  );
+}
+
+void main() {
+  group('NeteaseLyricsSource', () {
+    test('searches cloudsearch/pc and parses song metadata', () async {
+      late http.Request captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return _jsonResponse({
+          'code': 200,
+          'result': {
+            'songs': [
+              {
+                'id': 1901371647,
+                'name': '孤勇者',
+                'ar': [
+                  {'name': '陈奕迅'},
+                ],
+                'al': {'name': '孤勇者'},
+                'dt': 256226,
+              },
+              {
+                'id': 2,
+                'name': '孤勇者 (Live)',
+                'ar': [
+                  {'name': '陈奕迅'},
+                ],
+                'al': {'name': '演唱会'},
+                'dt': 260000,
+              },
+            ],
+          },
+        });
+      });
+
+      final source = NeteaseLyricsSource(client: client);
+      final results = await source.search(
+        const LyricSearchQuery(title: '孤勇者', artists: ['陈奕迅']),
+        limit: 5,
+      );
+
+      expect(captured.method, 'POST');
+      expect(captured.url.path, '/api/cloudsearch/pc');
+      expect(captured.headers['Referer'], 'https://music.163.com/');
+      expect(results, hasLength(2));
+      expect(results.first.sourceId, LyricSourceId.netease);
+      expect(results.first.id, '1901371647');
+      expect(results.first.artists, ['陈奕迅']);
+      expect(results.first.durationMs, 256226);
+      expect(results.first.hasVerbatimHint, isTrue);
+    });
+
+    test('fetches YRC with translation and romanization merged', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/song/lyric/v1');
+        return _jsonResponse({
+          'code': 200,
+          'yrc': {
+            'lyric':
+                '{"t":0,"c":[{"tx":"作词: "},{"tx":"唐恬"}]}\n'
+                '[1000,1500](1000,500,0)都(1500,500,0)是(2000,500,0)勇',
+          },
+          'lrc': {'lyric': '[00:01.00]都是勇'},
+          'tlyric': {'lyric': '[00:01.02]All brave'},
+          'romalrc': {'lyric': '[00:01.00]dou shi yong'},
+        });
+      });
+
+      final source = NeteaseLyricsSource(client: client);
+      final doc = await source.fetchLyrics(
+        const LyricCandidate(
+          sourceId: LyricSourceId.netease,
+          id: '1901371647',
+          title: '孤勇者',
+          artists: ['陈奕迅'],
+          album: '孤勇者',
+        ),
+      );
+
+      expect(doc, isNotNull);
+      expect(doc!.syncType, LyricSyncType.verbatim);
+      expect(doc.metadata.source, 'netease');
+      expect(doc.metadata.title, '孤勇者');
+      expect(doc.lines, hasLength(2));
+      final lyricLine = doc.lines.last;
+      expect(lyricLine.originalText, '都是勇');
+      expect(lyricLine.translationText, 'All brave');
+      expect(lyricLine.romanizationText, 'dou shi yong');
+      expect(lyricLine.syllables, hasLength(3));
+    });
+
+    test(
+      'falls back to LRC when YRC is absent and throws on HTTP error',
+      () async {
+        final fallbackClient = MockClient((_) async {
+          return _jsonResponse({
+            'code': 200,
+            'lrc': {'lyric': '[00:02.00]Hello\n[00:05.00]World'},
+            'tlyric': {'lyric': '[00:02.00]你好\n[00:05.00]//'},
+          });
+        });
+
+        final source = NeteaseLyricsSource(client: fallbackClient);
+        final doc = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.netease,
+            id: '10',
+            title: 'Hello',
+          ),
+        );
+        expect(doc!.syncType, LyricSyncType.line);
+        expect(doc.lines.first.translationText, '你好');
+        expect(doc.lines.last.translationText, isNull);
+
+        final failingSource = NeteaseLyricsSource(
+          client: MockClient((_) async => http.Response('err', 503)),
+        );
+        await expectLater(
+          failingSource.search(const LyricSearchQuery(title: 'Hello')),
+          throwsA(isA<http.ClientException>()),
+        );
+      },
+    );
+  });
+
+  group('QqMusicLyricsSource', () {
+    test('uses musicu.fcg primary search when available', () async {
+      final client = MockClient((request) async {
+        expect(request.url.host, 'u.y.qq.com');
+        return _jsonResponse({
+          'code': 0,
+          'req_1': {
+            'code': 0,
+            'data': {
+              'body': {
+                'song': {
+                  'list': [
+                    {
+                      'id': 97773,
+                      'mid': '0039MnYb0qxYhV',
+                      'name': '晴天',
+                      'singer': [
+                        {'name': '周杰伦'},
+                      ],
+                      'album': {'name': '叶惠美'},
+                      'interval': 269,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      });
+
+      final source = QqMusicLyricsSource(client: client);
+      final results = await source.search(
+        const LyricSearchQuery(title: '晴天', artists: ['周杰伦']),
+      );
+
+      expect(results, hasLength(1));
+      expect(results.single.id, '97773');
+      expect(results.single.durationMs, 269000);
+      expect(results.single.extra['mid'], '0039MnYb0qxYhV');
+    });
+
+    test(
+      'falls back to smartbox_new.fcg when musicu returns code 2001',
+      () async {
+        final requestedPaths = <String>[];
+        final client = MockClient((request) async {
+          requestedPaths.add(request.url.path);
+          if (request.url.path.contains('musicu.fcg')) {
+            return _jsonResponse({
+              'code': 0,
+              'req_1': {'code': 2001, 'data': {}},
+            });
+          }
+          return _jsonResponse({
+            'code': 0,
+            'data': {
+              'song': {
+                'itemlist': [
+                  {
+                    'id': '97773',
+                    'mid': '0039MnYb0qxYhV',
+                    'name': '晴天',
+                    'singer': '周杰伦 / 合唱',
+                  },
+                ],
+              },
+            },
+          });
+        });
+
+        final source = QqMusicLyricsSource(client: client);
+        final results = await source.search(
+          const LyricSearchQuery(title: '晴天', artists: ['周杰伦']),
+        );
+
+        expect(requestedPaths, [
+          '/cgi-bin/musicu.fcg',
+          '/splcloud/fcgi-bin/smartbox_new.fcg',
+        ]);
+        expect(results, hasLength(1));
+        expect(results.single.id, '97773');
+        expect(results.single.artists, ['周杰伦', '合唱']);
+      },
+    );
+
+    test('decrypts QRC hex XML with translation and romanization', () async {
+      const qrcXml =
+          '<?xml version="1.0" encoding="utf-8"?>'
+          '<QrcInfos><LyricInfo><Lyric_1 LyricType="1" '
+          'LyricContent="[ti:晴天]&#10;[1000,1500]故事(1000,700)的(1700,800)"/>'
+          '</LyricInfo></QrcInfos>';
+      const transLrc = '[00:01.00]The story';
+      const romaLrc = '[00:01.00]gu shi de';
+
+      final origHex = QrcDecryptor.encryptToHex(qrcXml);
+      final transHex = QrcDecryptor.encryptToHex(transLrc);
+      final romaHex = QrcDecryptor.encryptToHex(romaLrc);
+
+      final xmlBody =
+          '<!--\n<lyric>'
+          '<content><![CDATA[$origHex]]></content>'
+          '<contentts><![CDATA[$transHex]]></contentts>'
+          '<contentroma><![CDATA[$romaHex]]></contentroma>'
+          '</lyric>\n-->';
+
+      final client = MockClient((request) async {
+        expect(request.url.path, '/qqmusic/fcgi-bin/lyric_download.fcg');
+        return http.Response.bytes(utf8.encode(xmlBody), 200);
+      });
+
+      final source = QqMusicLyricsSource(client: client);
+      final doc = await source.fetchLyrics(
+        const LyricCandidate(
+          sourceId: LyricSourceId.qq,
+          id: '97773',
+          title: '晴天',
+          artists: ['周杰伦'],
+        ),
+      );
+
+      expect(doc, isNotNull);
+      expect(doc!.syncType, LyricSyncType.verbatim);
+      expect(doc.metadata.source, 'qq');
+      expect(doc.lines.single.originalText, '故事的');
+      expect(doc.lines.single.translationText, 'The story');
+      expect(doc.lines.single.romanizationText, 'gu shi de');
+      expect(doc.lines.single.syllables, hasLength(2));
+    });
+  });
+
+  group('LrclibLyricsSource', () {
+    test(
+      'sends User-Agent, filters empty instrumentals, and reuses inline cache',
+      () async {
+        var requestCount = 0;
+        late String? userAgent;
+        final client = MockClient((request) async {
+          requestCount++;
+          userAgent = request.headers['User-Agent'];
+          return _jsonResponse([
+            {
+              'id': 1,
+              'trackName': 'Instrumental Track',
+              'artistName': 'Band',
+              'albumName': 'Album',
+              'duration': 180.0,
+              'instrumental': true,
+              'syncedLyrics': null,
+              'plainLyrics': null,
+            },
+            {
+              'id': 2,
+              'trackName': 'Yellow',
+              'artistName': 'Coldplay',
+              'albumName': 'Parachutes',
+              'duration': 269.0,
+              'instrumental': false,
+              'syncedLyrics': '[00:34.00]Look at the stars',
+              'plainLyrics': 'Look at the stars',
+            },
+          ]);
+        });
+
+        final source = LrclibLyricsSource(client: client);
+        final candidates = await source.search(
+          const LyricSearchQuery(title: 'Yellow', artists: ['Coldplay']),
+        );
+
+        expect(userAgent, AppConstants.lrclibUserAgent);
+        expect(candidates, hasLength(1));
+        expect(candidates.single.id, '2');
+        expect(candidates.single.durationMs, 269000);
+
+        final doc = await source.fetchLyrics(candidates.single);
+        expect(requestCount, 1);
+        expect(doc!.syncType, LyricSyncType.line);
+        expect(doc.lines.single.originalText, 'Look at the stars');
+      },
+    );
+
+    test(
+      'fetches /api/get/{id} when inline lyrics are absent and returns null on 404',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path == '/api/get/404') {
+            return http.Response('Not Found', 404);
+          }
+          expect(request.url.path, '/api/get/99');
+          return _jsonResponse({
+            'id': 99,
+            'trackName': 'Fix You',
+            'artistName': 'Coldplay',
+            'syncedLyrics': '[00:10.00]When you try your best',
+          });
+        });
+
+        final source = LrclibLyricsSource(client: client);
+        final doc = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.lrclib,
+            id: '99',
+            title: 'Fix You',
+            artists: ['Coldplay'],
+          ),
+        );
+        expect(doc!.lines.single.originalText, 'When you try your best');
+
+        final missing = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.lrclib,
+            id: '404',
+            title: 'Missing',
+          ),
+        );
+        expect(missing, isNull);
+      },
+    );
+  });
+
+  group('LyricsRepository', () {
+    test('isolates failing providers during concurrent searchAll', () async {
+      final repo = LyricsRepository(
+        sources: [
+          _StubSource(
+            id: LyricSourceId.netease,
+            onSearch: (_) async => throw const SocketException('offline'),
+          ),
+          _StubSource(
+            id: LyricSourceId.qq,
+            onSearch: (_) async => const [
+              LyricCandidate(
+                sourceId: LyricSourceId.qq,
+                id: '1',
+                title: '晴天',
+                artists: ['周杰伦'],
+                durationMs: 269000,
+                hasVerbatimHint: true,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final results = await repo.searchAll(
+        const LyricSearchQuery(
+          title: '晴天',
+          artists: ['周杰伦'],
+          durationMs: 269000,
+        ),
+      );
+      expect(results, hasLength(1));
+      expect(results.single.candidate.sourceId, LyricSourceId.qq);
+      expect(results.single.score, 1.0);
+    });
+
+    test(
+      'fetchBestMatch upgrades to verbatim candidate within close score',
+      () async {
+        final repo = LyricsRepository(
+          sources: [
+            _StubSource(
+              id: LyricSourceId.netease,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: 'ne-line',
+                  title: '晴天',
+                  artists: ['周杰伦'],
+                  durationMs: 269000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => const LyricDocument(
+                lines: [LyricLine(startMs: 1000, originalText: '行级歌词')],
+              ),
+            ),
+            _StubSource(
+              id: LyricSourceId.qq,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.qq,
+                  id: 'qq-verbatim',
+                  title: '晴天',
+                  artists: ['周杰伦'],
+                  durationMs: 269000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => const LyricDocument(
+                lines: [
+                  LyricLine(
+                    startMs: 1000,
+                    endMs: 2000,
+                    originalText: '逐字歌词',
+                    syllables: [
+                      LyricSyllable(startMs: 1000, endMs: 1500, text: '逐字'),
+                      LyricSyllable(startMs: 1500, endMs: 2000, text: '歌词'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+
+        final match = await repo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: '晴天',
+            artists: ['周杰伦'],
+            durationMs: 269000,
+          ),
+        );
+        expect(match, isNotNull);
+        expect(match!.candidate.sourceId, LyricSourceId.qq);
+        expect(match.document!.syncType, LyricSyncType.verbatim);
+      },
+    );
+
+    test(
+      'fetchBestMatch returns null when all candidates fall below minScore',
+      () async {
+        final repo = LyricsRepository(
+          sources: [
+            _StubSource(
+              id: LyricSourceId.lrclib,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.lrclib,
+                  id: 'unrelated',
+                  title: 'Totally Different Song',
+                  artists: ['Other Artist'],
+                  durationMs: 90000,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final match = await repo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: '晴天',
+            artists: ['周杰伦'],
+            durationMs: 269000,
+          ),
+        );
+        expect(match, isNull);
+      },
+    );
+  });
+}
+
+class _StubSource extends LyricsSource {
+  _StubSource({required this.id, this.onSearch, this.onFetch});
+
+  @override
+  final LyricSourceId id;
+  final Future<List<LyricCandidate>> Function(LyricSearchQuery query)? onSearch;
+  final Future<LyricDocument?> Function(LyricCandidate candidate)? onFetch;
+
+  @override
+  Future<List<LyricCandidate>> search(
+    LyricSearchQuery query, {
+    int limit = AppConstants.lyricSearchLimit,
+  }) async {
+    return onSearch != null ? onSearch!(query) : const [];
+  }
+
+  @override
+  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
+    return onFetch != null ? onFetch!(candidate) : null;
+  }
+}

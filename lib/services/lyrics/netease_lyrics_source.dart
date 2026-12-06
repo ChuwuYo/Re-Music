@@ -1,0 +1,197 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:remusic/constants.dart';
+import 'package:remusic/models/lyric_document.dart';
+import 'package:remusic/services/lyrics/lyric_parser.dart';
+import 'package:remusic/services/lyrics/lyrics_source.dart';
+
+/// 网易云音乐在线歌词源（支持逐字 YRC、行级 LRC、翻译与罗马音）。
+class NeteaseLyricsSource extends LyricsSource {
+  NeteaseLyricsSource({
+    http.Client? client,
+    Duration timeout = AppConstants.lyricRequestTimeout,
+  }) : _client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _timeout = timeout;
+
+  static final Uri _searchUri = Uri.parse(
+    'https://music.163.com/api/cloudsearch/pc',
+  );
+  static final Uri _lyricUri = Uri.parse(
+    'https://music.163.com/api/song/lyric/v1',
+  );
+  static const Map<String, String> _headers = {
+    'Referer': 'https://music.163.com/',
+    'Accept': 'application/json',
+  };
+
+  final http.Client _client;
+  final bool _ownsClient;
+  final Duration _timeout;
+
+  @override
+  LyricSourceId get id => LyricSourceId.netease;
+
+  @override
+  Future<List<LyricCandidate>> search(
+    LyricSearchQuery query, {
+    int limit = AppConstants.lyricSearchLimit,
+  }) async {
+    final keyword = query.keyword;
+    if (keyword.isEmpty || limit <= 0) return const [];
+
+    final response = await _client
+        .post(
+          _searchUri,
+          headers: _headers,
+          body: {'s': keyword, 'type': '1', 'limit': '$limit', 'offset': '0'},
+        )
+        .timeout(_timeout);
+
+    if (response.statusCode != 200) {
+      throw http.ClientException(
+        'NetEase search failed with status ${response.statusCode}',
+        _searchUri,
+      );
+    }
+
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! Map<String, dynamic>) return const [];
+    final result = decoded['result'];
+    if (result is! Map<String, dynamic>) return const [];
+    final songs = result['songs'];
+    if (songs is! List) return const [];
+
+    final candidates = <LyricCandidate>[];
+    for (final item in songs) {
+      if (item is! Map<String, dynamic>) continue;
+      final songId = item['id'];
+      final title = item['name'] as String? ?? '';
+      if (songId == null || title.trim().isEmpty) continue;
+
+      final rawArtists = (item['ar'] ?? item['artists']) as List?;
+      final artists = <String>[];
+      if (rawArtists != null) {
+        for (final artist in rawArtists) {
+          if (artist is Map<String, dynamic>) {
+            final name = (artist['name'] as String? ?? '').trim();
+            if (name.isNotEmpty) artists.add(name);
+          }
+        }
+      }
+
+      final albumMap = (item['al'] ?? item['album']) as Map<String, dynamic>?;
+      final album = (albumMap?['name'] as String? ?? '').trim();
+      final durationNum = item['dt'] ?? item['duration'];
+      final durationMs = durationNum is num ? durationNum.round() : null;
+
+      candidates.add(
+        LyricCandidate(
+          sourceId: LyricSourceId.netease,
+          id: '$songId',
+          title: title.trim(),
+          artists: List<String>.unmodifiable(artists),
+          album: album,
+          durationMs: durationMs,
+          hasVerbatimHint: true,
+        ),
+      );
+      if (candidates.length >= limit) break;
+    }
+    return candidates;
+  }
+
+  @override
+  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
+    final response = await _client
+        .post(
+          _lyricUri,
+          headers: _headers,
+          body: {
+            'id': candidate.id,
+            'cp': 'false',
+            'tv': '0',
+            'lv': '0',
+            'rv': '0',
+            'kv': '0',
+            'yv': '0',
+            'ytv': '0',
+            'yrv': '0',
+          },
+        )
+        .timeout(_timeout);
+
+    if (response.statusCode != 200) {
+      throw http.ClientException(
+        'NetEase lyric fetch failed with status ${response.statusCode}',
+        _lyricUri,
+      );
+    }
+
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! Map<String, dynamic>) return null;
+
+    final yrcText = _extractLyricField(decoded, 'yrc');
+    final lrcText = _extractLyricField(decoded, 'lrc');
+
+    final useYrc = yrcText != null;
+    final originalDoc = useYrc
+        ? LyricParser.parse(
+            yrcText,
+            formatHint: LyricFormat.yrc,
+            source: 'netease',
+          )
+        : (lrcText != null
+              ? LyricParser.parse(lrcText, source: 'netease')
+              : null);
+
+    if (originalDoc == null || originalDoc.isEmpty) return null;
+
+    final transRaw =
+        (useYrc ? _extractLyricField(decoded, 'ytlrc') : null) ??
+        _extractLyricField(decoded, 'tlyric');
+    final romaRaw =
+        (useYrc ? _extractLyricField(decoded, 'yromalrc') : null) ??
+        _extractLyricField(decoded, 'romalrc');
+
+    final transDoc = transRaw != null
+        ? LyricParser.parse(transRaw, splitInlineTranslation: false)
+        : null;
+    final romaDoc = romaRaw != null
+        ? LyricParser.parse(romaRaw, splitInlineTranslation: false)
+        : null;
+
+    final merged = LyricParser.mergeTracks(
+      original: originalDoc,
+      translation: transDoc,
+      romanization: romaDoc,
+    );
+
+    return merged.copyWith(
+      metadata: merged.metadata.copyWith(
+        title: merged.metadata.title ?? candidate.title,
+        artist:
+            merged.metadata.artist ??
+            (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
+        album:
+            merged.metadata.album ??
+            (candidate.album.isEmpty ? null : candidate.album),
+        source: 'netease',
+      ),
+    );
+  }
+
+  static String? _extractLyricField(Map<String, dynamic> json, String key) {
+    final container = json[key];
+    if (container is! Map<String, dynamic>) return null;
+    final lyric = container['lyric'];
+    if (lyric is! String || lyric.trim().isEmpty) return null;
+    return lyric;
+  }
+
+  @override
+  void close() {
+    if (_ownsClient) _client.close();
+  }
+}

@@ -1,4 +1,4 @@
-﻿name: remusic
+name: remusic
 description: "A modern audio file management tool with batch renaming, tag editing, and audio resampling"
 publish_to: 'none'
 
@@ -20,6 +20,7 @@ dependencies:
   file_picker: ^13.1.0
   window_manager: ^0.5.2
   audiotags: ^1.4.5
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:
