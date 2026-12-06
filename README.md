@@ -1,7 +1,7 @@
-# Re:Music
+# BragiMint
 
 <p align="center">
-  <img src="assets/images/Logos/1024.png" width="128" alt="Re:Music Logo">
+  <img src="assets/images/Logos/1024.png" width="128" alt="BragiMint Logo">
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ## Introduction
 
-**Re:Music** is a native desktop audio file management tool built with Flutter. It supports batch renaming based on audio metadata, music tag editing, online metadata retrieval (WIP), and audio resampling with format conversion.
+**BragiMint** is a native desktop audio file management tool built with Flutter. It supports batch renaming based on audio metadata, music tag editing, online metadata retrieval (WIP), and audio resampling with format conversion.
 
 ## Preview
 
@@ -43,7 +43,7 @@ All constants used in the application are centrally managed in `lib/constants.da
 
 ## Supported Formats
 
-**Re:Music** supports various common audio file formats:
+**BragiMint** supports various common audio file formats:
 
 *   **MP3** (`.mp3`)
 *   **FLAC** (`.flac`)

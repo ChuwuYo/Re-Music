@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/krc_decryptor.dart';
-import 'package:remusic/services/lyrics/lyric_parser.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/krc_decryptor.dart';
+import 'package:bragimint/services/lyrics/lyric_parser.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// Kugou online lyric source (song search, lyric search and KRC decryption).
 class KugouLyricsSource extends LyricsSource {

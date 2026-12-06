@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Shared Material 3 dropdown for ReMusic.
+/// Shared Material 3 dropdown for BragiMint.
 ///
 /// Keeps the filled/floating-label look in one place and uses [MenuAnchor]-
 /// based positioning instead of the legacy `DropdownButtonFormField` popup.

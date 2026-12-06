@@ -7,7 +7,7 @@ import '../../models/lyric_document.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
 import '../../services/lyrics/lyrics_source.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 
 /// 单曲手动搜词、候选切换与实时预览对话框。
 class LyricsSearchDialog extends StatefulWidget {
@@ -104,7 +104,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
         adaptiveHorizontalMargin: true,
@@ -112,7 +112,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: '$error',
         adaptiveHorizontalMargin: true,

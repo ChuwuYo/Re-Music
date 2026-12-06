@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/lyric_parser.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/lyric_parser.dart';
 
 /// 无状态多格式歌词序列化器。
 class LyricFormatter {

@@ -72,7 +72,7 @@ class MetadataService {
     if (patches.isEmpty) return false;
 
     final tempPath =
-        '$filePath.remusic-flac-fix.${DateTime.now().microsecondsSinceEpoch}.tmp';
+        '$filePath.BragiMint-flac-fix.${DateTime.now().microsecondsSinceEpoch}.tmp';
     final tempFile = File(tempPath);
     try {
       await _copyWithBytePatches(file, tempFile, patches);

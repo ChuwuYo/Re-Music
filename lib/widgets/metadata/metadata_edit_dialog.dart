@@ -5,7 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/audio_file.dart';
 import '../../providers/audio_provider.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 import 'metadata_extended_section.dart';
 import 'metadata_primary_section.dart';
 import 'overflow_text_field.dart';
@@ -135,7 +135,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog> {
       setState(() {
         _isSubmitting = false;
       });
-      ReMusicSnackBar.showFloating(context, message: e.toString());
+      BragiMintSnackBar.showFloating(context, message: e.toString());
     }
   }
 

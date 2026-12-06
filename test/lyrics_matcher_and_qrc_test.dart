@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/lyrics_matcher.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
-import 'package:remusic/services/lyrics/qrc_decryptor.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/services/lyrics/qrc_decryptor.dart';
 
 LyricCandidate candidate({
   String id = '1',

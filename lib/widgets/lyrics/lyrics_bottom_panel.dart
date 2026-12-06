@@ -6,7 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/lyrics_provider.dart';
 import '../common/floating_panel_surface.dart';
 import '../common/floating_progress_panel.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 
 class LyricsBottomPanel extends StatelessWidget {
   const LyricsBottomPanel({super.key});
@@ -19,7 +19,7 @@ class LyricsBottomPanel extends StatelessWidget {
       final summary = await provider.startBatchFetch();
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context)!;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: l10n.lyricsBatchCompleted(
           summary.saved,
@@ -31,7 +31,7 @@ class LyricsBottomPanel extends StatelessWidget {
       );
     } catch (error) {
       if (!context.mounted) return;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: '$error',
         adaptiveHorizontalMargin: true,

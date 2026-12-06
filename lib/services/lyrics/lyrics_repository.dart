@@ -1,13 +1,13 @@
 import 'package:http/http.dart' as http;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/amll_ttml_db_source.dart';
-import 'package:remusic/services/lyrics/kugou_lyrics_source.dart';
-import 'package:remusic/services/lyrics/lrclib_lyrics_source.dart';
-import 'package:remusic/services/lyrics/lyrics_matcher.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
-import 'package:remusic/services/lyrics/netease_lyrics_source.dart';
-import 'package:remusic/services/lyrics/qq_music_lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
+import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lrclib_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 
 /// 多源歌词聚合仓储：并发搜索、容错隔离、相似度排序与择优拉取。
 class LyricsRepository {

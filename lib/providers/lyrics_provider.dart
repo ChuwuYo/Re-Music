@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/models/lyric_task_item.dart';
-import 'package:remusic/services/lyrics/lyric_formatter.dart';
-import 'package:remusic/services/lyrics/lyrics_io_service.dart';
-import 'package:remusic/services/lyrics/lyrics_repository.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/models/lyric_task_item.dart';
+import 'package:bragimint/services/lyrics/lyric_formatter.dart';
+import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
+import 'package:bragimint/services/lyrics/lyrics_repository.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// 批量获取歌词的执行结果统计。
 @immutable

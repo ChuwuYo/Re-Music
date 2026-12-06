@@ -1,6 +1,6 @@
 {
   "@@locale": "zh",
-  "appTitle": "Re:Music",
+  "appTitle": "BragiMint",
   "clearList": "清空列表",
   "language": "语言",
   "followSystem": "自动",
@@ -373,7 +373,7 @@
   "lyricsConflictSkipExisting": "跳过全部已有",
   "lyricsConflictOverwrite": "强制覆盖",
   "lyricsIncludeMetadataHeaders": "写入歌词头信息",
-  "lyricsIncludeMetadataHeadersHelp": "在歌词顶部写入歌名、歌手、专辑、来源及 ReMusic 版本等标准头标签，主流播放器会自动忽略不显示。",
+  "lyricsIncludeMetadataHeadersHelp": "在歌词顶部写入歌名、歌手、专辑、来源及 BragiMint 版本等标准头标签，主流播放器会自动忽略不显示。",
   "lyricsSources": "在线歌词源",
   "lyricsSourcesHelp": "匹配时并发搜索已启用的来源；精准匹配下优先逐字歌词，再按此处的优先级顺序选用。",
   "lyricsSourceNetease": "网易云音乐",

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show immutable, listEquals;
 import 'package:path/path.dart' as p;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
 
 /// 歌词工作台中的单首音频任务项。
 @immutable

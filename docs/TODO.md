@@ -1,4 +1,4 @@
-# ReMusic 开发计划与待办事项 (TODO)
+# BragiMint 开发计划与待办事项 (TODO)
 
 > *序号并不代表优先级，按模块分类规划*
 
@@ -37,7 +37,7 @@
 - [ ] 添加在线获取歌曲标签与高清封面功能（例如集成网易云/MusicBrainz API：`https://music.163.com/api/search/get/?s=<关键词>&limit=<数量>&type=1&offset=0`）。
 
 ### 4. 彻底解耦第三方解析库缺陷
-- [ ] 现状：第三方纯 Dart 库 `audio_metadata_reader` 存在 FLAC/OGG “语言 = 艺术家”的低级 Copy-Paste Bug（ReMusic 现已加入拦截过滤防线）。
+- [ ] 现状：第三方纯 Dart 库 `audio_metadata_reader` 存在 FLAC/OGG “语言 = 艺术家”的低级 Copy-Paste Bug（BragiMint 现已加入拦截过滤防线）。
 - [ ] 规划：未来评估以 FFmpeg probe 或轻量纯 Dart Vorbis/ID3 解析器统一读取源，避免三方库的脏数据污染。
 
 ---

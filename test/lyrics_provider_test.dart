@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/models/lyric_task_item.dart';
-import 'package:remusic/providers/lyrics_provider.dart';
-import 'package:remusic/services/lyrics/lyrics_io_service.dart';
-import 'package:remusic/services/lyrics/lyrics_repository.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/models/lyric_task_item.dart';
+import 'package:bragimint/providers/lyrics_provider.dart';
+import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
+import 'package:bragimint/services/lyrics/lyrics_repository.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 class _FakeLyricsIoService extends LyricsIoService {
   _FakeLyricsIoService(this.tracks);

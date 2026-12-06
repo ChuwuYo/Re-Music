@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
 
 /// 内部可变元数据构建器，避免对外暴露可变对象。
 class _MetadataBuilder {

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show immutable, listEquals, mapEquals;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
 
 /// Metadata used to search for lyrics.
 @immutable

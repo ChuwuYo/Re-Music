@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'Re:Music'**
+  /// **'BragiMint'**
   String get appTitle;
 
   /// No description provided for @clearList.
@@ -1661,7 +1661,7 @@ abstract class AppLocalizations {
   /// No description provided for @lyricsIncludeMetadataHeadersHelp.
   ///
   /// In en, this message translates to:
-  /// **'Writes standard header tags (title, artist, album, source, and ReMusic version) at the top of saved lyrics.'**
+  /// **'Writes standard header tags (title, artist, album, source, and BragiMint version) at the top of saved lyrics.'**
   String get lyricsIncludeMetadataHeadersHelp;
 
   /// No description provided for @lyricsSources.

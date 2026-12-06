@@ -3,15 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:remusic/constants.dart';
-import 'package:remusic/l10n/app_localizations.dart';
-import 'package:remusic/providers/audio_provider.dart';
-import 'package:remusic/providers/lyrics_provider.dart';
-import 'package:remusic/providers/theme_provider.dart';
-import 'package:remusic/providers/transcode_provider.dart';
-import 'package:remusic/screens/settings_page.dart';
-import 'package:remusic/widgets/common/category_tab_bar.dart';
-import 'package:remusic/widgets/common/setting_item_header.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/l10n/app_localizations.dart';
+import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/providers/lyrics_provider.dart';
+import 'package:bragimint/providers/theme_provider.dart';
+import 'package:bragimint/providers/transcode_provider.dart';
+import 'package:bragimint/screens/settings_page.dart';
+import 'package:bragimint/widgets/common/category_tab_bar.dart';
+import 'package:bragimint/widgets/common/setting_item_header.dart';
 
 Widget _buildTestApp({
   required AudioProvider audioProvider,

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
+import 'package:bragimint/constants.dart';
 
 void main() {
   test('resolves list state from total and visible counts', () {

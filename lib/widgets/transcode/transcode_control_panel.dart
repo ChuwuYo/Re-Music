@@ -9,7 +9,7 @@ import '../common/app_dropdown_menu.dart';
 import '../common/control_panel_card.dart';
 import '../common/file_import_buttons.dart';
 import '../common/number_setting_field.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 import '../common/sort_filter_buttons.dart';
 
 class TranscodeControlPanel extends StatelessWidget {
@@ -53,7 +53,7 @@ class TranscodeControlPanel extends StatelessWidget {
           .read<TranscodeProvider>()
           .openBinaryDownloadPage();
       if (!context.mounted) return;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: ok
             ? l10n.transcodeOpenDownloadPageSuccess
@@ -65,7 +65,7 @@ class TranscodeControlPanel extends StatelessWidget {
     Future<void> handleOpenBinaryFolder() async {
       final ok = await context.read<TranscodeProvider>().openBinaryFolder();
       if (!context.mounted) return;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: ok
             ? l10n.transcodeOpenBinaryFolderSuccess
@@ -79,7 +79,7 @@ class TranscodeControlPanel extends StatelessWidget {
       if (!context.mounted) return;
       final stillMissing =
           context.read<TranscodeProvider>().binaryError != null;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: stillMissing
             ? l10n.transcodeRefreshBinaryStillMissing

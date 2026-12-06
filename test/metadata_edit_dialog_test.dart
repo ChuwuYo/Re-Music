@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:remusic/l10n/app_localizations.dart';
-import 'package:remusic/models/audio_file.dart';
-import 'package:remusic/providers/audio_provider.dart';
-import 'package:remusic/widgets/metadata/metadata_edit_dialog.dart';
-import 'package:remusic/widgets/metadata/overflow_text_field.dart';
+import 'package:bragimint/l10n/app_localizations.dart';
+import 'package:bragimint/models/audio_file.dart';
+import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/widgets/metadata/metadata_edit_dialog.dart';
+import 'package:bragimint/widgets/metadata/overflow_text_field.dart';
 
 void main() {
   testWidgets('MetadataEditDialog renders dual columns with standard fields', (

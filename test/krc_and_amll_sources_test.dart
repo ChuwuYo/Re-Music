@@ -5,12 +5,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/services/lyrics/amll_ttml_db_source.dart';
-import 'package:remusic/services/lyrics/krc_decryptor.dart';
-import 'package:remusic/services/lyrics/kugou_lyrics_source.dart';
-import 'package:remusic/services/lyrics/lyrics_repository.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
+import 'package:bragimint/services/lyrics/krc_decryptor.dart';
+import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lyrics_repository.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 http.Response _json(Object body, {int status = 200}) => http.Response(
   jsonEncode(body),
@@ -525,7 +525,7 @@ void main() {
 
     test('writes and reuses an isolated disk cache', () async {
       final directory = await Directory.systemTemp.createTemp(
-        'remusic-amll-test-',
+        'BragiMint-amll-test-',
       );
       addTearDown(() => directory.delete(recursive: true));
       final cacheFile = File('${directory.path}/nested/index.jsonl');

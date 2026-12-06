@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../constants.dart';
 
-class ReMusicSnackBar {
-  ReMusicSnackBar._();
+class BragiMintSnackBar {
+  BragiMintSnackBar._();
 
   static void showFloating(
     BuildContext context, {

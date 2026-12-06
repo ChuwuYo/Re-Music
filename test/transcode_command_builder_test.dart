@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/audio_probe_info.dart';
-import 'package:remusic/models/transcode_decision.dart';
-import 'package:remusic/models/transcode_request.dart';
-import 'package:remusic/services/transcode_command_builder.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/audio_probe_info.dart';
+import 'package:bragimint/models/transcode_decision.dart';
+import 'package:bragimint/models/transcode_request.dart';
+import 'package:bragimint/services/transcode_command_builder.dart';
 
 void main() {
   const builder = TranscodeCommandBuilder();
@@ -47,7 +47,7 @@ void main() {
     test(
       'uses temporary target path and final extension in replace mode',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_builder_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_builder_');
         try {
           final inputPath = p.join(dir.path, 'source.wav');
           await File(inputPath).writeAsString('input');
@@ -86,7 +86,7 @@ void main() {
     test(
       'replace mode keeps input path as final target when formats match',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_builder_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_builder_');
         try {
           final inputPath = p.join(dir.path, 'source.wav');
           await File(inputPath).writeAsString('input');
@@ -120,7 +120,7 @@ void main() {
     test(
       'replace mode avoids overwriting existing sibling output files',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_builder_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_builder_');
         try {
           final inputPath = p.join(dir.path, 'source.wav');
           final existingSiblingPath = p.join(dir.path, 'source.flac');
@@ -160,7 +160,7 @@ void main() {
     test(
       'appends conflict suffix only when target path already exists',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_builder_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_builder_');
         try {
           final inputPath = p.join(dir.path, 'song.flac');
           await File(inputPath).writeAsString('input');
@@ -189,7 +189,7 @@ void main() {
     );
 
     test('reserves names across same-batch planning', () async {
-      final dir = await Directory.systemTemp.createTemp('remusic_builder_');
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_builder_');
       try {
         final firstInput = p.join(dir.path, 'song.flac');
         final secondInput = p.join(dir.path, 'song.wav');

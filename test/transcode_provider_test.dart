@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/providers/transcode_provider.dart';
+import 'package:bragimint/providers/transcode_provider.dart';
 
 void main() {
   group('numeric setting input', () {

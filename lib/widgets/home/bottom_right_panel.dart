@@ -6,7 +6,7 @@ import '../../providers/audio_provider.dart';
 import '../../constants.dart';
 import '../common/floating_panel_surface.dart';
 import '../common/floating_progress_panel.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 
 class BottomRightPanel extends StatelessWidget {
   const BottomRightPanel({super.key});
@@ -19,7 +19,7 @@ class BottomRightPanel extends StatelessWidget {
     if (!context.mounted) return;
     final l10n = AppLocalizations.of(context)!;
 
-    ReMusicSnackBar.showFloating(
+    BragiMintSnackBar.showFloating(
       context,
       message: result.failed == 0
           ? l10n.renameCompleted(result.renamed)

@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/lyric_parser.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/lyric_parser.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// LRCLIB 开放社区歌词源（免登录、欧美与国际曲库稳定兜底）。
 class LrclibLyricsSource extends LyricsSource {

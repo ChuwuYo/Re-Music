@@ -50,7 +50,7 @@ class AppConstants {
   static const double lyricMinAutoMatchScore = 0.55;
   static const double lyricHighConfidenceMatchScore = 0.85;
   static const String lrclibUserAgent =
-      'ReMusic/0.2.5 (https://github.com/ChuwuYo/Re-Music)';
+      'BragiMint/0.2.5 (https://github.com/ChuwuYo/Re-Music)';
   static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
   static const List<int> krcDecryptKey = [
     0x40,
@@ -81,7 +81,8 @@ class AppConstants {
   ];
   static const Duration amllIndexCacheTtl = Duration(hours: 24);
   static const Duration amllIndexFailureCooldown = Duration(seconds: 60);
-  static const String amllIndexCacheFileName = 'remusic_amll_ttml_index.jsonl';
+  static const String amllIndexCacheFileName =
+      'bragimint_amll_ttml_index.jsonl';
   static const double amllMinSearchScore = 0.25;
   static const LyricItemFilter defaultLyricItemFilter = LyricItemFilter.all;
   static const String defaultLyricSortCriteria = 'name';
@@ -382,7 +383,7 @@ class AppConstants {
   static const String bundledWindowsDirectory = 'windows';
   static const String ffmpegExecutableName = 'ffmpeg.exe';
   static const String ffprobeExecutableName = 'ffprobe.exe';
-  static const String replaceTempFileMarker = '.remusic-transcoding';
+  static const String replaceTempFileMarker = '.bragimint-transcoding';
   static const String ffmpegWindowsDownloadUrl =
       'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.7z';
   static const String logsDirectoryName = 'logs';
@@ -456,12 +457,12 @@ class AppConstants {
   static const int transcodeProbeConcurrency = 4;
 
   /// 设置相关常量
-  static const String settingsFileName = 'remusic.settings.json';
+  static const String settingsFileName = 'bragimint.settings.json';
   static const Duration settingsSaveDebounce = Duration(milliseconds: 200);
   static const String jsonIndent = '  ';
   static const String programFilesPath = 'program files';
   static const String windowsAppsPath = 'windowsapps';
-  static const String appName = 'ReMusic';
+  static const String appName = 'BragiMint';
   static const String appVersion = '0.2.5';
 
   /// UI 尺寸常量

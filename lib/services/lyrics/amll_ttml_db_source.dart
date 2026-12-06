@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/lyric_parser.dart';
-import 'package:remusic/services/lyrics/lyrics_matcher.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/lyric_parser.dart';
+import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// Searches the cached AMLL TTML database index and fetches raw TTML lyrics.
 class AmllTtmlDbSource extends LyricsSource {

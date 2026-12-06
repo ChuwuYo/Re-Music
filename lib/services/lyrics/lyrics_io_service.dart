@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:audiotags/audiotags.dart' as at;
 import 'package:flutter/foundation.dart' show debugPrint, immutable;
 import 'package:path/path.dart' as p;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_task_item.dart';
-import 'package:remusic/services/artist_name_service.dart';
-import 'package:remusic/services/lyrics/lyric_parser.dart';
-import 'package:remusic/services/metadata_service.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_task_item.dart';
+import 'package:bragimint/services/artist_name_service.dart';
+import 'package:bragimint/services/lyrics/lyric_parser.dart';
+import 'package:bragimint/services/metadata_service.dart';
 
 /// 本地音频内嵌与同目录外挂歌词探测结果。
 @immutable

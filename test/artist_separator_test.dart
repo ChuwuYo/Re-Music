@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/providers/audio_provider.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/providers/audio_provider.dart';
 
 void main() {
   group('artist separator selection', () {

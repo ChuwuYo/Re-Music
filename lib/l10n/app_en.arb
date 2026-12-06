@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "Re:Music",
+  "appTitle": "BragiMint",
   "clearList": "Clear list",
   "language": "Language",
   "followSystem": "Auto",
@@ -373,7 +373,7 @@
   "lyricsConflictSkipExisting": "Skip all existing",
   "lyricsConflictOverwrite": "Overwrite all",
   "lyricsIncludeMetadataHeaders": "Include lyric metadata headers",
-  "lyricsIncludeMetadataHeadersHelp": "Writes standard header tags (title, artist, album, source, and ReMusic version) at the top of saved lyrics.",
+  "lyricsIncludeMetadataHeadersHelp": "Writes standard header tags (title, artist, album, source, and BragiMint version) at the top of saved lyrics.",
   "lyricsSources": "Online sources",
   "lyricsSourcesHelp": "Searches enabled sources in parallel; among high-confidence matches, prefers verbatim lyrics first, then this source order.",
   "lyricsSourceNetease": "NetEase Cloud Music",

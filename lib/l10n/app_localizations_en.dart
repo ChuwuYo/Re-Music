@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Re:Music';
+  String get appTitle => 'BragiMint';
 
   @override
   String get clearList => 'Clear list';
@@ -853,7 +853,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lyricsIncludeMetadataHeadersHelp =>
-      'Writes standard header tags (title, artist, album, source, and ReMusic version) at the top of saved lyrics.';
+      'Writes standard header tags (title, artist, album, source, and BragiMint version) at the top of saved lyrics.';
 
   @override
   String get lyricsSources => 'Online sources';

@@ -4,14 +4,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/lrclib_lyrics_source.dart';
-import 'package:remusic/services/lyrics/lyrics_repository.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
-import 'package:remusic/services/lyrics/netease_lyrics_source.dart';
-import 'package:remusic/services/lyrics/qq_music_lyrics_source.dart';
-import 'package:remusic/services/lyrics/qrc_decryptor.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/lrclib_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lyrics_repository.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/qrc_decryptor.dart';
 
 http.Response _jsonResponse(Object body, {int statusCode = 200}) {
   return http.Response.bytes(

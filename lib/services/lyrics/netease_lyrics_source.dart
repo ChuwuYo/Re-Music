@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/services/lyrics/lyric_parser.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/lyric_parser.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// 网易云音乐在线歌词源（支持逐字 YRC、行级 LRC、翻译与罗马音）。
 class NeteaseLyricsSource extends LyricsSource {

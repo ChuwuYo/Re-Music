@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:remusic/constants.dart';
-import 'package:remusic/l10n/app_localizations.dart';
-import 'package:remusic/providers/theme_provider.dart';
-import 'package:remusic/widgets/settings/theme_color_selector.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/l10n/app_localizations.dart';
+import 'package:bragimint/providers/theme_provider.dart';
+import 'package:bragimint/widgets/settings/theme_color_selector.dart';
 
 Widget buildTestApp(ThemeController controller) {
   return ChangeNotifierProvider<ThemeController>.value(

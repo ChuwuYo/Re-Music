@@ -1,5 +1,5 @@
-import 'package:remusic/constants.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// Stateless weighted metadata matching for lyric candidates.
 class LyricsMatcher {

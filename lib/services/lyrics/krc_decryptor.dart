@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:remusic/constants.dart';
+import 'package:bragimint/constants.dart';
 
 /// Pure Dart decoder for Kugou's KRC container format.
 class KrcDecryptor {

@@ -5,16 +5,17 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../constants.dart';
 
-class ReMusicTitleBar extends StatefulWidget {
-  const ReMusicTitleBar({super.key, required this.title});
+class BragiMintTitleBar extends StatefulWidget {
+  const BragiMintTitleBar({super.key, required this.title});
 
   final String title;
 
   @override
-  State<ReMusicTitleBar> createState() => _ReMusicTitleBarState();
+  State<BragiMintTitleBar> createState() => _BragiMintTitleBarState();
 }
 
-class _ReMusicTitleBarState extends State<ReMusicTitleBar> with WindowListener {
+class _BragiMintTitleBarState extends State<BragiMintTitleBar>
+    with WindowListener {
   bool _isMaximized = false;
 
   @override

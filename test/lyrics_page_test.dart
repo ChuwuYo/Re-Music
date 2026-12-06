@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/l10n/app_localizations.dart';
-import 'package:remusic/models/lyric_document.dart';
-import 'package:remusic/models/lyric_task_item.dart';
-import 'package:remusic/providers/audio_provider.dart';
-import 'package:remusic/providers/lyrics_provider.dart';
-import 'package:remusic/screens/lyrics_page.dart';
-import 'package:remusic/services/lyrics/lyrics_io_service.dart';
-import 'package:remusic/services/lyrics/lyrics_repository.dart';
-import 'package:remusic/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/l10n/app_localizations.dart';
+import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/models/lyric_task_item.dart';
+import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/providers/lyrics_provider.dart';
+import 'package:bragimint/screens/lyrics_page.dart';
+import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
+import 'package:bragimint/services/lyrics/lyrics_repository.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 class _TestIoService extends LyricsIoService {
   _TestIoService(this.tracks);

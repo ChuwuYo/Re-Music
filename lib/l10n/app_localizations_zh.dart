@@ -9,7 +9,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'Re:Music';
+  String get appTitle => 'BragiMint';
 
   @override
   String get clearList => '清空列表';
@@ -829,7 +829,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsIncludeMetadataHeadersHelp =>
-      '在歌词顶部写入歌名、歌手、专辑、来源及 ReMusic 版本等标准头标签，主流播放器会自动忽略不显示。';
+      '在歌词顶部写入歌名、歌手、专辑、来源及 BragiMint 版本等标准头标签，主流播放器会自动忽略不显示。';
 
   @override
   String get lyricsSources => '在线歌词源';

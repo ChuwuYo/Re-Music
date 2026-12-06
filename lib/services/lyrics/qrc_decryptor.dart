@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:remusic/constants.dart';
+import 'package:bragimint/constants.dart';
 
 /// QQ 音乐 QRC 歌词加解密器（自定义 3DES + zlib）。
 ///

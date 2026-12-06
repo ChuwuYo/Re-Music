@@ -6,7 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/transcode_provider.dart';
 import '../common/floating_panel_surface.dart';
 import '../common/floating_progress_panel.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 
 class TranscodeBottomPanel extends StatelessWidget {
   const TranscodeBottomPanel({super.key});
@@ -19,14 +19,14 @@ class TranscodeBottomPanel extends StatelessWidget {
       final count = await provider.startTranscoding();
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context)!;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: l10n.transcodeCompleted(count),
         adaptiveHorizontalMargin: true,
       );
     } catch (error) {
       if (!context.mounted) return;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: '$error',
         adaptiveHorizontalMargin: true,

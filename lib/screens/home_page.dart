@@ -26,7 +26,7 @@ class HomePage extends StatelessWidget {
     return Scaffold(
       body: Column(
         children: [
-          ReMusicTitleBar(title: l10n.appTitle),
+          BragiMintTitleBar(title: l10n.appTitle),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -4,11 +4,11 @@ import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/audio_file.dart';
-import 'package:remusic/services/artist_name_service.dart';
-import 'package:remusic/services/metadata_service.dart';
-import 'package:remusic/services/mp3_artist_tag_parser.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/audio_file.dart';
+import 'package:bragimint/services/artist_name_service.dart';
+import 'package:bragimint/services/metadata_service.dart';
+import 'package:bragimint/services/mp3_artist_tag_parser.dart';
 
 void main() {
   group('Artist semantics', () {
@@ -568,7 +568,7 @@ void main() {
   test(
     'Mp3ArtistTagParser skips ID3v2.3 extended header with 4-byte size adjustment',
     () async {
-      final dir = await Directory.systemTemp.createTemp('remusic_id3_ext_');
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_id3_ext_');
       try {
         final file = File('${dir.path}/test.mp3');
         final builder = BytesBuilder();
@@ -619,7 +619,7 @@ void main() {
   test('parseVorbisCommentBlock keeps multi-value artist and album artist', () {
     Uint8List block(List<String> comments) {
       final bytes = BytesBuilder();
-      final vendor = utf8.encode('ReMusic');
+      final vendor = utf8.encode('BragiMint');
       bytes.add([vendor.length, 0, 0, 0]);
       bytes.add(vendor);
       bytes.add([comments.length, 0, 0, 0]);
@@ -653,7 +653,7 @@ void main() {
     'parseVorbisCommentBlock handles invalid UTF-8 gracefully without dropping all artists',
     () {
       final bytes = BytesBuilder();
-      final vendor = utf8.encode('ReMusic');
+      final vendor = utf8.encode('BragiMint');
       bytes.add([vendor.length, 0, 0, 0]);
       bytes.add(vendor);
       bytes.add([2, 0, 0, 0]); // 2 comments
@@ -717,7 +717,7 @@ void main() {
       'sets missing isLast bit on final metadata block before audio sync',
       () async {
         final tempDir = await Directory.systemTemp.createTemp(
-          'remusic-flac-fix-',
+          'BragiMint-flac-fix-',
         );
         addTearDown(() => tempDir.delete(recursive: true));
         final file = File('${tempDir.path}/broken.flac');
@@ -758,7 +758,7 @@ void main() {
       'clears premature isLast bit when valid blocks continue to audio sync',
       () async {
         final tempDir = await Directory.systemTemp.createTemp(
-          'remusic-flac-premature-',
+          'BragiMint-flac-premature-',
         );
         addTearDown(() => tempDir.delete(recursive: true));
         final file = File('${tempDir.path}/premature.flac');
@@ -785,7 +785,7 @@ void main() {
       'handles ID3v2-prefixed FLAC and leaves valid or non-FLAC files untouched',
       () async {
         final tempDir = await Directory.systemTemp.createTemp(
-          'remusic-flac-id3-',
+          'BragiMint-flac-id3-',
         );
         addTearDown(() => tempDir.delete(recursive: true));
 

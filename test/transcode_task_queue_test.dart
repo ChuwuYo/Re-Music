@@ -4,19 +4,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/audio_probe_info.dart';
-import 'package:remusic/models/transcode_decision.dart';
-import 'package:remusic/models/transcode_item.dart';
-import 'package:remusic/models/transcode_request.dart';
-import 'package:remusic/services/probe_service.dart';
-import 'package:remusic/services/transcode_command_builder.dart';
-import 'package:remusic/services/transcode_task_queue.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/audio_probe_info.dart';
+import 'package:bragimint/models/transcode_decision.dart';
+import 'package:bragimint/models/transcode_item.dart';
+import 'package:bragimint/models/transcode_request.dart';
+import 'package:bragimint/services/probe_service.dart';
+import 'package:bragimint/services/transcode_command_builder.dart';
+import 'package:bragimint/services/transcode_task_queue.dart';
 
 void main() {
   group('TranscodeTaskQueue', () {
     test('parses progress and marks successful jobs complete', () async {
-      final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
       try {
         final inputPath = p.join(dir.path, 'source.flac');
         await File(inputPath).writeAsString('input');
@@ -104,7 +104,7 @@ void main() {
     test(
       'accepts minor MP3 bitrate variance during output validation',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -175,7 +175,7 @@ void main() {
     test(
       'falls back to indeterminate item progress when duration is unknown',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -251,7 +251,7 @@ void main() {
     test(
       'replaces original file with new extension and removes old source',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.wav');
           final finalOutputPath = p.join(dir.path, 'source.flac');
@@ -330,7 +330,7 @@ void main() {
     test(
       'cleans up failed output when validation does not match target',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           final outputPath = p.join(dir.path, 'source.wav');
@@ -402,7 +402,7 @@ void main() {
     test(
       'does not fail when output bit depth is unknown but target is set',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -482,7 +482,7 @@ void main() {
     test(
       'handles process startup failures as item errors without throwing',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -550,7 +550,7 @@ void main() {
     test(
       'tolerates malformed stderr bytes and reports ffmpeg error message',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');

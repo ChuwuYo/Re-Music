@@ -1,7 +1,7 @@
-# Re:Music
+# BragiMint
 
 <p align="center">
-  <img src="../../assets/images/Logos/1024.png" width="128" alt="Re:Music Logo">
+  <img src="../../assets/images/Logos/1024.png" width="128" alt="BragiMint Logo">
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ## 项目简介
 
-**Re:Music**是基于Flutter的原生桌面端音频文件管理工具。它支持读取 metadata 对音频文件进行批量重命名、编辑音频元数据（音乐标签）、在线获取元数据（开发中），以及音频降采样与格式转换。
+**BragiMint**是基于Flutter的原生桌面端音频文件管理工具。它支持读取 metadata 对音频文件进行批量重命名、编辑音频元数据（音乐标签）、在线获取元数据（开发中），以及音频降采样与格式转换。
 
 ## 界面预览
 
@@ -43,7 +43,7 @@
 
 ## 支持格式
 
-**Re:Music** 支持多种常见的音频文件格式：
+**BragiMint** 支持多种常见的音频文件格式：
 
 *   **MP3** (`.mp3`)
 *   **FLAC** (`.flac`)

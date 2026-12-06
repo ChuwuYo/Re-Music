@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show immutable, listEquals;
-import 'package:remusic/constants.dart';
+import 'package:bragimint/constants.dart';
 
 /// 歌词行中的单个逐字/音节片段。
 @immutable
