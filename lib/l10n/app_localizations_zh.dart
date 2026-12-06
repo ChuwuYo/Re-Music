@@ -328,7 +328,59 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get artistSeparatorSubtitle =>
-      '用于拆分标签中的多位艺术家。当前符号生成新文件名；其余选中符号用于识别已有文件名并保留不改。点击符号设为当前，再点取消。';
+      '当前符号用于生成新文件名；其余选中符号用于识别已有文件名并保留不改。点击符号设为当前，再点取消。';
+
+  @override
+  String get artistSplitDelimiters => '艺术家识别分隔符';
+
+  @override
+  String get artistSplitDelimitersSubtitle =>
+      '用于从音频标签中拆分多位艺术家（如 /、;、feat.）。支持自定义符号；清空后仅按标签原生多值拆分。';
+
+  @override
+  String get artistSplitDelimiterHint => '输入自定义符号（如 , 或 feat.）';
+
+  @override
+  String get artistSplitDelimiterAdd => '添加';
+
+  @override
+  String get artistSplitDelimiterReset => '恢复默认';
+
+  @override
+  String get artistSplitDelimiterEmpty => '当前无自定义分隔符，仅按标签原生多值拆分';
+
+  @override
+  String get artistSplitDelimiterInvalid => '请输入非空白且不含换行符的符号';
+
+  @override
+  String get artistSplitDelimiterDuplicate => '该分隔符已存在';
+
+  @override
+  String get maxArtistsInFileName => '文件名艺术家上限';
+
+  @override
+  String get maxArtistsInFileNameSubtitle =>
+      '限制生成文件名时最多保留的艺术家数量，避免多位合作者导致文件名过长。';
+
+  @override
+  String get maxArtistsUnlimited => '不限制';
+
+  @override
+  String get artistOverflowSuffix => '超出时的替代符号';
+
+  @override
+  String get artistOverflowSuffixNone => '仅截断';
+
+  @override
+  String maxArtistsPreview(String preview) {
+    return '示例：$preview';
+  }
+
+  @override
+  String get scrollTabsLeft => '向左滚动分类';
+
+  @override
+  String get scrollTabsRight => '向右滚动分类';
 
   @override
   String artistSeparatorActive(String separator) {

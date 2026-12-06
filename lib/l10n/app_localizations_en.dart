@@ -328,7 +328,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistSeparatorSubtitle =>
-      'Splits multiple artists in tags. The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.';
+      'The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.';
+
+  @override
+  String get artistSplitDelimiters => 'Artist recognition delimiters';
+
+  @override
+  String get artistSplitDelimitersSubtitle =>
+      'Splits multiple artists from audio tags (e.g. /, ;, feat.). Custom symbols are supported; when empty, only native multi-value tags are split.';
+
+  @override
+  String get artistSplitDelimiterHint =>
+      'Enter custom delimiter (e.g. , or feat.)';
+
+  @override
+  String get artistSplitDelimiterAdd => 'Add';
+
+  @override
+  String get artistSplitDelimiterReset => 'Reset defaults';
+
+  @override
+  String get artistSplitDelimiterEmpty =>
+      'No custom delimiters — splitting native multi-value tags only';
+
+  @override
+  String get artistSplitDelimiterInvalid =>
+      'Enter a non-blank symbol without line breaks';
+
+  @override
+  String get artistSplitDelimiterDuplicate => 'This delimiter already exists';
+
+  @override
+  String get maxArtistsInFileName => 'Max artists in filename';
+
+  @override
+  String get maxArtistsInFileNameSubtitle =>
+      'Limits how many artists appear in generated filenames to prevent overly long names.';
+
+  @override
+  String get maxArtistsUnlimited => 'Unlimited';
+
+  @override
+  String get artistOverflowSuffix => 'Overflow suffix';
+
+  @override
+  String get artistOverflowSuffixNone => 'Truncate only';
+
+  @override
+  String maxArtistsPreview(String preview) {
+    return 'Preview: $preview';
+  }
+
+  @override
+  String get scrollTabsLeft => 'Scroll tabs left';
+
+  @override
+  String get scrollTabsRight => 'Scroll tabs right';
 
   @override
   String artistSeparatorActive(String separator) {

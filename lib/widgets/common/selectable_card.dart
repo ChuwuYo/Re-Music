@@ -6,6 +6,7 @@ class SelectableCard extends StatelessWidget {
   final bool isSelected;
   final bool isActive;
   final String? hint;
+  final EdgeInsetsGeometry padding;
   final VoidCallback onTap;
   final Widget child;
 
@@ -14,6 +15,7 @@ class SelectableCard extends StatelessWidget {
     required this.isSelected,
     this.isActive = false,
     this.hint,
+    this.padding = const EdgeInsets.all(AppConstants.spacingMediumSmall),
     required this.onTap,
     required this.child,
   });
@@ -44,7 +46,7 @@ class SelectableCard extends StatelessWidget {
               ),
             ),
             child: Ink(
-              padding: const EdgeInsets.all(AppConstants.spacingMediumSmall),
+              padding: padding,
               decoration: BoxDecoration(
                 color: isSelected
                     ? scheme.primary.withValues(alpha: isActive ? 0.22 : 0.12)

@@ -124,12 +124,13 @@ void main() {
     },
   );
 
-  test('formatNewFileName recognizes all configured input separators', () {
+  test('formatNewFileName recognizes default and custom input separators', () {
     for (final rawArtist in [
-      'Artist A_Artist B',
-      'Artist A·Artist B',
+      'Artist A/Artist B',
+      'Artist A／Artist B',
       'Artist A、Artist B',
       'Artist A; Artist B',
+      'Artist A；Artist B',
     ]) {
       final newName = MetadataService.formatNewFileName(
         artist: rawArtist,
@@ -141,6 +142,53 @@ void main() {
         unknownAlbum: 'Unknown album',
         untitledTrack: 'Untitled track',
         artistSeparator: '·',
+      );
+
+      expect(newName, 'Artist A·Artist B - Song.mp3');
+    }
+
+    // Default delimiters do not falsely split names containing · or _
+    expect(
+      MetadataService.formatNewFileName(
+        artist: '泰勒·斯威夫特',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+      ),
+      '泰勒·斯威夫特 - Song.mp3',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'AC_DC',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        artistSeparator: ';',
+      ),
+      'AC_DC - Song.mp3',
+    );
+
+    // Custom delimiters can opt into ·, _, feat., etc.
+    for (final rawArtist in ['Artist A_Artist B', 'Artist A·Artist B']) {
+      final newName = MetadataService.formatNewFileName(
+        artist: rawArtist,
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        artistSeparator: '·',
+        artistSplitDelimiters: const ['_', '·'],
       );
 
       expect(newName, 'Artist A·Artist B - Song.mp3');
@@ -197,19 +245,49 @@ void main() {
     },
   );
 
-  test('AudioFile normalizes supported artist delimiters', () {
-    final file = AudioFile(
+  test('AudioFile normalizes supported and custom artist delimiters', () {
+    final defaultFile = AudioFile(
+      path: 'demo.mp3',
+      extension: '.mp3',
+      size: 1,
+      modified: DateTime(2024, 1, 1),
+      tagTrackArtist: 'Artist A/Artist B',
+      tagAlbumArtist: 'Album A、Album B',
+    );
+
+    expect(defaultFile.trackArtist, 'Artist A; Artist B');
+    expect(defaultFile.albumArtist, 'Album A; Album B');
+
+    final customFile = AudioFile(
       path: 'demo.mp3',
       extension: '.mp3',
       size: 1,
       modified: DateTime(2024, 1, 1),
       tagTrackArtist: 'Artist A·Artist B',
       tagAlbumArtist: 'Album A_Album B',
+      artistSplitDelimiters: const ['·', '_'],
     );
 
-    expect(file.trackArtist, 'Artist A; Artist B');
-    expect(file.albumArtist, 'Album A; Album B');
+    expect(customFile.trackArtist, 'Artist A; Artist B');
+    expect(customFile.albumArtist, 'Album A; Album B');
   });
+
+  test(
+    'AudioFile preserves native multi-value tags when custom delimiters are empty',
+    () {
+      final file = AudioFile(
+        path: 'demo.flac',
+        extension: '.flac',
+        size: 1,
+        modified: DateTime(2024, 1, 1),
+        rawTagTrackArtists: const ['Artist A/One', 'Artist B'],
+        artistSplitDelimiters: const [],
+      );
+
+      expect(file.namingArtistParts, ['Artist A/One', 'Artist B']);
+      expect(file.trackArtist, 'Artist A/One; Artist B');
+    },
+  );
 
   test('AudioFile namingArtist falls back to normalized performers', () {
     final metadata = AudioMetadata(file: File('demo.mp3'), artist: '')
@@ -230,6 +308,172 @@ void main() {
       'Artist A',
       'Artist B',
     ]);
+    // Escapes regex metacharacters like '.' and '+' safely.
+    expect(
+      ArtistNameService.splitArtists(
+        'Artist A feat. Artist B',
+        delimiters: const ['feat.'],
+      ),
+      ['Artist A', 'Artist B'],
+    );
+    expect(
+      ArtistNameService.splitArtists(
+        'featuring Artist',
+        delimiters: const ['feat.'],
+      ),
+      ['featuring Artist'],
+    );
+    expect(
+      ArtistNameService.splitArtists(
+        'Artist A + Artist B',
+        delimiters: const ['+'],
+      ),
+      ['Artist A', 'Artist B'],
+    );
+    // Preserves explicit whitespace boundaries (e.g. ' x ' won't split 'Alex').
+    expect(
+      ArtistNameService.splitArtists('Alex x Bob', delimiters: const [' x ']),
+      ['Alex', 'Bob'],
+    );
+    // Bare alphanumeric delimiters enforce word boundaries so names aren't split.
+    expect(ArtistNameService.splitArtists('Alex', delimiters: const ['x']), [
+      'Alex',
+    ]);
+    expect(
+      ArtistNameService.splitArtists('Alex x Bob', delimiters: const ['x']),
+      ['Alex', 'Bob'],
+    );
+    expect(ArtistNameService.splitArtists('周杰伦x林俊杰', delimiters: const ['x']), [
+      '周杰伦',
+      '林俊杰',
+    ]);
+    expect(
+      ArtistNameService.splitArtists('defeat.exe', delimiters: const ['feat.']),
+      ['defeat.exe'],
+    );
+    expect(
+      ArtistNameService.splitArtists(
+        'featuring Artist',
+        delimiters: const ['feat'],
+      ),
+      ['featuring Artist'],
+    );
+    // Empty custom delimiters only split on structural boundaries.
+    expect(
+      ArtistNameService.splitArtists('Artist A/Artist B', delimiters: const []),
+      ['Artist A/Artist B'],
+    );
+  });
+
+  test('formatNewFileName truncates excess artists with overflow suffix', () {
+    // Default limit is 2 with '…' suffix.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C/Artist D',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+      ),
+      'Artist A_Artist B… - Song.mp3',
+    );
+
+    // Exactly 2 artists should not be truncated.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+      ),
+      'Artist A_Artist B - Song.mp3',
+    );
+
+    // Supports '等', 'et al.', truncate-only '', and unlimited 0.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: '周杰伦/林俊杰/陈奕迅',
+        title: '合唱',
+        extension: '.flac',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        artistSeparator: '、',
+        maxArtistsInFileName: 2,
+        artistOverflowSuffix: '等',
+      ),
+      '周杰伦、林俊杰等 - 合唱.flac',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        maxArtistsInFileName: 2,
+        artistOverflowSuffix: 'et al.',
+      ),
+      'Artist A_Artist B et al. - Song.mp3',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        maxArtistsInFileName: 1,
+        artistOverflowSuffix: '',
+      ),
+      'Artist A - Song.mp3',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        maxArtistsInFileName: 0,
+      ),
+      'Artist A_Artist B_Artist C - Song.mp3',
+    );
+
+    // Compliance matching honors allowed separators together with truncation.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        allowedArtistSeparators: ['_', '、'],
+        currentFileName: 'Artist A、Artist B… - Song.mp3',
+      ),
+      'Artist A、Artist B… - Song.mp3',
+    );
   });
 
   test('ArtistNameService keeps common band-name punctuation intact', () {

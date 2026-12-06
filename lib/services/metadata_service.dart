@@ -11,8 +11,15 @@ import 'vorbis_artist_tag_parser.dart';
 class TagArtists {
   final String? trackArtist;
   final String? albumArtist;
+  final List<String> rawTrackArtists;
+  final List<String> rawAlbumArtists;
 
-  const TagArtists({this.trackArtist, this.albumArtist});
+  const TagArtists({
+    this.trackArtist,
+    this.albumArtist,
+    this.rawTrackArtists = const [],
+    this.rawAlbumArtists = const [],
+  });
 }
 
 class ExtendedTagDetails {
@@ -80,24 +87,34 @@ class MetadataService {
           (parsed['artists'] as Map<dynamic, dynamic>?)
               ?.cast<String, List<String>>() ??
           {};
-      final trackArtists = ArtistNameService.mergeArtistSources(
-        rawValues: [tags?.trackArtist],
-        collections: [
-          structuredArtists[AppConstants.tagArtistTrackKey] ?? const <String>[],
-        ],
-      );
-      final albumArtists = ArtistNameService.mergeArtistSources(
-        rawValues: [tags?.albumArtist],
-        collections: [
-          structuredArtists[AppConstants.tagArtistAlbumKey] ?? const <String>[],
-        ],
-      );
+      final structuredTrackArtists =
+          structuredArtists[AppConstants.tagArtistTrackKey] ?? const <String>[];
+      final structuredAlbumArtists =
+          structuredArtists[AppConstants.tagArtistAlbumKey] ?? const <String>[];
+      final rawTrackArtists = structuredTrackArtists.isNotEmpty
+          ? structuredTrackArtists
+          : ArtistNameService.mergeArtistSources(
+              rawValues: [tags?.trackArtist],
+              delimiters: const [],
+            );
+      final rawAlbumArtists = structuredAlbumArtists.isNotEmpty
+          ? structuredAlbumArtists
+          : ArtistNameService.mergeArtistSources(
+              rawValues: [tags?.albumArtist],
+              delimiters: const [],
+            );
 
       TagArtists? artists;
-      if (trackArtists.isNotEmpty || albumArtists.isNotEmpty) {
+      if (rawTrackArtists.isNotEmpty || rawAlbumArtists.isNotEmpty) {
         artists = TagArtists(
-          trackArtist: ArtistNameService.joinArtists(trackArtists),
-          albumArtist: ArtistNameService.joinArtists(albumArtists),
+          trackArtist: ArtistNameService.joinArtists(
+            ArtistNameService.splitArtistValues(rawTrackArtists),
+          ),
+          albumArtist: ArtistNameService.joinArtists(
+            ArtistNameService.splitArtistValues(rawAlbumArtists),
+          ),
+          rawTrackArtists: rawTrackArtists,
+          rawAlbumArtists: rawAlbumArtists,
         );
       }
 
@@ -174,7 +191,10 @@ class MetadataService {
           break;
         case Mp4Metadata metadata:
           structuredArtists = _buildStructuredArtists(
-            trackArtists: ArtistNameService.splitArtists(metadata.artist),
+            trackArtists: ArtistNameService.splitArtists(
+              metadata.artist,
+              delimiters: const [],
+            ),
           );
           discNumber = metadata.discNumber;
           discTotal = metadata.totalDiscs;
@@ -182,12 +202,18 @@ class MetadataService {
           break;
         case RiffMetadata metadata:
           structuredArtists = _buildStructuredArtists(
-            trackArtists: ArtistNameService.splitArtists(metadata.artist),
+            trackArtists: ArtistNameService.splitArtists(
+              metadata.artist,
+              delimiters: const [],
+            ),
           );
           break;
         case ApeMetadata metadata:
           structuredArtists = _buildStructuredArtists(
-            trackArtists: ArtistNameService.splitArtists(metadata.artist),
+            trackArtists: ArtistNameService.splitArtists(
+              metadata.artist,
+              delimiters: const [],
+            ),
           );
           break;
       }
@@ -219,9 +245,11 @@ class MetadataService {
     return {
       AppConstants.tagArtistTrackKey: ArtistNameService.mergeArtistSources(
         collections: [trackArtists],
+        delimiters: const [],
       ),
       AppConstants.tagArtistAlbumKey: ArtistNameService.mergeArtistSources(
         collections: [albumArtists],
+        delimiters: const [],
       ),
     };
   }
@@ -254,7 +282,9 @@ class MetadataService {
 
   static String formatNewFileName({
     required String artist,
+    Iterable<String>? artistPartsOverride,
     String? albumArtist,
+    Iterable<String>? albumArtistPartsOverride,
     required String title,
     String? album,
     String? track,
@@ -266,6 +296,10 @@ class MetadataService {
     required String untitledTrack,
     String artistSeparator = AppConstants.defaultArtistSeparator,
     Iterable<String>? allowedArtistSeparators,
+    Iterable<String> artistSplitDelimiters =
+        AppConstants.defaultArtistSplitDelimiters,
+    int maxArtistsInFileName = AppConstants.defaultMaxArtistsInFileName,
+    String artistOverflowSuffix = AppConstants.defaultArtistOverflowSuffix,
     String? currentFileName,
     int? index,
   }) {
@@ -291,27 +325,41 @@ class MetadataService {
     final trackValue = cleanTrack.isEmpty ? indexStr : cleanTrack;
     final ext = extension.startsWith('.') ? extension : '.$extension';
 
-    final artistParts = ArtistNameService.splitArtists(
-      artist,
-    ).map(cleanValue).toList();
-    final albumArtistParts = ArtistNameService.splitArtists(
-      albumArtist,
-    ).map(cleanValue).toList();
+    final artistParts =
+        (artistPartsOverride ??
+                ArtistNameService.splitArtists(
+                  artist,
+                  delimiters: artistSplitDelimiters,
+                ))
+            .map(cleanValue)
+            .toList();
+    final albumArtistParts =
+        (albumArtistPartsOverride ??
+                ArtistNameService.splitArtists(
+                  albumArtist,
+                  delimiters: artistSplitDelimiters,
+                ))
+            .map(cleanValue)
+            .toList();
 
     String buildWithSeparator(String sep) {
       final safeArtistSeparator = AppConstants.isValidArtistSeparator(sep)
           ? sep
           : AppConstants.defaultArtistSeparator;
 
-      final artistValue = ArtistNameService.joinArtists(
+      final artistValue = ArtistNameService.formatArtistsForFileName(
         artistParts,
         separator: safeArtistSeparator,
         fallback: unknownArtist,
+        maxArtists: maxArtistsInFileName,
+        overflowSuffix: artistOverflowSuffix,
       );
-      final albumArtistValue = ArtistNameService.joinArtists(
+      final albumArtistValue = ArtistNameService.formatArtistsForFileName(
         albumArtistParts,
         separator: safeArtistSeparator,
         fallback: unknownArtist,
+        maxArtists: maxArtistsInFileName,
+        overflowSuffix: artistOverflowSuffix,
       );
 
       String baseName;

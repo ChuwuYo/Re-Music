@@ -62,6 +62,9 @@ class AppConstants {
   static const TranscodeItemFilter defaultTranscodeItemFilter =
       TranscodeItemFilter.all;
 
+  /// 零宽字符（拆分前会被移除，不能作为有效分隔符保存）
+  static final RegExp zeroWidthChars = RegExp(r'[\u200B-\u200D\uFEFF]');
+
   /// 文件名非法字符正则表达式
   static final RegExp invalidFilenameChars = RegExp(r'[\\/:*?"<>|]');
 
@@ -119,13 +122,41 @@ class AppConstants {
   /// 内部展示使用的艺术家分隔符
   static const String internalArtistDisplaySeparator = '; ';
 
-  /// 识别多艺术家输入时使用的业务分隔规则
-  static const List<String> artistSplitPatternParts = [
-    r'\u0000+',
-    r'\r?\n+',
-    r'\s*[;；/／·、]\s*',
-    r'\s*_\s*',
+  /// 默认艺术家识别分隔符列表（用于从标签文本拆分多位艺术家）
+  static const List<String> defaultArtistSplitDelimiters = [
+    '/',
+    '／',
+    ';',
+    '；',
+    '、',
   ];
+
+  /// 校验艺术家识别分隔符是否合法（允许自定义符号/词组，拒绝空串、纯空白和控制换行符）
+  static bool isValidArtistSplitDelimiter(String delimiter) {
+    return delimiter.trim().isNotEmpty &&
+        !delimiter.contains('\u0000') &&
+        !delimiter.contains('\r') &&
+        !delimiter.contains('\n') &&
+        !zeroWidthChars.hasMatch(delimiter);
+  }
+
+  /// 过滤并返回合法的艺术家识别分隔符列表，保持传入顺序并去重。
+  /// 传入 null 时返回默认列表；显式传入空列表时保留空列表（仅按原生多值标签拆分）。
+  static List<String> sanitizeArtistSplitDelimiters(
+    Iterable<String>? delimiters,
+  ) {
+    if (delimiters == null) {
+      return List<String>.from(defaultArtistSplitDelimiters);
+    }
+    final seen = <String>{};
+    final ordered = <String>[];
+    for (final delimiter in delimiters) {
+      if (isValidArtistSplitDelimiter(delimiter) && seen.add(delimiter)) {
+        ordered.add(delimiter);
+      }
+    }
+    return ordered;
+  }
 
   /// 结构化艺术家结果中的 key
   static const String tagArtistTrackKey = 'trackArtist';
@@ -143,6 +174,38 @@ class AppConstants {
 
   /// 默认允许的艺术家分隔符列表
   static const List<String> defaultAllowedArtistSeparators = ['_'];
+
+  /// 文件名中默认最多保留的艺术家数量（0 表示不限制）
+  static const int defaultMaxArtistsInFileName = 2;
+
+  /// 文件名艺术家上限可选预设（0 表示不限制）
+  static const List<int> maxArtistsInFileNameOptions = [1, 2, 3, 4, 0];
+
+  /// 文件名艺术家上限最大有效值
+  static const int maxArtistsInFileNameUpperBound = 20;
+
+  /// 默认超出艺术家上限时的替代后缀
+  static const String defaultArtistOverflowSuffix = '…';
+
+  /// 可选的超出艺术家上限替代后缀（空字符串表示仅截断）
+  static const List<String> artistOverflowSuffixOptions = [
+    '…',
+    '等',
+    'et al.',
+    '',
+  ];
+
+  /// 校验文件名艺术家上限是否合法（0 表示不限制）
+  static bool isValidMaxArtistsInFileName(int value) {
+    return value == 0 ||
+        (value >= 1 && value <= maxArtistsInFileNameUpperBound);
+  }
+
+  /// 校验超出艺术家上限替代后缀是否合法
+  static bool isValidArtistOverflowSuffix(String suffix) {
+    return artistOverflowSuffixOptions.contains(suffix) &&
+        !invalidFilenameChars.hasMatch(suffix);
+  }
 
   /// 校验艺术家分隔符是否可用于文件名
   static bool isValidArtistSeparator(String separator) {
@@ -253,6 +316,16 @@ class AppConstants {
   /// 动画时长
   static const Duration defaultAnimationDuration = Duration(milliseconds: 300);
   static const Duration fastAnimationDuration = Duration(milliseconds: 150);
+  static const Duration settingsTabTransitionDuration = Duration(
+    milliseconds: 200,
+  );
+  static const Duration settingsTabReverseTransitionDuration = Duration(
+    milliseconds: 120,
+  );
+
+  /// 水平分类标签栏滚动常量
+  static const double categoryTabScrollStep = 200.0;
+  static const double categoryTabEdgeFadeWidth = 24.0;
 
   /// 元数据并发读取数量上限
   static const int metadataConcurrency = 8;
@@ -370,6 +443,9 @@ enum ProcessingStatus { pending, success, error }
 
 /// 应用页面枚举
 enum AppPage { home, transcode, settings }
+
+/// 设置页分类枚举
+enum SettingsCategory { appearance, rename, transcode }
 
 /// 列表内容状态
 enum ListState { empty, noMatch, ready }

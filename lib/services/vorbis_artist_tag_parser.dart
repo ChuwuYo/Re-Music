@@ -225,9 +225,11 @@ class VorbisArtistTagParser {
     return {
       AppConstants.tagArtistTrackKey: ArtistNameService.mergeArtistSources(
         rawValues: trackArtists,
+        delimiters: const [],
       ),
       AppConstants.tagArtistAlbumKey: ArtistNameService.mergeArtistSources(
         rawValues: albumArtists,
+        delimiters: const [],
       ),
     };
   }

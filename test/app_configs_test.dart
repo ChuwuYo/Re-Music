@@ -228,4 +228,86 @@ void main() {
       expect(json['artistSeparator'], '_');
     });
   });
+
+  group('AppConfigs artistSplitDelimiters', () {
+    test('falls back to default delimiters when missing', () {
+      final config = AppConfigs.fromJson({});
+      expect(
+        config.artistSplitDelimiters,
+        AppConstants.defaultArtistSplitDelimiters,
+      );
+    });
+
+    test('reads and serializes custom delimiters', () {
+      final config = AppConfigs.fromJson({
+        'artistSplitDelimiters': ['/', 'feat.', ' & ', '+'],
+      });
+      expect(config.artistSplitDelimiters, ['/', 'feat.', ' & ', '+']);
+      expect(config.toJson()['artistSplitDelimiters'], [
+        '/',
+        'feat.',
+        ' & ',
+        '+',
+      ]);
+    });
+
+    test('preserves explicit empty list and filters invalid entries', () {
+      final emptyConfig = AppConfigs.fromJson({
+        'artistSplitDelimiters': <String>[],
+      });
+      expect(emptyConfig.artistSplitDelimiters, isEmpty);
+
+      final sanitizedConfig = AppConfigs.fromJson({
+        'artistSplitDelimiters': ['', '   ', 'a\nb', '/', '/', '、'],
+      });
+      expect(sanitizedConfig.artistSplitDelimiters, ['/', '、']);
+    });
+  });
+
+  group('AppConfigs maxArtistsInFileName and artistOverflowSuffix', () {
+    test('falls back to defaults when missing or invalid', () {
+      final missing = AppConfigs.fromJson({});
+      expect(
+        missing.maxArtistsInFileName,
+        AppConstants.defaultMaxArtistsInFileName,
+      );
+      expect(
+        missing.artistOverflowSuffix,
+        AppConstants.defaultArtistOverflowSuffix,
+      );
+
+      final invalid = AppConfigs.fromJson({
+        'maxArtistsInFileName': -5,
+        'artistOverflowSuffix': '/',
+      });
+      expect(
+        invalid.maxArtistsInFileName,
+        AppConstants.defaultMaxArtistsInFileName,
+      );
+      expect(
+        invalid.artistOverflowSuffix,
+        AppConstants.defaultArtistOverflowSuffix,
+      );
+    });
+
+    test('reads and serializes valid limit and suffix values', () {
+      final config = AppConfigs.fromJson({
+        'maxArtistsInFileName': 3,
+        'artistOverflowSuffix': '等',
+      });
+      expect(config.maxArtistsInFileName, 3);
+      expect(config.artistOverflowSuffix, '等');
+
+      final json = config.toJson();
+      expect(json['maxArtistsInFileName'], 3);
+      expect(json['artistOverflowSuffix'], '等');
+
+      final unlimited = AppConfigs.fromJson({
+        'maxArtistsInFileName': 0,
+        'artistOverflowSuffix': '',
+      });
+      expect(unlimited.maxArtistsInFileName, 0);
+      expect(unlimited.artistOverflowSuffix, '');
+    });
+  });
 }
