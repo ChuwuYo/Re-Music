@@ -1,0 +1,1040 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:remusic/constants.dart';
+import 'package:remusic/models/lyric_document.dart';
+
+/// 内部可变元数据构建器，避免对外暴露可变对象。
+class _MetadataBuilder {
+  String? title;
+  String? artist;
+  String? album;
+  String? by;
+  int offsetMs = 0;
+
+  void applyTag(String key, String value) {
+    final trimmed = value.trim();
+    switch (key.toLowerCase()) {
+      case 'ti':
+        title = trimmed;
+      case 'ar':
+        artist = trimmed;
+      case 'al':
+        album = trimmed;
+      case 'by':
+        by = trimmed;
+      case 'offset':
+        offsetMs = int.tryParse(trimmed) ?? 0;
+    }
+  }
+
+  LyricMetadata build({String? source, required LyricFormat rawFormat}) {
+    return LyricMetadata(
+      title: title,
+      artist: artist,
+      album: album,
+      by: by,
+      offsetMs: offsetMs,
+      source: source,
+      rawFormat: rawFormat,
+    );
+  }
+}
+
+/// 无状态多格式歌词解析与多轨道时间轴合并服务。
+class LyricParser {
+  LyricParser._();
+
+  static final RegExp _lrcTimestamp = RegExp(
+    r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]',
+  );
+  static final RegExp _angleTimestamp = RegExp(
+    r'<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>',
+  );
+  static final RegExp _metadataTag = RegExp(
+    r'^\[(ti|ar|al|by|offset):(.*)\]$',
+    caseSensitive: false,
+  );
+  static final RegExp _ttmlParagraph = RegExp(
+    r'<\s*p\b([^>]*)>([\s\S]*?)</\s*p\s*>',
+    caseSensitive: false,
+  );
+  static final RegExp _ttmlToken = RegExp(
+    r'<\s*span\b([^>]*)>([\s\S]*?)</\s*span\s*>|([^<]+)',
+    caseSensitive: false,
+  );
+  static final RegExp _xmlAttributes = RegExp(
+    r'''([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')''',
+  );
+  static final RegExp _xmlEntity = RegExp(
+    r'&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);',
+  );
+  static final RegExp _xmlComment = RegExp(r'<!--[\s\S]*?-->');
+  static final RegExp _xmlTag = RegExp(r'<[^>]*>');
+  static final RegExp _timedLine = RegExp(
+    r'^\[(\d+),(\d+)\](.*)$',
+    dotAll: true,
+  );
+  static final RegExp _yrcTiming = RegExp(r'\((\d+),(\d+),(\d+)\)');
+  static final RegExp _qrcTiming = RegExp(r'\((\d+),(\d+)\)');
+  static final RegExp _krcTiming = RegExp(r'<(\d+),(\d+),(\d+)>');
+  static final RegExp _languageTag = RegExp(
+    r'^\[language:([^\]]*)\]$',
+    caseSensitive: false,
+  );
+  static final RegExp _xmlLyricContent = RegExp(
+    r'''LyricContent\s*=\s*(?:"([^"]*)"|'([^']*)')''',
+    caseSensitive: false,
+  );
+  static final RegExp _inlineTranslationTail = RegExp(r'^\s*/\s+(.+)$');
+  static final RegExp _ttmlDetect = RegExp(
+    r'<tt\b|<p\s[^>]*\bbegin\s*=',
+    caseSensitive: false,
+  );
+  static final RegExp _yrcDetect = RegExp(
+    r'^\[\d+,\d+\]\(\d+,\d+,\d+\)',
+    multiLine: true,
+  );
+  static final RegExp _krcDetect = RegExp(
+    r'^\[\d+,\d+\].*<\d+,\d+,\d+>',
+    multiLine: true,
+  );
+  static final RegExp _qrcDetect = RegExp(
+    r'^\[\d+,\d+\].*\(\d+,\d+\)',
+    multiLine: true,
+  );
+  static final RegExp _enhancedLrcDetect = RegExp(
+    r'^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\].*<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>',
+    multiLine: true,
+  );
+  static final RegExp _lineLrcDetect = RegExp(
+    r'^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]',
+    multiLine: true,
+  );
+
+  static String _normalize(String raw) {
+    return raw
+        .replaceFirst('\uFEFF', '')
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n');
+  }
+
+  /// 检测原始歌词文本格式。
+  static LyricFormat detectFormat(String raw) {
+    final normalized = _normalize(raw);
+    if (normalized.trim().isEmpty) return LyricFormat.unknown;
+    if (_ttmlDetect.hasMatch(normalized)) return LyricFormat.ttml;
+    if (normalized.contains('<Lyric_1') ||
+        normalized.contains('LyricContent=')) {
+      return LyricFormat.qrc;
+    }
+    if (normalized.contains('[language:') || _krcDetect.hasMatch(normalized)) {
+      return LyricFormat.krc;
+    }
+    if (_yrcDetect.hasMatch(normalized)) return LyricFormat.yrc;
+    if (_qrcDetect.hasMatch(normalized)) return LyricFormat.qrc;
+    if (_enhancedLrcDetect.hasMatch(normalized)) return LyricFormat.enhancedLrc;
+
+    for (final rawLine in normalized.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final leadingEnd = _leadingLrcTimestampsEnd(line);
+      if (leadingEnd == 0) continue;
+      final remainder = line.substring(leadingEnd);
+      if (_lrcTimestamp.hasMatch(remainder)) {
+        return LyricFormat.verbatimLrc;
+      }
+    }
+
+    if (_lineLrcDetect.hasMatch(normalized)) return LyricFormat.lineLrc;
+    return LyricFormat.plain;
+  }
+
+  /// 判定歌词文本的同步级别（无歌词 / 纯文本 / 行级 / 逐字）。
+  static LyricSyncType classifySyncType(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return LyricSyncType.none;
+    return parse(raw).syncType;
+  }
+
+  /// 清洗翻译/罗马音文本，过滤空白与网易云/QQ 常见的 `"//"` 占位符。
+  static String? cleanTranslationText(String? text) {
+    if (text == null) return null;
+    final cleaned = text.trim();
+    if (cleaned.isEmpty || cleaned == '//') return null;
+    return cleaned;
+  }
+
+  /// 解析任意支持格式的歌词为统一 [LyricDocument]。
+  static LyricDocument parse(
+    String raw, {
+    LyricFormat? formatHint,
+    String? source,
+    bool splitInlineTranslation = true,
+  }) {
+    final normalized = _normalize(raw);
+    if (normalized.trim().isEmpty) return LyricDocument.empty;
+    final detected = formatHint ?? detectFormat(normalized);
+    final document = switch (detected) {
+      LyricFormat.lineLrc ||
+      LyricFormat.verbatimLrc ||
+      LyricFormat.enhancedLrc => _parseLrc(
+        normalized,
+        detected: detected,
+        source: source,
+        splitInlineTranslation: splitInlineTranslation,
+      ),
+      LyricFormat.yrc => _parseYrc(normalized, source: source),
+      LyricFormat.qrc => _parseQrc(normalized, source: source),
+      LyricFormat.krc => _parseKrc(normalized, source: source),
+      LyricFormat.ttml => _parseTtml(normalized, source: source),
+      LyricFormat.plain => LyricDocument(
+        metadata: LyricMetadata(source: source, rawFormat: LyricFormat.plain),
+        lines: _parsePlainLines(normalized),
+      ),
+      LyricFormat.unknown => LyricDocument.empty,
+    };
+    return document;
+  }
+
+  /// 将独立的翻译/罗马音文档按时间轴容差合并至原文文档。
+  static LyricDocument mergeTracks({
+    required LyricDocument original,
+    LyricDocument? translation,
+    LyricDocument? romanization,
+    int toleranceMs = AppConstants.lyricTrackMergeToleranceMs,
+  }) {
+    if (original.isEmpty) return original;
+    final merged = List<LyricLine>.of(original.lines);
+    _mergeTrack(
+      merged,
+      translation,
+      toleranceMs: toleranceMs,
+      isTranslation: true,
+    );
+    _mergeTrack(
+      merged,
+      romanization,
+      toleranceMs: toleranceMs,
+      isTranslation: false,
+    );
+    return original.copyWith(lines: List<LyricLine>.unmodifiable(merged));
+  }
+
+  static void _mergeTrack(
+    List<LyricLine> originals,
+    LyricDocument? track, {
+    required int toleranceMs,
+    required bool isTranslation,
+  }) {
+    if (track == null || track.isEmpty) return;
+    final usedIndices = <int>{};
+    for (final trackLine in track.lines) {
+      if (!trackLine.isSynced) continue;
+      final text = cleanTranslationText(trackLine.originalText);
+      if (text == null) continue;
+      var bestIndex = -1;
+      var bestDistance = toleranceMs + 1;
+      for (var i = 0; i < originals.length; i++) {
+        if (usedIndices.contains(i)) continue;
+        final orig = originals[i];
+        if (!orig.isSynced) continue;
+        final distance = (orig.startMs - trackLine.startMs).abs();
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = i;
+        }
+      }
+      if (bestIndex == -1) continue;
+      usedIndices.add(bestIndex);
+      final current = originals[bestIndex];
+      originals[bestIndex] = isTranslation
+          ? current.copyWith(
+              translationText:
+                  cleanTranslationText(current.translationText) ?? text,
+            )
+          : current.copyWith(
+              romanizationText:
+                  cleanTranslationText(current.romanizationText) ?? text,
+            );
+    }
+  }
+
+  static int _leadingLrcTimestampsEnd(String line) {
+    var cursor = 0;
+    while (cursor < line.length) {
+      final match = _lrcTimestamp.matchAsPrefix(line, cursor);
+      if (match == null) break;
+      cursor = match.end;
+    }
+    return cursor;
+  }
+
+  static LyricDocument _parseLrc(
+    String raw, {
+    required LyricFormat detected,
+    String? source,
+    required bool splitInlineTranslation,
+  }) {
+    final metadata = _MetadataBuilder();
+    final lines = <LyricLine>[];
+
+    for (final rawLine in raw.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final tag = _metadataTag.firstMatch(line);
+      if (tag != null) {
+        metadata.applyTag(tag.group(1)!, tag.group(2)!);
+        continue;
+      }
+      lines.addAll(
+        _parseLrcLine(line, splitInlineTranslation: splitInlineTranslation),
+      );
+    }
+
+    _stableSort(lines);
+    _mergeSameTimestampLrcLines(lines);
+
+    return LyricDocument(
+      metadata: metadata.build(source: source, rawFormat: detected),
+      lines: List<LyricLine>.unmodifiable(lines),
+    );
+  }
+
+  static List<LyricLine> _parseLrcLine(
+    String line, {
+    required bool splitInlineTranslation,
+  }) {
+    final leadingEnd = _leadingLrcTimestampsEnd(line);
+    if (leadingEnd == 0) return const [];
+
+    final leadingMatches = _lrcTimestamp
+        .allMatches(line.substring(0, leadingEnd))
+        .toList();
+    final leadingTimes = leadingMatches.map(_parseLrcMatch).toList();
+    final body = line.substring(leadingEnd);
+
+    // 1. 尖括号增强 LRC: [00:12.00]<00:12.00>Hel<00:12.40>lo<00:12.90>
+    final angleMatches = _angleTimestamp.allMatches(body).toList();
+    if (angleMatches.isNotEmpty) {
+      return [
+        _parseEnhancedLrcLine(
+          leadingTimes.first,
+          body,
+          angleMatches,
+          splitInlineTranslation: splitInlineTranslation,
+        ),
+      ];
+    }
+
+    // 2. 方括号逐字 LRC: body 中仍存在 [mm:ss.xx]
+    if (_lrcTimestamp.hasMatch(body)) {
+      final allMatches = _lrcTimestamp.allMatches(line).toList();
+      final parsed = _parseBracketVerbatimLine(
+        line,
+        allMatches,
+        splitInlineTranslation: splitInlineTranslation,
+      );
+      return parsed == null ? const [] : [parsed];
+    }
+
+    // 3. 标准行级 LRC（支持 [00:12.00][01:12.00]副歌 多时间戳展开）
+    return [
+      for (final startMs in leadingTimes)
+        _buildStandardLrcLine(
+          startMs,
+          body,
+          splitInlineTranslation: splitInlineTranslation,
+        ),
+    ];
+  }
+
+  static LyricLine _parseEnhancedLrcLine(
+    int lineStartMs,
+    String body,
+    List<RegExpMatch> angleMatches, {
+    required bool splitInlineTranslation,
+  }) {
+    final syllables = <LyricSyllable>[];
+    var lastTimeMs = lineStartMs;
+    String? translation;
+    int? lineEndMs;
+
+    // 处理首字未带尖括号的情况: [00:12.00]Hel<00:12.40>lo<00:12.90>
+    final prefix = body.substring(0, angleMatches.first.start);
+    if (prefix.isNotEmpty) {
+      final firstAngleMs = _parseLrcMatch(angleMatches.first);
+      final clampedEnd = math.max(lineStartMs, firstAngleMs);
+      syllables.add(
+        LyricSyllable(startMs: lineStartMs, endMs: clampedEnd, text: prefix),
+      );
+      lastTimeMs = clampedEnd;
+    }
+
+    for (var i = 0; i < angleMatches.length; i++) {
+      final match = angleMatches[i];
+      final rawTs = _parseLrcMatch(match);
+      final segStart = match.end;
+      final segEnd = i + 1 < angleMatches.length
+          ? angleMatches[i + 1].start
+          : body.length;
+      final segText = body.substring(segStart, segEnd);
+
+      if (i == angleMatches.length - 1) {
+        if (segText.isEmpty) {
+          final closed = math.max(lastTimeMs, rawTs);
+          _closeLastSyllable(syllables, closed);
+          lineEndMs = closed;
+          continue;
+        }
+        final tailMatch = splitInlineTranslation
+            ? _inlineTranslationTail.firstMatch(segText)
+            : null;
+        if (tailMatch != null && syllables.isNotEmpty) {
+          final closed = math.max(lastTimeMs, rawTs);
+          _closeLastSyllable(syllables, closed);
+          lineEndMs = closed;
+          translation = cleanTranslationText(tailMatch.group(1));
+          continue;
+        }
+      }
+
+      if (segText.isEmpty) {
+        final closed = math.max(lastTimeMs, rawTs);
+        _closeLastSyllable(syllables, closed);
+        lastTimeMs = closed;
+        continue;
+      }
+
+      final start = math.max(lastTimeMs, rawTs);
+      _closeLastSyllableIfOpen(syllables, start);
+      syllables.add(LyricSyllable(startMs: start, text: segText));
+      lastTimeMs = start;
+    }
+
+    final originalText = syllables.map((s) => s.text).join().trim();
+    return LyricLine(
+      startMs: lineStartMs,
+      endMs: lineEndMs ?? (syllables.isNotEmpty ? syllables.last.endMs : null),
+      originalText: originalText,
+      syllables: List<LyricSyllable>.unmodifiable(syllables),
+      translationText: translation,
+    );
+  }
+
+  static LyricLine? _parseBracketVerbatimLine(
+    String line,
+    List<RegExpMatch> matches, {
+    required bool splitInlineTranslation,
+  }) {
+    if (matches.isEmpty) return null;
+    final lineStartMs = _parseLrcMatch(matches.first);
+    final syllables = <LyricSyllable>[];
+    var lastTimeMs = lineStartMs;
+    int? lineEndMs;
+    String? translation;
+
+    for (var i = 0; i < matches.length; i++) {
+      final rawTs = _parseLrcMatch(matches[i]);
+      final segStart = matches[i].end;
+      final segEnd = i + 1 < matches.length
+          ? matches[i + 1].start
+          : line.length;
+      final segText = line.substring(segStart, segEnd);
+      final isLast = i == matches.length - 1;
+
+      if (isLast) {
+        if (segText.isEmpty) {
+          final closed = math.max(lastTimeMs, rawTs);
+          _closeLastSyllable(syllables, closed);
+          lineEndMs = closed;
+          continue;
+        }
+        final tailMatch = splitInlineTranslation
+            ? _inlineTranslationTail.firstMatch(segText)
+            : null;
+        if (tailMatch != null && syllables.isNotEmpty) {
+          final closed = math.max(lastTimeMs, rawTs);
+          _closeLastSyllable(syllables, closed);
+          lineEndMs = closed;
+          translation = cleanTranslationText(tailMatch.group(1));
+          continue;
+        }
+      }
+
+      if (segText.isEmpty) {
+        // 相邻闭合时间戳 [end][start] 中的 end：闭合前一个音节，不产生空音节
+        if (syllables.isNotEmpty) {
+          final closed = math.max(lastTimeMs, rawTs);
+          _closeLastSyllable(syllables, closed);
+          lastTimeMs = closed;
+        } else {
+          lastTimeMs = math.max(lastTimeMs, rawTs);
+        }
+        continue;
+      }
+
+      final start = syllables.isEmpty ? rawTs : math.max(lastTimeMs, rawTs);
+      _closeLastSyllableIfOpen(syllables, start);
+      syllables.add(LyricSyllable(startMs: start, text: segText));
+      lastTimeMs = start;
+    }
+
+    if (syllables.isEmpty) {
+      return LyricLine(
+        startMs: lineStartMs,
+        endMs: lineEndMs,
+        originalText: '',
+        translationText: translation,
+      );
+    }
+
+    final originalText = syllables.map((s) => s.text).join().trim();
+    return LyricLine(
+      startMs: lineStartMs,
+      endMs: lineEndMs ?? syllables.last.endMs,
+      originalText: originalText,
+      syllables: List<LyricSyllable>.unmodifiable(syllables),
+      translationText: translation,
+    );
+  }
+
+  static void _closeLastSyllable(List<LyricSyllable> syllables, int endMs) {
+    if (syllables.isEmpty) return;
+    final last = syllables.last;
+    syllables[syllables.length - 1] = last.copyWith(
+      endMs: math.max(last.startMs, endMs),
+    );
+  }
+
+  static void _closeLastSyllableIfOpen(
+    List<LyricSyllable> syllables,
+    int endMs,
+  ) {
+    if (syllables.isEmpty || syllables.last.endMs != null) return;
+    _closeLastSyllable(syllables, endMs);
+  }
+
+  static LyricLine _buildStandardLrcLine(
+    int startMs,
+    String body, {
+    required bool splitInlineTranslation,
+  }) {
+    var text = body.trim();
+    String? translation;
+    if (splitInlineTranslation &&
+        startMs > 0 &&
+        text.contains(AppConstants.lyricInlineTranslationSeparator)) {
+      final index = text.indexOf(AppConstants.lyricInlineTranslationSeparator);
+      final left = text.substring(0, index).trimRight();
+      final right = cleanTranslationText(
+        text.substring(
+          index + AppConstants.lyricInlineTranslationSeparator.length,
+        ),
+      );
+      if (left.isNotEmpty) {
+        text = left;
+        translation = right;
+      }
+    }
+    return LyricLine(
+      startMs: startMs,
+      originalText: text,
+      translationText: translation,
+    );
+  }
+
+  static void _mergeSameTimestampLrcLines(List<LyricLine> lines) {
+    var i = 0;
+    while (i + 1 < lines.length) {
+      final first = lines[i];
+      final second = lines[i + 1];
+      if (first.startMs > 0 &&
+          first.startMs == second.startMs &&
+          !second.hasVerbatimTiming) {
+        final secondText = cleanTranslationText(second.originalText);
+        var updated = first;
+        if (cleanTranslationText(updated.translationText) == null) {
+          updated = updated.copyWith(translationText: secondText);
+        } else if (cleanTranslationText(updated.romanizationText) == null) {
+          updated = updated.copyWith(romanizationText: secondText);
+        }
+        lines[i] = updated;
+        lines.removeAt(i + 1);
+      } else {
+        i++;
+      }
+    }
+  }
+
+  static List<LyricLine> _parsePlainLines(String raw) {
+    return List<LyricLine>.unmodifiable(
+      raw
+          .split('\n')
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty)
+          .map((line) => LyricLine(startMs: -1, originalText: line)),
+    );
+  }
+
+  static LyricDocument _parseYrc(String raw, {String? source}) {
+    final lines = <LyricLine>[];
+    for (final rawLine in raw.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      if (line.startsWith('{')) {
+        final credit = _parseYrcCredit(line);
+        if (credit != null) lines.add(credit);
+        continue;
+      }
+      final match = _timedLine.firstMatch(line);
+      if (match == null) continue;
+      final startMs = int.parse(match.group(1)!);
+      final durationMs = int.parse(match.group(2)!);
+      final body = match.group(3)!;
+      final timings = _yrcTiming.allMatches(body).toList();
+      if (timings.isEmpty) {
+        lines.add(
+          LyricLine(
+            startMs: startMs,
+            endMs: startMs + durationMs,
+            originalText: body.trim(),
+          ),
+        );
+        continue;
+      }
+      final syllables = <LyricSyllable>[];
+      final pieces = StringBuffer();
+      for (var i = 0; i < timings.length; i++) {
+        final timing = timings[i];
+        final wordStart = int.parse(timing.group(1)!);
+        final wordDuration = int.parse(timing.group(2)!);
+        final textStart = timing.end;
+        final textEnd = i + 1 < timings.length
+            ? timings[i + 1].start
+            : body.length;
+        final text = body.substring(textStart, textEnd);
+        syllables.add(
+          LyricSyllable(
+            startMs: wordStart,
+            endMs: wordStart + wordDuration,
+            text: text,
+          ),
+        );
+        pieces.write(text);
+      }
+      lines.add(
+        LyricLine(
+          startMs: startMs,
+          endMs: startMs + durationMs,
+          originalText: pieces.toString().trim(),
+          syllables: List<LyricSyllable>.unmodifiable(syllables),
+        ),
+      );
+    }
+    _stableSort(lines);
+    return LyricDocument(
+      metadata: LyricMetadata(source: source, rawFormat: LyricFormat.yrc),
+      lines: List<LyricLine>.unmodifiable(lines),
+    );
+  }
+
+  static LyricLine? _parseYrcCredit(String line) {
+    try {
+      final decoded = jsonDecode(line);
+      if (decoded case {'t': final int start, 'c': final List<dynamic> items}) {
+        final buffer = StringBuffer();
+        for (final item in items) {
+          if (item case {'tx': final String text}) {
+            buffer.write(text);
+          }
+        }
+        final text = buffer.toString().trim();
+        if (text.isEmpty) return null;
+        return LyricLine(startMs: start, originalText: text);
+      }
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static LyricDocument _parseQrc(String raw, {String? source}) {
+    var content = raw;
+    final attribute = _xmlLyricContent.firstMatch(raw);
+    if (attribute != null) {
+      content = _normalize(
+        _xmlUnescape(attribute.group(1) ?? attribute.group(2) ?? ''),
+      );
+    }
+    final metadata = _MetadataBuilder();
+    final lines = <LyricLine>[];
+    for (final rawLine in content.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final tag = _metadataTag.firstMatch(line);
+      if (tag != null) {
+        metadata.applyTag(tag.group(1)!, tag.group(2)!);
+        continue;
+      }
+      final match = _timedLine.firstMatch(line);
+      if (match == null) continue;
+      final startMs = int.parse(match.group(1)!);
+      final durationMs = int.parse(match.group(2)!);
+      final body = match.group(3)!;
+      final timings = _qrcTiming.allMatches(body).toList();
+      if (timings.isEmpty) {
+        lines.add(
+          LyricLine(
+            startMs: startMs,
+            endMs: startMs + durationMs,
+            originalText: _xmlUnescape(body).trim(),
+          ),
+        );
+        continue;
+      }
+      final syllables = <LyricSyllable>[];
+      final pieces = StringBuffer();
+      var previousEnd = 0;
+      for (final timing in timings) {
+        final text = _xmlUnescape(body.substring(previousEnd, timing.start));
+        final syllableStart = int.parse(timing.group(1)!);
+        final syllableDuration = int.parse(timing.group(2)!);
+        syllables.add(
+          LyricSyllable(
+            startMs: syllableStart,
+            endMs: syllableStart + syllableDuration,
+            text: text,
+          ),
+        );
+        pieces.write(text);
+        previousEnd = timing.end;
+      }
+      lines.add(
+        LyricLine(
+          startMs: startMs,
+          endMs: startMs + durationMs,
+          originalText: pieces.toString().trim(),
+          syllables: List<LyricSyllable>.unmodifiable(syllables),
+        ),
+      );
+    }
+    _stableSort(lines);
+    return LyricDocument(
+      metadata: metadata.build(source: source, rawFormat: LyricFormat.qrc),
+      lines: List<LyricLine>.unmodifiable(lines),
+    );
+  }
+
+  static LyricDocument _parseKrc(String raw, {String? source}) {
+    final metadata = _MetadataBuilder();
+    final lines = <LyricLine>[];
+    String? language;
+
+    for (final rawLine in raw.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final languageMatch = _languageTag.firstMatch(line);
+      if (languageMatch != null) {
+        language = languageMatch.group(1);
+        continue;
+      }
+      final tag = _metadataTag.firstMatch(line);
+      if (tag != null) {
+        metadata.applyTag(tag.group(1)!, tag.group(2)!);
+        continue;
+      }
+      final match = _timedLine.firstMatch(line);
+      if (match == null) continue;
+      final startMs = int.parse(match.group(1)!);
+      final durationMs = int.parse(match.group(2)!);
+      final body = match.group(3)!;
+      final timings = _krcTiming.allMatches(body).toList();
+      if (timings.isEmpty) {
+        lines.add(
+          LyricLine(
+            startMs: startMs,
+            endMs: startMs + durationMs,
+            originalText: body.trim(),
+          ),
+        );
+        continue;
+      }
+      final syllables = <LyricSyllable>[];
+      final pieces = StringBuffer();
+      for (var i = 0; i < timings.length; i++) {
+        final timing = timings[i];
+        final relStart = int.parse(timing.group(1)!);
+        final wordDuration = int.parse(timing.group(2)!);
+        final textStart = timing.end;
+        final textEnd = i + 1 < timings.length
+            ? timings[i + 1].start
+            : body.length;
+        final text = body.substring(textStart, textEnd);
+        final syllableStart = startMs + relStart;
+        syllables.add(
+          LyricSyllable(
+            startMs: syllableStart,
+            endMs: syllableStart + wordDuration,
+            text: text,
+          ),
+        );
+        pieces.write(text);
+      }
+      lines.add(
+        LyricLine(
+          startMs: startMs,
+          endMs: startMs + durationMs,
+          originalText: pieces.toString().trim(),
+          syllables: List<LyricSyllable>.unmodifiable(syllables),
+        ),
+      );
+    }
+
+    _applyKrcLanguage(lines, language);
+    _stableSort(lines);
+    return LyricDocument(
+      metadata: metadata.build(source: source, rawFormat: LyricFormat.krc),
+      lines: List<LyricLine>.unmodifiable(lines),
+    );
+  }
+
+  static void _applyKrcLanguage(List<LyricLine> lines, String? encoded) {
+    if (encoded == null || encoded.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(utf8.decode(base64.decode(encoded.trim())));
+      if (decoded is! Map<String, dynamic> || decoded['content'] is! List) {
+        return;
+      }
+      final translations = <String>[];
+      final romanizations = <String>[];
+      for (final track in decoded['content'] as List) {
+        if (track case {
+          'type': final int type,
+          'lyricContent': final List<dynamic> rows,
+        }) {
+          final joiner = type == 0 ? ' ' : '';
+          final values = <String>[];
+          for (final row in rows) {
+            if (row is List) {
+              values.add(row.map((v) => v.toString()).join(joiner).trim());
+            }
+          }
+          if (type == 1) {
+            translations.addAll(values);
+          } else if (type == 0) {
+            romanizations.addAll(values);
+          }
+        }
+      }
+      for (var i = 0; i < lines.length; i++) {
+        lines[i] = lines[i].copyWith(
+          translationText: i < translations.length
+              ? cleanTranslationText(translations[i])
+              : lines[i].translationText,
+          romanizationText: i < romanizations.length
+              ? cleanTranslationText(romanizations[i])
+              : lines[i].romanizationText,
+        );
+      }
+    } on FormatException {
+      // 非法 language 载荷不应丢弃有效原文歌词
+    } on ArgumentError {
+      // 非法 base64 同理静默忽略
+    }
+  }
+
+  static LyricDocument _parseTtml(String raw, {String? source}) {
+    final withoutComments = raw.replaceAll(_xmlComment, '');
+    final lines = <LyricLine>[];
+    for (final match in _ttmlParagraph.allMatches(withoutComments)) {
+      final attributes = _readXmlAttributes(match.group(1)!);
+      final begin = _parseTtmlTime(attributes['begin']);
+      if (begin == null) continue;
+      final end = _parseTtmlTime(attributes['end']);
+      final duration = _parseTtmlTime(attributes['dur']);
+      lines.add(
+        _parseTtmlContent(
+          match.group(2)!,
+          begin: begin,
+          end: end ?? (duration == null ? null : begin + duration),
+          isBackgroundVocal: attributes['ttm:role'] == 'x-bg',
+        ),
+      );
+    }
+    _stableSort(lines);
+    return LyricDocument(
+      metadata: LyricMetadata(source: source, rawFormat: LyricFormat.ttml),
+      lines: List<LyricLine>.unmodifiable(lines),
+    );
+  }
+
+  static LyricLine _parseTtmlContent(
+    String content, {
+    required int begin,
+    int? end,
+    required bool isBackgroundVocal,
+  }) {
+    final syllables = <LyricSyllable>[];
+    String? translation;
+    String? romanization;
+    final original = StringBuffer();
+    final hasSpanChildren = RegExp(
+      r'<\s*span\b',
+      caseSensitive: false,
+    ).hasMatch(content);
+
+    for (final token in _ttmlToken.allMatches(content)) {
+      final plainChunk = token.group(3);
+      if (plainChunk != null) {
+        final unescaped = _xmlUnescape(plainChunk);
+        // 含子 span 的格式化 XML 中，忽略标签间换行缩进；行内空格附加到上一音节以保留英文词间空白
+        if (hasSpanChildren && unescaped.trim().isEmpty) {
+          if (!unescaped.contains('\n')) {
+            if (syllables.isNotEmpty) {
+              final prev = syllables.last;
+              syllables[syllables.length - 1] = prev.copyWith(
+                text: '${prev.text}$unescaped',
+              );
+            }
+            original.write(unescaped);
+          }
+          continue;
+        }
+        original.write(unescaped);
+        continue;
+      }
+      final attributes = _readXmlAttributes(token.group(1)!);
+      final role = attributes['ttm:role'];
+      final text = _stripXmlTags(token.group(2)!);
+      if (role == 'x-translation') {
+        translation = cleanTranslationText(text);
+      } else if (role == 'x-roman') {
+        romanization = cleanTranslationText(text);
+      } else {
+        final spanBegin = _parseTtmlTime(attributes['begin']);
+        final spanEnd = _parseTtmlTime(attributes['end']);
+        final spanDuration = _parseTtmlTime(attributes['dur']);
+        if (spanBegin != null) {
+          final syllableEnd =
+              spanEnd ??
+              (spanDuration == null ? null : spanBegin + spanDuration);
+          syllables.add(
+            LyricSyllable(startMs: spanBegin, endMs: syllableEnd, text: text),
+          );
+          original.write(text);
+        } else {
+          original.write(text);
+        }
+      }
+    }
+
+    return LyricLine(
+      startMs: begin,
+      endMs: end,
+      originalText: original.toString().trim(),
+      syllables: List<LyricSyllable>.unmodifiable(syllables),
+      translationText: translation,
+      romanizationText: romanization,
+      isBackgroundVocal: isBackgroundVocal,
+    );
+  }
+
+  static String _stripXmlTags(String value) {
+    return _xmlUnescape(value.replaceAll(_xmlTag, ''));
+  }
+
+  static Map<String, String> _readXmlAttributes(String value) {
+    final result = <String, String>{};
+    for (final match in _xmlAttributes.allMatches(value)) {
+      result[match.group(1)!] = _xmlUnescape(
+        match.group(2) ?? match.group(3) ?? '',
+      );
+    }
+    return result;
+  }
+
+  static int? _parseTtmlTime(String? value) {
+    if (value == null) return null;
+    final text = value.trim().toLowerCase();
+    if (text.isEmpty) return null;
+    if (text.endsWith('ms')) {
+      final ms = double.tryParse(text.substring(0, text.length - 2).trim());
+      return ms?.round();
+    }
+    if (text.endsWith('s')) {
+      final seconds = double.tryParse(
+        text.substring(0, text.length - 1).trim(),
+      );
+      return seconds == null ? null : (seconds * 1000).round();
+    }
+    if (text.contains(':')) {
+      final parts = text.split(':');
+      if (parts case [final h, final m, final s]) {
+        final hours = int.tryParse(h);
+        final minutes = int.tryParse(m);
+        final seconds = double.tryParse(s);
+        if (hours == null || minutes == null || seconds == null) return null;
+        return ((hours * 60 + minutes) * 60 * 1000 + seconds * 1000).round();
+      }
+      if (parts case [final m, final s]) {
+        final minutes = int.tryParse(m);
+        final seconds = double.tryParse(s);
+        if (minutes == null || seconds == null) return null;
+        return (minutes * 60000 + seconds * 1000).round();
+      }
+      return null;
+    }
+    final seconds = double.tryParse(text);
+    return seconds == null ? null : (seconds * 1000).round();
+  }
+
+  static int _parseLrcMatch(RegExpMatch match) {
+    final minutes = int.parse(match.group(1)!);
+    final seconds = int.parse(match.group(2)!);
+    final fraction = match.group(3);
+    final millis = switch (fraction) {
+      null || '' => 0,
+      final f when f.length == 1 => int.parse(f) * 100,
+      final f when f.length == 2 => int.parse(f) * 10,
+      final f => int.parse(f),
+    };
+    return minutes * 60000 + seconds * 1000 + millis;
+  }
+
+  static void _stableSort(List<LyricLine> lines) {
+    final indexed = lines.indexed.toList();
+    indexed.sort((a, b) {
+      final byTime = a.$2.startMs.compareTo(b.$2.startMs);
+      return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+    });
+    lines
+      ..clear()
+      ..addAll(indexed.map((entry) => entry.$2));
+  }
+
+  static String _xmlUnescape(String value) {
+    return value.replaceAllMapped(_xmlEntity, (match) {
+      final entity = match.group(1)!;
+      return switch (entity) {
+        'amp' => '&',
+        'lt' => '<',
+        'gt' => '>',
+        'quot' => '"',
+        'apos' => "'",
+        final hex when hex.startsWith('#x') || hex.startsWith('#X') =>
+          _decodeCodePoint(int.tryParse(hex.substring(2), radix: 16)) ??
+              match.group(0)!,
+        final dec when dec.startsWith('#') =>
+          _decodeCodePoint(int.tryParse(dec.substring(1))) ?? match.group(0)!,
+        _ => match.group(0)!,
+      };
+    });
+  }
+
+  static String? _decodeCodePoint(int? codePoint) {
+    if (codePoint == null || codePoint < 0 || codePoint > 0x10FFFF) {
+      return null;
+    }
+    return String.fromCharCode(codePoint);
+  }
+}

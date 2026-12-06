@@ -1,0 +1,416 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remusic/constants.dart';
+import 'package:remusic/models/lyric_document.dart';
+import 'package:remusic/services/lyrics/lyric_parser.dart';
+
+LyricDocument parse(
+  String raw, {
+  LyricFormat? hint,
+  bool splitInlineTranslation = true,
+}) {
+  return LyricParser.parse(
+    raw,
+    formatHint: hint,
+    splitInlineTranslation: splitInlineTranslation,
+  );
+}
+
+void main() {
+  group('LyricParser format detection', () {
+    test('normalizes BOM and line endings and detects empty/plain input', () {
+      expect(LyricParser.detectFormat(''), LyricFormat.unknown);
+      expect(LyricParser.detectFormat(' \r\n '), LyricFormat.unknown);
+      expect(
+        LyricParser.detectFormat('\uFEFFhello\r\nworld'),
+        LyricFormat.plain,
+      );
+      expect(LyricParser.detectFormat('[00:01.00]hello'), LyricFormat.lineLrc);
+    });
+
+    test('detects TTML, YRC, QRC, KRC and enhanced LRC', () {
+      expect(
+        LyricParser.detectFormat('<tt xmlns="http://www.w3.org/ns/ttml"></tt>'),
+        LyricFormat.ttml,
+      );
+      expect(
+        LyricParser.detectFormat('<p begin="00:01.00">hello</p>'),
+        LyricFormat.ttml,
+      );
+      expect(
+        LyricParser.detectFormat('[0,1000](0,500,0)hello'),
+        LyricFormat.yrc,
+      );
+      expect(LyricParser.detectFormat('[0,1000]hello(0,500)'), LyricFormat.qrc);
+      expect(
+        LyricParser.detectFormat('[0,1000]<0,500,0>hello'),
+        LyricFormat.krc,
+      );
+      expect(
+        LyricParser.detectFormat('[00:01.00]<00:01.00>hello'),
+        LyricFormat.enhancedLrc,
+      );
+      expect(LyricParser.detectFormat('<Lyric_1>x</Lyric_1>'), LyricFormat.qrc);
+      expect(LyricParser.detectFormat('[language:YQ==]'), LyricFormat.krc);
+    });
+
+    test('distinguishes verbatim LRC from chorus shorthand', () {
+      expect(
+        LyricParser.detectFormat('[00:26.76]你[00:26.94]的声'),
+        LyricFormat.verbatimLrc,
+      );
+      expect(
+        LyricParser.detectFormat('[00:12.00][01:12.00]Chorus'),
+        LyricFormat.lineLrc,
+      );
+    });
+  });
+
+  group('LyricParser LRC', () {
+    test('expands multi-timestamp choruses and stably sorts timestamps', () {
+      final document = parse(
+        '[00:05.00]later\n[00:12.00][01:12.00]Chorus\n'
+        '[00:00.00]first\n[00:00.00]second',
+      );
+      expect(document.lines.map((line) => line.startMs), [
+        0,
+        0,
+        5000,
+        12000,
+        72000,
+      ]);
+      expect(document.lines.map((line) => line.originalText), [
+        'first',
+        'second',
+        'later',
+        'Chorus',
+        'Chorus',
+      ]);
+    });
+
+    test('parses metadata and signed offset', () {
+      final document = parse(
+        '[ti:Title]\n[ar:Artist]\n[al:Album]\n[by:Me]\n'
+        '[offset:-250]\n[00:01.00]hello',
+      );
+      expect(document.metadata.title, 'Title');
+      expect(document.metadata.artist, 'Artist');
+      expect(document.metadata.album, 'Album');
+      expect(document.metadata.by, 'Me');
+      expect(document.metadata.offsetMs, -250);
+    });
+
+    test('splits standard LRC inline translation only after zero', () {
+      const sample =
+          '[00:00.00]credit / keep\n[00:01.00]hello / world\n'
+          '[00:02.00]no split';
+      final document = parse(sample);
+      expect(document.lines[0].translationText, isNull);
+      expect(document.lines[0].originalText, 'credit / keep');
+      expect(document.lines[1].translationText, 'world');
+      expect(document.lines[1].originalText, 'hello');
+      expect(document.lines[2].translationText, isNull);
+
+      final unsplit = parse(sample, splitInlineTranslation: false);
+      expect(unsplit.lines[1].originalText, 'hello / world');
+      expect(unsplit.lines[1].translationText, isNull);
+    });
+
+    test('merges same-timestamp dual and triple lines but not credits', () {
+      final document = parse(
+        '[00:00.00]credit one\n[00:00.00]credit two\n'
+        '[00:10.00]你好\n[00:10.00]hello\n[00:10.00]ni hao',
+      );
+      expect(document.lines[0].originalText, 'credit one');
+      expect(document.lines[0].translationText, isNull);
+      expect(document.lines[1].originalText, 'credit two');
+      expect(document.lines[1].translationText, isNull);
+      expect(document.lines[2].originalText, '你好');
+      expect(document.lines[2].translationText, 'hello');
+      expect(document.lines[2].romanizationText, 'ni hao');
+      expect(document.lines, hasLength(3));
+    });
+
+    test('parses dirty adjacent end/start and trailing end timestamps', () {
+      final document = parse(
+        '[00:26.76]你[00:26.94]的[00:27.06]声[00:27.54]'
+        '[00:27.57]音 [00:28.53][00:28.74]体[00:30.48]',
+      );
+      final line = document.lines.single;
+      expect(line.startMs, 26760);
+      expect(line.originalText, '你的声音 体');
+      expect(line.endMs, 30480);
+      expect(line.hasVerbatimTiming, isTrue);
+      expect(line.syllables.map((syllable) => syllable.startMs), [
+        26760,
+        26940,
+        27060,
+        27570,
+        28740,
+      ]);
+      expect(line.syllables.map((syllable) => syllable.endMs), [
+        26940,
+        27060,
+        27540,
+        28530,
+        30480,
+      ]);
+      expect(line.syllables[3].text, '音 ');
+      expect(line.syllables.last.endMs, 30480);
+    });
+
+    test('clamps 10ms rounding backtracks monotonically', () {
+      final line = parse(
+        '[00:32.01]A[00:32.02][00:32.00]B[00:32.01]',
+      ).lines.single;
+      expect(line.syllables, hasLength(2));
+      expect(line.syllables[0].startMs, 32010);
+      expect(line.syllables[0].endMs, 32020);
+      expect(line.syllables[1].startMs, 32020);
+      expect(line.syllables[1].endMs, 32020);
+
+      final directBacktrack = parse(
+        '[00:32.01]A[00:32.00]B[00:32.05]',
+      ).lines.single;
+      expect(directBacktrack.syllables[0].endMs, 32010);
+      expect(directBacktrack.syllables[1].startMs, 32010);
+      expect(directBacktrack.syllables[1].endMs, 32050);
+    });
+
+    test('splits verbatim inline translation tail after closing timestamp', () {
+      final line = parse(
+        '[00:27.22]ban [00:27.64][00:27.64]zong [00:29.95] / 班中最漂亮那人',
+      ).lines.single;
+      expect(line.originalText, 'ban zong');
+      expect(line.translationText, '班中最漂亮那人');
+      expect(line.syllables.last.endMs, 29950);
+      expect(line.syllables.last.text, 'zong ');
+    });
+
+    test('parses enhanced LRC with and without first angle timestamp', () {
+      final withAngle = parse(
+        '[00:12.00]<00:12.00>Hel<00:12.40>lo<00:12.90>',
+      ).lines.single;
+      expect(withAngle.syllables.map((syllable) => syllable.text), [
+        'Hel',
+        'lo',
+      ]);
+      expect(withAngle.syllables.map((syllable) => syllable.startMs), [
+        12000,
+        12400,
+      ]);
+      expect(withAngle.syllables.last.endMs, 12900);
+      final withoutAngle = parse(
+        '[00:12.00]Hel<00:12.40>lo<00:12.90>',
+      ).lines.single;
+      expect(withoutAngle.syllables.map((syllable) => syllable.text), [
+        'Hel',
+        'lo',
+      ]);
+      expect(withoutAngle.originalText, 'Hello');
+    });
+
+    test('plain and empty input', () {
+      final document = parse('  first line  \n\n second line \n');
+      expect(document.lines.map((line) => line.originalText), [
+        'first line',
+        'second line',
+      ]);
+      expect(document.lines.every((line) => line.startMs == -1), isTrue);
+      expect(parse(' \n ').isEmpty, isTrue);
+    });
+  });
+
+  group('LyricParser YRC/QRC/KRC', () {
+    test('NetEase YRC with JSON credit line', () {
+      final document = parse(
+        '{"t":0,"c":[{"tx":"作词: "},{"tx":"某某"}]}\n'
+        '[1000,2000](1200,300,0)Hel(1500,700,0)lo',
+      );
+      expect(document.lines.first.startMs, 0);
+      expect(document.lines.first.originalText, '作词: 某某');
+      final line = document.lines.last;
+      expect(line.startMs, 1000);
+      expect(line.endMs, 3000);
+      expect(line.originalText, 'Hello');
+      expect(line.syllables.first.startMs, 1200);
+      expect(line.syllables.first.endMs, 1500);
+      expect(line.syllables.last.startMs, 1500);
+      expect(line.syllables.last.endMs, 2200);
+    });
+
+    test('QQ QRC XML wrapper, entities and parenthesized text', () {
+      final document = parse(
+        '<Lyric_1 LyricContent="[ti:T&amp;X]&#10;[1000,2000]'
+        'A&amp;(合)(1200,300)B(1500,500)"/>',
+      );
+      expect(document.metadata.title, 'T&X');
+      final line = document.lines.single;
+      expect(line.originalText, 'A&(合)B');
+      expect(line.syllables.map((syllable) => syllable.text), ['A&(合)', 'B']);
+      expect(line.syllables.first.startMs, 1200);
+      expect(line.syllables.last.endMs, 2000);
+    });
+
+    test('Kugou KRC relative timing and base64 language tracks', () {
+      final payload = jsonEncode({
+        'content': [
+          {
+            'type': 1,
+            'lyricContent': [
+              ['trans line 1'],
+              ['trans line 2'],
+            ],
+          },
+          {
+            'type': 0,
+            'lyricContent': [
+              ['ro', 'man'],
+              ['two'],
+            ],
+          },
+        ],
+      });
+      final encoded = base64.encode(utf8.encode(payload));
+      final document = parse(
+        '[ti:KRC]\n[language:$encoded]\n'
+        '[1000,2000]<0,500,0>Hel<500,700,0>lo\n'
+        '[4000,1000]<100,900,0>bye',
+      );
+      expect(document.metadata.title, 'KRC');
+      expect(document.lines.first.syllables.first.startMs, 1000);
+      expect(document.lines.first.syllables.first.endMs, 1500);
+      expect(document.lines.first.syllables.last.startMs, 1500);
+      expect(document.lines.first.syllables.last.endMs, 2200);
+      expect(document.lines.first.translationText, 'trans line 1');
+      expect(document.lines.first.romanizationText, 'ro man');
+      expect(document.lines.last.translationText, 'trans line 2');
+      expect(document.lines.last.romanizationText, 'two');
+    });
+  });
+
+  group('LyricParser TTML', () {
+    test('parses timed syllables, roles, background and time expressions', () {
+      final document = parse('''
+<tt xmlns="http://www.w3.org/ns/ttml"
+    xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+  <body><div>
+    <p begin="00:00:01.000" end="4.5s" ttm:role="x-bg">
+      <span begin="1.2s" end="1500ms">A&amp;</span>
+      <span begin="1.5" dur="0.5s">&lt;B&gt;</span>
+      <span ttm:role="x-translation">translation</span>
+      <span ttm:role="x-roman">roman</span>
+    </p>
+    <p begin="00:06.000" dur="2s">
+      <span begin="00:06.100" end="00:06.300">C</span>
+    </p>
+  </div></body>
+</tt>''');
+      final first = document.lines.first;
+      expect(first.startMs, 1000);
+      expect(first.endMs, 4500);
+      expect(first.isBackgroundVocal, isTrue);
+      expect(first.originalText, 'A&<B>');
+      expect(first.syllables.map((syllable) => syllable.startMs), [1200, 1500]);
+      expect(first.syllables.first.endMs, 1500);
+      expect(first.syllables.last.endMs, 2000);
+      expect(first.translationText, 'translation');
+      expect(first.romanizationText, 'roman');
+      expect(document.lines.last.startMs, 6000);
+      expect(document.lines.last.endMs, 8000);
+      expect(document.lines.last.syllables.single.startMs, 6100);
+    });
+
+    test('preserves inline spaces between English TTML word spans', () {
+      final document = parse(
+        '<tt><body><div><p begin="00:01.000" end="00:02.000">'
+        '<span begin="00:01.000" end="00:01.500">Hello</span> '
+        '<span begin="00:01.500" end="00:02.000">world</span>'
+        '</p></div></body></tt>',
+      );
+      final line = document.lines.single;
+      expect(line.originalText, 'Hello world');
+      expect(line.syllables.map((s) => s.text), ['Hello ', 'world']);
+    });
+  });
+
+  group('LyricParser sync classification and alignment', () {
+    test('classifies all four sync types', () {
+      expect(LyricParser.classifySyncType(null), LyricSyncType.none);
+      expect(LyricParser.classifySyncType('   '), LyricSyncType.none);
+      expect(LyricParser.classifySyncType('plain'), LyricSyncType.plain);
+      expect(
+        LyricParser.classifySyncType('[00:01.00]line'),
+        LyricSyncType.line,
+      );
+      expect(
+        LyricParser.classifySyncType('[00:01.00]a[00:02.00]b'),
+        LyricSyncType.verbatim,
+      );
+    });
+
+    test('cleans translation text', () {
+      expect(LyricParser.cleanTranslationText(null), isNull);
+      expect(LyricParser.cleanTranslationText('  '), isNull);
+      expect(LyricParser.cleanTranslationText(' // '), isNull);
+      expect(LyricParser.cleanTranslationText(' hello '), 'hello');
+    });
+
+    test('mergeTracks handles drift, missing lines and romanization', () {
+      final original = LyricDocument(
+        metadata: const LyricMetadata(title: 'keep'),
+        lines: const [
+          LyricLine(startMs: 1000, originalText: 'one'),
+          LyricLine(startMs: 2000, originalText: 'two'),
+          LyricLine(startMs: 3000, originalText: 'three'),
+        ],
+      );
+      final translation = LyricDocument(
+        lines: const [
+          LyricLine(startMs: 1080, originalText: 'first'),
+          LyricLine(startMs: 2920, originalText: 'third'),
+        ],
+      );
+      final romanization = LyricDocument(
+        lines: const [
+          LyricLine(startMs: 1000, originalText: 'one roman'),
+          LyricLine(startMs: 2080, originalText: 'two roman'),
+          LyricLine(startMs: 3000, originalText: '//'),
+        ],
+      );
+      final merged = LyricParser.mergeTracks(
+        original: original,
+        translation: translation,
+        romanization: romanization,
+      );
+      expect(merged.metadata, original.metadata);
+      expect(merged.lines.map((line) => line.originalText), [
+        'one',
+        'two',
+        'three',
+      ]);
+      expect(merged.lines[0].translationText, 'first');
+      expect(merged.lines[1].translationText, isNull);
+      expect(merged.lines[2].translationText, 'third');
+      expect(merged.lines[0].romanizationText, 'one roman');
+      expect(merged.lines[1].romanizationText, 'two roman');
+      expect(merged.lines[2].romanizationText, isNull);
+      expect(original.lines[0].translationText, isNull);
+    });
+
+    test('mergeTracks rejects out-of-tolerance matches and keeps original', () {
+      final original = LyricDocument(
+        lines: const [LyricLine(startMs: 1000, originalText: 'one')],
+      );
+      final translation = LyricDocument(
+        lines: const [LyricLine(startMs: 1200, originalText: 'too far')],
+      );
+      expect(
+        LyricParser.mergeTracks(original: original, translation: translation),
+        original,
+      );
+      expect(LyricParser.mergeTracks(original: original), original);
+    });
+  });
+}

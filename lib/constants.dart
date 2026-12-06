@@ -5,6 +5,27 @@ import 'package:flutter/material.dart';
 class AppConstants {
   AppConstants._();
 
+  /// Lyric processing defaults.
+  static const LyricOutputFormat defaultLyricOutputFormat =
+      LyricOutputFormat.verbatimLrc;
+  static const LyricTranslationLayout defaultLyricTranslationLayout =
+      LyricTranslationLayout.sameTimestamp;
+  static const LyricSaveTarget defaultLyricSaveTarget =
+      LyricSaveTarget.embedded;
+  static const LyricConflictPolicy defaultLyricConflictPolicy =
+      LyricConflictPolicy.skipVerbatim;
+  static const List<LyricTrackType> defaultLyricTrackOrder = [
+    LyricTrackType.original,
+    LyricTrackType.translation,
+  ];
+  static const int defaultLyricTimestampPrecision = 2;
+  static const int lyricTimestampPrecisionMin = 2;
+  static const int lyricTimestampPrecisionMax = 3;
+  static const int lyricTrackMergeToleranceMs = 100;
+  static const int lyricFallbackLineDurationMs = 3000;
+  static const String lyricInlineTranslationSeparator = ' / ';
+  static const List<String> supportedSidecarLyricExtensions = ['lrc', 'ttml'];
+
   /// 支持的音频文件扩展名
   static const List<String> supportedAudioExtensions = [
     'mp3',
@@ -487,3 +508,34 @@ enum TranscodeItemStatus {
 
 /// 转码列表筛选器
 enum TranscodeItemFilter { all, ready, skipped, success, error }
+
+/// Synchronization granularity of a lyric document.
+enum LyricSyncType { none, plain, line, verbatim }
+
+/// Supported lyric input formats.
+enum LyricFormat {
+  unknown,
+  plain,
+  lineLrc,
+  verbatimLrc,
+  enhancedLrc,
+  yrc,
+  qrc,
+  krc,
+  ttml,
+}
+
+/// Supported lyric serialization formats.
+enum LyricOutputFormat { verbatimLrc, enhancedLrc, lineLrc, ttml }
+
+/// Placement of translated and romanized lyric tracks.
+enum LyricTranslationLayout { sameTimestamp, slashInline, none }
+
+/// Destination for saved lyrics.
+enum LyricSaveTarget { embedded, sidecar, both }
+
+/// Behavior when target lyrics already exist.
+enum LyricConflictPolicy { skipVerbatim, skipExisting, overwrite }
+
+/// Logical lyric track.
+enum LyricTrackType { original, translation, romanization }
