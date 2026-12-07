@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show immutable, listEquals;
 import 'package:bragimint/constants.dart';
 
@@ -195,12 +197,97 @@ class LyricDocument {
 
   static const LyricDocument empty = LyricDocument();
 
+  static final RegExp _instrumentalNoticePattern = RegExp(
+    r'^(?:\[?\s*(?:instrumental|off\s*vocal|inst\.?)\s*\]?'
+    r'|\(\s*(?:instrumental|off\s*vocal|inst\.?)\s*\)'
+    r'|此歌曲为没有填词的纯音乐[，,\s]*请您?欣赏[。!！]?'
+    r'|纯音乐(?:[，,\s]*请您?欣赏[。!！]?)?'
+    r'|暂无歌词[。!！]?'
+    r'|[♪♫♬\s]+)$',
+    caseSensitive: false,
+  );
+  static final RegExp _creditHeaderLinePattern = RegExp(r'(?:\s-\s|：|:)');
+
   final LyricMetadata metadata;
   final List<LyricLine> lines;
 
   bool get isEmpty => lines.isEmpty;
 
   bool get isNotEmpty => lines.isNotEmpty;
+
+  /// 判断文档是否为平台返回的纯音乐占位歌词（例如「纯音乐，请欣赏」）。
+  bool get isInstrumentalPlaceholder {
+    final nonEmpty = lines.where((line) => !line.isEmpty).toList();
+    if (nonEmpty.isEmpty || nonEmpty.length > 2) return false;
+    String primaryText(LyricLine line) {
+      final orig = line.originalText.trim();
+      if (orig.isNotEmpty) return orig;
+      final trans = line.translationText?.trim() ?? '';
+      if (trans.isNotEmpty) return trans;
+      return line.romanizationText?.trim() ?? '';
+    }
+
+    final hasNotice = nonEmpty.any(
+      (line) => _instrumentalNoticePattern.hasMatch(primaryText(line)),
+    );
+    if (!hasNotice) return false;
+    return nonEmpty.every((line) {
+      final text = primaryText(line);
+      if (_instrumentalNoticePattern.hasMatch(text)) return true;
+      return line.startMs <= 1000 && _creditHeaderLinePattern.hasMatch(text);
+    });
+  }
+
+  /// 将文档中所有同步时间戳整体平移 [deltaMs] 毫秒（正数延后，负数提前，不低于 0）。
+  /// 保持纯文本行不变、音节与行起止单调关系合法，并清除冗余的 [metadata.offsetMs]。
+  LyricDocument shiftTimestamps(int deltaMs) {
+    if (deltaMs == 0 || lines.isEmpty) return this;
+    final shiftedLines = lines
+        .map((line) {
+          if (!line.isSynced) return line;
+          final shiftedSyllables = line.syllables.isEmpty
+              ? const <LyricSyllable>[]
+              : line.syllables
+                    .map((syl) {
+                      final nextStart = math.max(0, syl.startMs + deltaMs);
+                      final nextEnd = syl.endMs == null
+                          ? null
+                          : math.max(nextStart, syl.endMs! + deltaMs);
+                      return syl.copyWith(startMs: nextStart, endMs: nextEnd);
+                    })
+                    .toList(growable: false);
+
+          var nextLineStart = math.max(0, line.startMs + deltaMs);
+          if (shiftedSyllables.isNotEmpty &&
+              shiftedSyllables.first.startMs < nextLineStart) {
+            nextLineStart = shiftedSyllables.first.startMs;
+          }
+          int? nextLineEnd;
+          if (line.endMs != null) {
+            nextLineEnd = math.max(nextLineStart, line.endMs! + deltaMs);
+            if (shiftedSyllables.isNotEmpty) {
+              final lastSylEnd =
+                  shiftedSyllables.last.endMs ?? shiftedSyllables.last.startMs;
+              if (lastSylEnd > nextLineEnd) {
+                nextLineEnd = lastSylEnd;
+              }
+            }
+          }
+          return line.copyWith(
+            startMs: nextLineStart,
+            endMs: nextLineEnd,
+            syllables: shiftedSyllables,
+          );
+        })
+        .toList(growable: false);
+
+    return copyWith(
+      metadata: metadata.offsetMs == 0
+          ? metadata
+          : metadata.copyWith(offsetMs: 0),
+      lines: shiftedLines,
+    );
+  }
 
   bool get hasTranslation => lines.any(
     (line) =>

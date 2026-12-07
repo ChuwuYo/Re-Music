@@ -255,6 +255,57 @@ void main() {
       );
     });
 
+    test(
+      'scorePrepared matches score across CJK, full-width, and threshold pruning',
+      () {
+        const query = LyricSearchQuery(
+          title: 'Ｈｅｌｌｏ（Live）',
+          artists: ['鹿乃', 'Adele'],
+          album: '25',
+          durationMs: 240000,
+        );
+        final candidates = [
+          candidate(
+            title: 'Hello (Live)',
+            artists: ['Adele', '鹿乃'],
+            album: '25',
+            durationMs: 240500,
+          ),
+          candidate(
+            title: 'Hello',
+            artists: ['Adele'],
+            album: '25',
+            durationMs: 240000,
+          ),
+          candidate(
+            title: 'Completely Unrelated Very Long Song Title',
+            artists: ['鹿乃'],
+            album: '25',
+            durationMs: 240000,
+          ),
+        ];
+        final preparedQuery = PreparedLyricQuery.from(query);
+        for (final item in candidates) {
+          final expected = LyricsMatcher.score(query, item);
+          final preparedCandidate = PreparedLyricCandidate.from(item);
+          expect(
+            LyricsMatcher.scorePrepared(preparedQuery, preparedCandidate),
+            closeTo(expected, 1e-12),
+          );
+          final pruned = LyricsMatcher.scorePrepared(
+            preparedQuery,
+            preparedCandidate,
+            minScore: AppConstants.amllMinSearchScore,
+          );
+          if (expected >= AppConstants.amllMinSearchScore) {
+            expect(pruned, closeTo(expected, 1e-12));
+          } else {
+            expect(pruned, lessThan(AppConstants.amllMinSearchScore));
+          }
+        }
+      },
+    );
+
     test('score stays in [0, 1] for empty and unrelated metadata', () {
       const query = LyricSearchQuery(title: '', artists: []);
       expect(LyricsMatcher.score(query, candidate()), 0.0);

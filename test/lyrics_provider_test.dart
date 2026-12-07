@@ -10,10 +10,35 @@ import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 class _FakeLyricsIoService extends LyricsIoService {
-  _FakeLyricsIoService(this.tracks);
+  _FakeLyricsIoService(this.tracks, {this.inspections = const {}});
 
   final Map<String, LyricTaskItem> tracks;
+  final Map<String, LocalLyricInspection> inspections;
   final Map<String, String> writtenTexts = {};
+  final List<({String path, LyricSaveTarget target, LyricOutputFormat format})>
+  writeLog = [];
+
+  @override
+  Future<LocalLyricInspection> inspectLocalLyrics(
+    String audioFilePath, {
+    bool hasPreloadedEmbeddedLyrics = false,
+    String? preloadedEmbeddedLyrics,
+  }) async {
+    final configured = inspections[audioFilePath];
+    if (configured != null) return configured;
+    final item = tracks[audioFilePath];
+    return LocalLyricInspection(
+      syncType: item?.localSyncType ?? LyricSyncType.none,
+      hasEmbeddedLyric: item?.hasEmbeddedLyric ?? false,
+      sidecarPath: item?.sidecarPath,
+      rawText: item?.existingLyricsText,
+      embeddedText: (item?.hasEmbeddedLyric ?? false)
+          ? item?.existingLyricsText
+          : null,
+      sidecarText: item?.sidecarPath != null ? item?.existingLyricsText : null,
+      hasDecodingWarning: item?.hasDecodingWarning ?? false,
+    );
+  }
 
   @override
   Future<LyricTaskItem> loadTrackItem(
@@ -37,6 +62,11 @@ class _FakeLyricsIoService extends LyricsIoService {
     required LyricOutputFormat outputFormat,
   }) async {
     writtenTexts[audioFilePath] = formattedText;
+    writeLog.add((
+      path: audioFilePath,
+      target: saveTarget,
+      format: outputFormat,
+    ));
     return saveTarget == LyricSaveTarget.embedded
         ? null
         : resolveSidecarPath(audioFilePath, outputFormat);
@@ -303,6 +333,317 @@ void main() {
       },
     );
   });
+
+  group('Phase 5 Increment 1: offset, instrumental skip, cancel, transfer', () {
+    test(
+      'LyricDocument.shiftTimestamps shifts synced/verbatim lines and clamps at zero',
+      () {
+        const doc = LyricDocument(
+          metadata: LyricMetadata(offsetMs: 250),
+          lines: [
+            LyricLine(
+              startMs: 300,
+              endMs: 1200,
+              originalText: '你好',
+              syllables: [
+                LyricSyllable(startMs: 300, endMs: 700, text: '你'),
+                LyricSyllable(startMs: 700, endMs: 1200, text: '好'),
+              ],
+            ),
+            LyricLine(startMs: -1, originalText: 'Plain line'),
+          ],
+        );
+
+        final delayed = doc.shiftTimestamps(500);
+        expect(delayed.metadata.offsetMs, 0);
+        expect(delayed.lines.first.startMs, 800);
+        expect(delayed.lines.first.endMs, 1700);
+        expect(delayed.lines.first.syllables.first.startMs, 800);
+        expect(delayed.lines.first.syllables.last.endMs, 1700);
+        expect(delayed.lines.last.startMs, -1);
+
+        final clamped = doc.shiftTimestamps(-500);
+        expect(clamped.lines.first.startMs, 0);
+        expect(clamped.lines.first.syllables.first.startMs, 0);
+        expect(clamped.lines.first.syllables.first.endMs, 200);
+        expect(clamped.lines.first.syllables.last.startMs, 200);
+        expect(clamped.lines.first.endMs, 700);
+      },
+    );
+
+    test(
+      'LyricDocument.isInstrumentalPlaceholder detects placeholders without false positives',
+      () {
+        const placeholder = LyricDocument(
+          lines: [
+            LyricLine(startMs: 0, originalText: '晴天 - 周杰伦'),
+            LyricLine(startMs: 1000, originalText: '纯音乐，请欣赏'),
+          ],
+        );
+        const normalSong = LyricDocument(
+          lines: [
+            LyricLine(startMs: 1000, originalText: '纯音乐，请欣赏'),
+            LyricLine(startMs: 5000, originalText: '故事的小黄花'),
+          ],
+        );
+        const singleInstrumental = LyricDocument(
+          lines: [LyricLine(startMs: 0, originalText: '[Instrumental]')],
+        );
+
+        expect(placeholder.isInstrumentalPlaceholder, isTrue);
+        expect(singleInstrumental.isInstrumentalPlaceholder, isTrue);
+        expect(normalSong.isInstrumentalPlaceholder, isFalse);
+      },
+    );
+
+    test(
+      'startBatchFetch skips instrumental titles and placeholder lyrics when enabled',
+      () async {
+        final io = _FakeLyricsIoService({
+          '/music/inst.flac': const LyricTaskItem(
+            filePath: '/music/inst.flac',
+            fileName: 'inst.flac',
+            title: 'Lemon (Instrumental)',
+            artists: ['米津玄师'],
+          ),
+          '/music/placeholder.flac': const LyricTaskItem(
+            filePath: '/music/placeholder.flac',
+            fileName: 'placeholder.flac',
+            title: 'Interlude',
+            artists: ['Artist'],
+          ),
+        });
+        final source = _StubLyricsSource(
+          id: LyricSourceId.netease,
+          candidates: const [
+            LyricCandidate(
+              sourceId: LyricSourceId.netease,
+              id: 'p1',
+              title: 'Interlude',
+              artists: ['Artist'],
+            ),
+          ],
+          documents: const {
+            'p1': LyricDocument(
+              lines: [LyricLine(startMs: 0, originalText: '纯音乐，请欣赏')],
+            ),
+          },
+        );
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: [source]),
+          ioService: io,
+        );
+        addTearDown(provider.dispose);
+
+        await provider.addFiles([
+          '/music/inst.flac',
+          '/music/placeholder.flac',
+        ]);
+        final summary = await provider.startBatchFetch();
+        expect(summary.saved, 0);
+        expect(summary.skipped, 2);
+        expect(io.writtenTexts, isEmpty);
+      },
+    );
+
+    test(
+      'cancelBatch stops pending slices and avoids writing cancelled in-flight items',
+      () async {
+        final gate = Completer<void>();
+        final tracks = {
+          for (var i = 1; i <= 4; i++)
+            '/music/$i.flac': LyricTaskItem(
+              filePath: '/music/$i.flac',
+              fileName: '$i.flac',
+              title: 'Song $i',
+              artists: const ['Artist'],
+            ),
+        };
+        final io = _FakeLyricsIoService(tracks);
+        final source = _GatedLyricsSource(gate.future);
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: [source]),
+          ioService: io,
+        );
+        addTearDown(provider.dispose);
+
+        await provider.addFiles(tracks.keys.toList());
+        final future = provider.startBatchFetch();
+        await Future<void>.delayed(Duration.zero);
+        provider.cancelBatch();
+        expect(provider.isCancelling, isTrue);
+        gate.complete();
+
+        final summary = await future;
+        expect(summary.cancelled, isTrue);
+        expect(summary.saved, 0);
+        expect(io.writtenTexts, isEmpty);
+        expect(provider.isBusy, isFalse);
+        expect(provider.isCancelling, isFalse);
+      },
+    );
+
+    test(
+      'shiftRawLyricsText and saveRawLyricsToItem work offline and update state',
+      () async {
+        final io = _FakeLyricsIoService({
+          '/music/local.flac': const LyricTaskItem(
+            filePath: '/music/local.flac',
+            fileName: 'local.flac',
+            title: 'Local Song',
+            hasEmbeddedLyric: true,
+            localSyncType: LyricSyncType.line,
+            existingLyricsText: '[00:01.00]Hello',
+          ),
+        });
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+        addTearDown(provider.dispose);
+
+        await provider.addFiles(['/music/local.flac']);
+        final shifted = provider.shiftRawLyricsText(
+          '[00:01.00]Hello',
+          500,
+          item: provider.items.single,
+          outputFormat: LyricOutputFormat.lineLrc,
+        );
+        expect(shifted, contains('[00:01.50]Hello'));
+
+        final ok = await provider.saveRawLyricsToItem(
+          '/music/local.flac',
+          shifted,
+          saveTarget: LyricSaveTarget.sidecar,
+        );
+        expect(ok, isTrue);
+        expect(io.writeLog.single.target, LyricSaveTarget.sidecar);
+        expect(provider.items.single.sidecarPath, '/music/local.lrc');
+        expect(provider.items.single.status, LyricItemStatus.saved);
+      },
+    );
+
+    test(
+      'batchTransferLyrics extracts embedded to sidecar and blocks garbled sidecar embed',
+      () async {
+        final io = _FakeLyricsIoService(
+          {
+            '/music/a.flac': const LyricTaskItem(
+              filePath: '/music/a.flac',
+              fileName: 'a.flac',
+              title: 'A',
+              hasEmbeddedLyric: true,
+              localSyncType: LyricSyncType.line,
+            ),
+            '/music/b.flac': const LyricTaskItem(
+              filePath: '/music/b.flac',
+              fileName: 'b.flac',
+              title: 'B',
+              sidecarPath: '/music/b.lrc',
+              localSyncType: LyricSyncType.line,
+              hasDecodingWarning: true,
+            ),
+            '/music/c.flac': const LyricTaskItem(
+              filePath: '/music/c.flac',
+              fileName: 'c.flac',
+              title: 'C',
+              sidecarPath: '/music/c.lrc',
+              localSyncType: LyricSyncType.line,
+            ),
+          },
+          inspections: {
+            '/music/a.flac': const LocalLyricInspection(
+              syncType: LyricSyncType.line,
+              hasEmbeddedLyric: true,
+              rawText: '[00:01.00]From tag',
+              embeddedText: '[00:01.00]From tag',
+            ),
+            '/music/b.flac': const LocalLyricInspection(
+              syncType: LyricSyncType.line,
+              hasEmbeddedLyric: false,
+              sidecarPath: '/music/b.lrc',
+              rawText: '[00:01.00]\uFFFD\uFFFD',
+              sidecarText: '[00:01.00]\uFFFD\uFFFD',
+              hasDecodingWarning: true,
+            ),
+            '/music/c.flac': const LocalLyricInspection(
+              syncType: LyricSyncType.line,
+              hasEmbeddedLyric: false,
+              sidecarPath: '/music/c.lrc',
+              rawText: '[00:01.00]Clean sidecar',
+              sidecarText: '[00:01.00]Clean sidecar',
+            ),
+          },
+        );
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+        addTearDown(provider.dispose);
+
+        await provider.addFiles([
+          '/music/a.flac',
+          '/music/b.flac',
+          '/music/c.flac',
+        ]);
+
+        final extractSummary = await provider.batchTransferLyrics(
+          LyricTransferDirection.embeddedToSidecar,
+        );
+        expect(extractSummary.transferred, 1);
+        expect(extractSummary.skipped, 2);
+        expect(extractSummary.failed, 0);
+        expect(io.writeLog.single.path, '/music/a.flac');
+        expect(io.writeLog.single.target, LyricSaveTarget.sidecar);
+
+        io.writeLog.clear();
+        final embedSummary = await provider.batchTransferLyrics(
+          LyricTransferDirection.sidecarToEmbedded,
+        );
+        expect(embedSummary.transferred, 1);
+        expect(embedSummary.skipped, 1);
+        expect(embedSummary.failed, 1);
+        expect(io.writeLog.single.path, '/music/c.flac');
+        expect(io.writeLog.single.target, LyricSaveTarget.embedded);
+        final itemB = provider.items.firstWhere(
+          (i) => i.filePath == '/music/b.flac',
+        );
+        expect(itemB.errorMessage, AppConstants.errorLyricDecodingWarning);
+      },
+    );
+  });
+}
+
+class _GatedLyricsSource extends LyricsSource {
+  _GatedLyricsSource(this.gate);
+
+  final Future<void> gate;
+
+  @override
+  LyricSourceId get id => LyricSourceId.netease;
+
+  @override
+  Future<List<LyricCandidate>> search(
+    LyricSearchQuery query, {
+    int limit = AppConstants.lyricSearchLimit,
+  }) async {
+    await gate;
+    return [
+      LyricCandidate(
+        sourceId: LyricSourceId.netease,
+        id: '1',
+        title: query.title,
+        artists: query.artists,
+      ),
+    ];
+  }
+
+  @override
+  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
+    return const LyricDocument(
+      lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
+    );
+  }
 }
 
 class _DelayedWriteLyricsIoService extends LyricsIoService {

@@ -102,6 +102,11 @@ class LyricsSettings extends StatelessWidget {
           onChanged: readProvider.setIncludeMetadataHeaders,
         ),
         const SizedBox(height: AppConstants.spacingLarge),
+        _SkipInstrumentalToggle(
+          enabled: provider.skipInstrumental,
+          onChanged: readProvider.setSkipInstrumental,
+        ),
+        const SizedBox(height: AppConstants.spacingLarge),
         _OnlineSourceSelector(
           enabledSources: provider.enabledSources,
           onToggle: readProvider.toggleSource,
@@ -233,6 +238,26 @@ class _MetadataHeadersToggle extends StatelessWidget {
     return SettingItemHeader(
       title: l10n.lyricsIncludeMetadataHeaders,
       helpText: l10n.lyricsIncludeMetadataHeadersHelp,
+      trailing: Switch.adaptive(value: enabled, onChanged: onChanged),
+    );
+  }
+}
+
+class _SkipInstrumentalToggle extends StatelessWidget {
+  const _SkipInstrumentalToggle({
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return SettingItemHeader(
+      title: l10n.lyricsSkipInstrumental,
+      helpText: l10n.lyricsSkipInstrumentalHelp,
       trailing: Switch.adaptive(value: enabled, onChanged: onChanged),
     );
   }

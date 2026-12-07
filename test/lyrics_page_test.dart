@@ -11,12 +11,38 @@ import 'package:bragimint/screens/lyrics_page.dart';
 import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/widgets/common/app_menu_selector.dart';
+import 'package:bragimint/widgets/common/smart_menu_anchor.dart';
 
 class _TestIoService extends LyricsIoService {
-  _TestIoService(this.tracks);
+  _TestIoService(this.tracks, {this.inspections = const {}});
 
   final Map<String, LyricTaskItem> tracks;
+  final Map<String, LocalLyricInspection> inspections;
   final Map<String, String> written = {};
+  final List<({String path, LyricSaveTarget target, LyricOutputFormat format})>
+  writeLog = [];
+
+  @override
+  Future<LocalLyricInspection> inspectLocalLyrics(
+    String audioFilePath, {
+    bool hasPreloadedEmbeddedLyrics = false,
+    String? preloadedEmbeddedLyrics,
+  }) async {
+    return inspections[audioFilePath] ??
+        LocalLyricInspection(
+          syncType: tracks[audioFilePath]?.localSyncType ?? LyricSyncType.none,
+          hasEmbeddedLyric: tracks[audioFilePath]?.hasEmbeddedLyric ?? false,
+          sidecarPath: tracks[audioFilePath]?.sidecarPath,
+          rawText: tracks[audioFilePath]?.existingLyricsText,
+          embeddedText: (tracks[audioFilePath]?.hasEmbeddedLyric ?? false)
+              ? tracks[audioFilePath]?.existingLyricsText
+              : null,
+          sidecarText: tracks[audioFilePath]?.sidecarPath != null
+              ? tracks[audioFilePath]?.existingLyricsText
+              : null,
+        );
+  }
 
   @override
   Future<LyricTaskItem> loadTrackItem(
@@ -33,7 +59,14 @@ class _TestIoService extends LyricsIoService {
     required LyricOutputFormat outputFormat,
   }) async {
     written[audioFilePath] = formattedText;
-    return null;
+    writeLog.add((
+      path: audioFilePath,
+      target: saveTarget,
+      format: outputFormat,
+    ));
+    return saveTarget == LyricSaveTarget.embedded
+        ? null
+        : resolveSidecarPath(audioFilePath, outputFormat);
   }
 }
 
@@ -153,6 +186,352 @@ void main() {
       expect(io.written['/music/sunny.flac'], expectedOutput);
       expect(find.text('逐字'), findsOneWidget);
       expect(find.text('已保存'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'LyricsEditorDialog preserves TTML on offset and keeps drafts across source switches',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      const ttmlText =
+          '<tt xmlns="http://www.w3.org/ns/ttml"><body><div>'
+          '<p begin="00:01.000" end="00:02.000">'
+          '<span begin="00:01.000" end="00:02.000">Hello</span>'
+          '</p></div></body></tt>';
+      final io = _TestIoService(
+        {
+          '/music/dual.flac': const LyricTaskItem(
+            filePath: '/music/dual.flac',
+            fileName: 'dual.flac',
+            title: 'Dual',
+            artists: ['Artist'],
+            localSyncType: LyricSyncType.verbatim,
+            hasEmbeddedLyric: true,
+            sidecarPath: '/music/dual.ttml',
+            existingLyricsText: ttmlText,
+          ),
+        },
+        inspections: {
+          '/music/dual.flac': const LocalLyricInspection(
+            syncType: LyricSyncType.verbatim,
+            hasEmbeddedLyric: true,
+            sidecarPath: '/music/dual.ttml',
+            rawText: ttmlText,
+            embeddedText: '[00:01.00]Embedded line',
+            sidecarText: ttmlText,
+          ),
+        },
+      );
+      final audioProvider = AudioProvider();
+      final lyricsProvider = LyricsProvider(
+        repository: LyricsRepository(sources: const []),
+        ioService: io,
+      );
+      addTearDown(audioProvider.dispose);
+      addTearDown(lyricsProvider.dispose);
+
+      await lyricsProvider.addFiles(['/music/dual.flac']);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: audioProvider),
+            ChangeNotifierProvider.value(value: lyricsProvider),
+          ],
+          child: const MaterialApp(
+            locale: Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: LyricsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('查看 / 编辑本地歌词'));
+      await tester.pumpAndSettle();
+
+      // Sidecar TTML is selected initially because verbatim > line.
+      await tester.tap(find.text('+100 ms'));
+      await tester.pumpAndSettle();
+
+      // Switch to embedded, edit, then switch back to sidecar: draft preserved!
+      final dialogFinder = find.byType(Dialog);
+      final sidecarSegment = find
+          .descendant(of: dialogFinder, matching: find.text('外挂文件'))
+          .first;
+      await tester.tap(
+        find.descendant(of: dialogFinder, matching: find.text('内嵌歌词')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find
+            .descendant(of: dialogFinder, matching: find.byType(TextField))
+            .last,
+        '[00:01.00]Edited embedded',
+      );
+      await tester.tap(sidecarSegment);
+      await tester.pumpAndSettle();
+      // Shifted TTML draft should still be in place (00:01.100, TTML preserved).
+      expect(
+        (tester
+                .widget<TextField>(
+                  find
+                      .descendant(
+                        of: dialogFinder,
+                        matching: find.byType(TextField),
+                      )
+                      .last,
+                )
+                .controller!
+                .text)
+            .contains('begin="00:01.100"'),
+        isTrue,
+      );
+
+      // Switch back to embedded and verify edited embedded draft wasn't lost.
+      await tester.tap(
+        find.descendant(of: dialogFinder, matching: find.text('内嵌歌词')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find
+                  .descendant(
+                    of: dialogFinder,
+                    matching: find.byType(TextField),
+                  )
+                  .last,
+            )
+            .controller!
+            .text,
+        '[00:01.00]Edited embedded',
+      );
+
+      // Switch back to TTML sidecar and save: format stays TTML.
+      await tester.tap(sidecarSegment);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      expect(io.written['/music/dual.flac'], contains('<tt'));
+      expect(io.written['/music/dual.flac'], contains('begin="00:01.100"'));
+      expect(io.writeLog.single.format, LyricOutputFormat.ttml);
+    },
+  );
+
+  testWidgets(
+    'Lyrics UI uses M3 MenuAnchor selectors, defers search past dialog open frame, and constrains offset input',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final source = _TestLyricsSource();
+      final io = _TestIoService(
+        {
+          '/music/track.flac': const LyricTaskItem(
+            filePath: '/music/track.flac',
+            fileName: 'track.flac',
+            title: 'Track',
+            artists: ['Artist'],
+            localSyncType: LyricSyncType.line,
+            hasEmbeddedLyric: true,
+            existingLyricsText: '[00:01.00]Line',
+          ),
+        },
+        inspections: {
+          '/music/track.flac': const LocalLyricInspection(
+            syncType: LyricSyncType.line,
+            hasEmbeddedLyric: true,
+            rawText: '[00:01.00]Line',
+            embeddedText: '[00:01.00]Line',
+          ),
+        },
+      );
+      final audioProvider = AudioProvider();
+      final lyricsProvider = LyricsProvider(
+        repository: LyricsRepository(sources: [source]),
+        ioService: io,
+      );
+      addTearDown(audioProvider.dispose);
+      addTearDown(lyricsProvider.dispose);
+
+      await lyricsProvider.addFiles(['/music/track.flac']);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: audioProvider),
+            ChangeNotifierProvider.value(value: lyricsProvider),
+          ],
+          child: const MaterialApp(
+            locale: Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: LyricsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Transfer menu uses SmartMenuAnchor rather than legacy PopupMenuButton.
+      expect(
+        find.byType(PopupMenuButton<LyricTransferDirection>),
+        findsNothing,
+      );
+      expect(find.byType(SmartMenuAnchor), findsWidgets);
+
+      // Opening manual search shows loading immediately and does not execute
+      // search synchronously on the opening transition's first frame.
+      await tester.tap(find.byTooltip('手动搜词'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(source.capturedQueries, isEmpty);
+
+      await tester.pumpAndSettle();
+      expect(source.capturedQueries, hasLength(1));
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      // Open local lyrics editor: no legacy DropdownButton, M3 selectors present.
+      await tester.tap(find.byTooltip('查看 / 编辑本地歌词'));
+      await tester.pumpAndSettle();
+      final dialogFinder = find.byType(Dialog);
+      expect(
+        find.descendant(
+          of: dialogFinder,
+          matching: find.byType(DropdownButton<LyricOutputFormat>),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: dialogFinder,
+          matching: find.byType(DropdownButton<LyricSaveTarget>),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: dialogFinder,
+          matching: find.byType(AppMenuSelector<LyricOutputFormat>),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialogFinder,
+          matching: find.byType(SegmentedButton<LyricSaveTarget>),
+        ),
+        findsOneWidget,
+      );
+
+      // Custom offset field enforces signed bounded integer + persistent ms suffix.
+      final offsetFieldFinder = find
+          .descendant(of: dialogFinder, matching: find.byType(TextField))
+          .first;
+      final offsetWidget = tester.widget<TextField>(offsetFieldFinder);
+      expect(offsetWidget.decoration?.suffixText, 'ms');
+
+      await tester.enterText(offsetFieldFinder, 'abc');
+      expect(offsetWidget.controller!.text, '');
+
+      await tester.enterText(offsetFieldFinder, '600001');
+      expect(offsetWidget.controller!.text, '');
+
+      await tester.enterText(offsetFieldFinder, '-9223372036854775808');
+      expect(offsetWidget.controller!.text, '');
+
+      await tester.enterText(offsetFieldFinder, '0000000100');
+      expect(offsetWidget.controller!.text, '');
+
+      await tester.enterText(offsetFieldFinder, '-250');
+      expect(offsetWidget.controller!.text, '-250');
+
+      // Even when global outputFormat is TTML, shifting LRC must preserve LRC.
+      lyricsProvider.setOutputFormat(LyricOutputFormat.ttml);
+      await tester.tap(find.text('应用偏移'));
+      await tester.pumpAndSettle();
+      final bodyField = tester.widget<TextField>(
+        find
+            .descendant(of: dialogFinder, matching: find.byType(TextField))
+            .last,
+      );
+      expect(bodyField.controller!.text, contains('[00:00.75]Line'));
+      expect(bodyField.controller!.text, isNot(contains('<tt')));
+    },
+  );
+
+  testWidgets(
+    'LyricsEditorDialog footer falls back to AppMenuSelector cleanly in narrow English viewport',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(720, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final io = _TestIoService(
+        {
+          '/music/en.flac': const LyricTaskItem(
+            filePath: '/music/en.flac',
+            fileName: 'en.flac',
+            title: 'Track',
+            artists: ['Artist'],
+            localSyncType: LyricSyncType.verbatim,
+            hasEmbeddedLyric: true,
+            existingLyricsText: '[00:01.00]Hello[00:02.00]World',
+          ),
+        },
+        inspections: {
+          '/music/en.flac': const LocalLyricInspection(
+            syncType: LyricSyncType.verbatim,
+            hasEmbeddedLyric: true,
+            rawText: '[00:01.00]Hello[00:02.00]World',
+            embeddedText: '[00:01.00]Hello[00:02.00]World',
+          ),
+        },
+      );
+      final audioProvider = AudioProvider();
+      final lyricsProvider = LyricsProvider(
+        repository: LyricsRepository(sources: const []),
+        ioService: io,
+      );
+      addTearDown(audioProvider.dispose);
+      addTearDown(lyricsProvider.dispose);
+
+      await lyricsProvider.addFiles(['/music/en.flac']);
+      lyricsProvider.setSaveTarget(LyricSaveTarget.both);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: audioProvider),
+            ChangeNotifierProvider.value(value: lyricsProvider),
+          ],
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: LyricsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('View / edit local lyrics'));
+      await tester.pumpAndSettle();
+
+      final dialogFinder = find.byType(Dialog);
+      expect(
+        find.descendant(
+          of: dialogFinder,
+          matching: find.byType(AppMenuSelector<LyricSaveTarget>),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }

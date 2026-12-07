@@ -11,6 +11,7 @@ import 'package:bragimint/providers/navigation_provider.dart';
 import 'package:bragimint/providers/theme_provider.dart';
 import 'package:bragimint/providers/transcode_provider.dart';
 import 'package:bragimint/services/ffmpeg_binary_service.dart';
+import 'package:bragimint/widgets/transcode/transcode_control_panel.dart';
 
 void main() {
   testWidgets('navigates to transcode page and shows binary error', (
@@ -40,7 +41,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Transcode'), findsOneWidget);
+    expect(find.byType(TranscodeControlPanel), findsOneWidget);
     expect(find.text('FFmpeg binaries are missing'), findsOneWidget);
   });
 

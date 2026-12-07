@@ -363,6 +363,32 @@ void main() {
         expect(missing, isNull);
       },
     );
+
+    test(
+      'returns null on /api/get/{id} fallback when instrumental is true',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.url.path, '/api/get/77');
+          return _jsonResponse({
+            'id': 77,
+            'trackName': 'Theme',
+            'artistName': 'Composer',
+            'instrumental': true,
+            'plainLyrics': 'Instrumental',
+          });
+        });
+
+        final source = LrclibLyricsSource(client: client);
+        final doc = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.lrclib,
+            id: '77',
+            title: 'Theme',
+          ),
+        );
+        expect(doc, isNull);
+      },
+    );
   });
 
   group('LyricsRepository', () {

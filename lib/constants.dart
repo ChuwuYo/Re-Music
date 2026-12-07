@@ -15,6 +15,9 @@ class AppConstants {
   static const LyricConflictPolicy defaultLyricConflictPolicy =
       LyricConflictPolicy.skipVerbatim;
   static const bool defaultLyricIncludeMetadataHeaders = true;
+  static const bool defaultLyricSkipInstrumental = true;
+  static const int lyricOffsetMaxAbsMs = 600000;
+  static const List<int> lyricQuickOffsetStepsMs = [-500, -100, 100, 500];
   static const List<LyricTrackType> defaultLyricTrackOrder = [
     LyricTrackType.original,
     LyricTrackType.translation,
@@ -200,6 +203,7 @@ class AppConstants {
 
   /// 处理状态常量
   static const String errorMetadataReadFailed = 'metadataReadFailed';
+  static const String errorLyricDecodingWarning = 'lyricDecodingWarning';
 
   /// 默认语言代码（null 表示系统语言）
   static const String? defaultLocale = null;
@@ -662,3 +666,6 @@ enum LyricItemStatus {
 
 /// 歌词列表筛选器
 enum LyricItemFilter { all, missing, lineOnly, verbatim, saved, error }
+
+/// 本地歌词载体互转方向
+enum LyricTransferDirection { embeddedToSidecar, sidecarToEmbedded }

@@ -1,5 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
+
+class _UnsignedDecimalFormatter extends TextInputFormatter {
+  const _UnsignedDecimalFormatter();
+
+  static final RegExp _pattern = RegExp(r'^\d*\.?\d*$');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.isEmpty || _pattern.hasMatch(newValue.text)) {
+      return newValue;
+    }
+    return oldValue;
+  }
+}
 
 /// An adaptive text form field built for desktop forms that handles text overflow gracefully.
 ///
@@ -19,6 +37,9 @@ class OverflowTextField extends StatelessWidget {
   final FormFieldValidator<String>? validator;
   final bool allowDecimal;
   final ValueChanged<String>? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final int? maxLength;
+  final String? suffixText;
 
   const OverflowTextField({
     super.key,
@@ -33,6 +54,9 @@ class OverflowTextField extends StatelessWidget {
     this.enablePopout = false,
     this.validator,
     this.onChanged,
+    this.inputFormatters,
+    this.maxLength,
+    this.suffixText,
   });
 
   void _openPopoutEditor(BuildContext context) async {
@@ -69,15 +93,29 @@ class OverflowTextField extends StatelessWidget {
         final currentText = value.text;
         final showPopout = enablePopout && currentText.isNotEmpty;
 
+        final effectiveFormatters = <TextInputFormatter>[
+          if (inputFormatters != null)
+            ...inputFormatters!
+          else if (isNumeric)
+            allowDecimal
+                ? const _UnsignedDecimalFormatter()
+                : FilteringTextInputFormatter.digitsOnly,
+          if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
+        ];
+
         final field = TextFormField(
           controller: controller,
           keyboardType: keyboardType,
+          inputFormatters: effectiveFormatters.isEmpty
+              ? null
+              : effectiveFormatters,
           minLines: minLines,
           maxLines: maxLines,
           onChanged: onChanged,
           decoration: InputDecoration(
             labelText: label,
             hintText: hintText,
+            suffixText: suffixText,
             filled: true,
             suffixIcon: showPopout
                 ? IconButton(

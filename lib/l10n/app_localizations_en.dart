@@ -398,9 +398,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navTranscode => 'Transcode';
 
   @override
-  String get transcodeTitle => 'Transcode';
-
-  @override
   String get transcodeStart => 'Start transcode';
 
   @override
@@ -620,9 +617,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get navLyrics => 'Lyrics';
-
-  @override
-  String get lyricsTitle => 'Lyrics';
 
   @override
   String get lyricsSettings => 'Lyrics settings';
@@ -885,4 +879,98 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lyricsSourceKeepOne => 'Keep at least one online source';
+
+  @override
+  String get lyricsSkipInstrumental => 'Skip instrumental tracks';
+
+  @override
+  String get lyricsSkipInstrumentalHelp =>
+      'Skips tracks marked as instrumental/off-vocal and ignores platform placeholder instrumental lyrics during batch matching.';
+
+  @override
+  String get lyricsEditLocal => 'View / edit local lyrics';
+
+  @override
+  String get lyricsEditorTitle => 'Local lyrics';
+
+  @override
+  String get lyricsEditorSourceEmbedded => 'Embedded';
+
+  @override
+  String get lyricsEditorSourceSidecar => 'Sidecar';
+
+  @override
+  String get lyricsEditorImportFile => 'Import file';
+
+  @override
+  String get lyricsEditorEmptyHint =>
+      'No local lyrics yet. Type or paste lyrics here, or click \"Import file\" to load an .lrc or .ttml file.';
+
+  @override
+  String get lyricsEditorDecodingWarning =>
+      'Possible non-UTF-8 garbled characters detected. Review the text before saving.';
+
+  @override
+  String get lyricsEditorOffsetLabel => 'Offset (ms)';
+
+  @override
+  String get lyricsEditorApplyOffset => 'Apply offset';
+
+  @override
+  String lyricsEditorOffsetApplied(int deltaMs) {
+    return 'Applied offset: $deltaMs ms';
+  }
+
+  @override
+  String lyricsEditorOffsetInvalid(int maxMs) {
+    return 'Enter an integer offset within ±$maxMs ms';
+  }
+
+  @override
+  String get lyricsEditorOffsetNoSynced =>
+      'No synced timestamps found to shift';
+
+  @override
+  String get lyricsEditorFormatAction => 'Format / Convert';
+
+  @override
+  String get lyricsEditorSaveAction => 'Save';
+
+  @override
+  String lyricsBatchCancelled(
+    int saved,
+    int skipped,
+    int notFound,
+    int failed,
+  ) {
+    return 'Cancelled: $saved saved, $skipped skipped, $notFound not found, $failed failed';
+  }
+
+  @override
+  String get lyricsCancelling => 'Cancelling...';
+
+  @override
+  String get lyricsToolsTooltip => 'Embedded / sidecar transfer';
+
+  @override
+  String get lyricsExtractEmbeddedToSidecar =>
+      'Extract embedded lyrics to sidecar';
+
+  @override
+  String get lyricsImportSidecarToEmbedded =>
+      'Embed sidecar lyrics into audio tags';
+
+  @override
+  String lyricsTransferCompleted(int transferred, int skipped, int failed) {
+    return 'Transfer done: $transferred converted, $skipped skipped, $failed failed';
+  }
+
+  @override
+  String lyricsTransferCancelled(int transferred, int skipped, int failed) {
+    return 'Transfer cancelled: $transferred converted, $skipped skipped, $failed failed';
+  }
+
+  @override
+  String get lyricsSidecarDecodingError =>
+      'Sidecar file contains non-UTF-8 replacement characters; skipped embedding';
 }

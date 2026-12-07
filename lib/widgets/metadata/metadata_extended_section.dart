@@ -55,6 +55,7 @@ class MetadataExtendedSection extends StatelessWidget {
                 label: l10n.metadataDiscNumber,
                 keyboardType: TextInputType.number,
                 isNumeric: true,
+                maxLength: 4,
               ),
             ),
             const SizedBox(width: AppConstants.spacingMediumSmall),
@@ -64,6 +65,7 @@ class MetadataExtendedSection extends StatelessWidget {
                 label: l10n.metadataDiscTotal,
                 keyboardType: TextInputType.number,
                 isNumeric: true,
+                maxLength: 4,
               ),
             ),
           ],
@@ -75,6 +77,7 @@ class MetadataExtendedSection extends StatelessWidget {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           isNumeric: true,
           allowDecimal: true,
+          maxLength: 7,
         ),
       ],
     );

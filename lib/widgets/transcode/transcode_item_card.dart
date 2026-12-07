@@ -15,7 +15,9 @@ class TranscodeItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final provider = context.watch<TranscodeProvider>();
+    final outputDirectory = context.select<TranscodeProvider, String?>(
+      (provider) => provider.outputDirectory,
+    );
     final statusLabel = _statusLabel(l10n, item.status);
     final statusColor = _statusColor(scheme, item.status);
     final message = _localizedMessage(l10n, item.message);
@@ -23,7 +25,19 @@ class TranscodeItemCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(
         horizontal: AppConstants.spacingMedium,
-        vertical: AppConstants.spacingSmall,
+        vertical: AppConstants.spacingExtraSmall,
+      ),
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
+        side: BorderSide(
+          color: item.status == TranscodeItemStatus.error
+              ? scheme.error.withValues(alpha: 0.55)
+              : item.status == TranscodeItemStatus.success
+              ? scheme.primary.withValues(alpha: 0.45)
+              : scheme.outlineVariant.withValues(alpha: 0.5),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppConstants.spacingMedium),
@@ -52,7 +66,7 @@ class TranscodeItemCard extends StatelessWidget {
                       ),
                       const SizedBox(height: AppConstants.spacingExtraSmall),
                       Text(
-                        '${l10n.transcodeTaskOutput}: ${item.actualOutputPath ?? item.plannedOutputPath ?? provider.outputDirectory ?? l10n.transcodeTaskUnknownOutput}',
+                        '${l10n.transcodeTaskOutput}: ${item.actualOutputPath ?? item.plannedOutputPath ?? outputDirectory ?? l10n.transcodeTaskUnknownOutput}',
                       ),
                     ],
                   ),

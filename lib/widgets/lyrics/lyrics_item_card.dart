@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
+import 'lyrics_editor_dialog.dart';
 import 'lyrics_search_dialog.dart';
 
 class LyricsItemCard extends StatelessWidget {
@@ -62,6 +63,10 @@ class LyricsItemCard extends StatelessWidget {
     final syncType = item.effectiveSyncType;
     final syncColor = _syncColor(scheme, syncType);
     final statusLabel = _statusLabel(l10n);
+    final resolvedError =
+        item.errorMessage == AppConstants.errorLyricDecodingWarning
+        ? l10n.lyricsSidecarDecodingError
+        : item.errorMessage;
     final isError =
         item.status == LyricItemStatus.error ||
         item.status == LyricItemStatus.notFound;
@@ -146,13 +151,12 @@ class LyricsItemCard extends StatelessWidget {
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (item.errorMessage != null &&
-                      item.errorMessage!.isNotEmpty) ...[
+                  if (resolvedError != null && resolvedError.isNotEmpty) ...[
                     const SizedBox(height: AppConstants.spacingTiny),
                     Tooltip(
-                      message: item.errorMessage!,
+                      message: resolvedError,
                       child: Text(
-                        item.errorMessage!,
+                        resolvedError,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: scheme.error,
                         ),
@@ -173,6 +177,16 @@ class LyricsItemCard extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             else ...[
+              IconButton(
+                tooltip: l10n.lyricsEditLocal,
+                icon: const Icon(Icons.edit_note),
+                onPressed: isBusy
+                    ? null
+                    : () => showDialog<void>(
+                        context: context,
+                        builder: (_) => LyricsEditorDialog(item: item),
+                      ),
+              ),
               IconButton(
                 tooltip: l10n.lyricsManualSearch,
                 icon: const Icon(Icons.search),

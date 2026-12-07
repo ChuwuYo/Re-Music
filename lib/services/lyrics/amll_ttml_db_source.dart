@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
@@ -50,7 +51,9 @@ class AmllTtmlDbSource extends LyricsSource {
   final DateTime Function() _clock;
 
   static int _cacheWriteCounter = 0;
-  static const int _isolateParseThresholdChars = 65536;
+  static const int _isolateParseThresholdBytes = 65536;
+  static const int _searchYieldCheckStride = 256;
+  static const int _searchYieldSliceMs = 6;
 
   List<_AmllIndexEntry>? _cachedEntries;
   DateTime? _cachedAt;
@@ -67,17 +70,30 @@ class AmllTtmlDbSource extends LyricsSource {
   }) async {
     if (limit <= 0 || query.keyword.trim().isEmpty) return const [];
     final entries = await _loadIndex();
-    final queryTitle = LyricsMatcher.normalizeText(query.title);
-    final queryTokens = queryTitle
-        .split(' ')
+    if (entries.isEmpty) return const [];
+    // Yield once out of microtasks so a warm-cache hit never blocks an active
+    // frame/dialog transition synchronously before painting.
+    await Future<void>.delayed(Duration.zero);
+
+    final preparedQuery = PreparedLyricQuery.from(query);
+    final queryTitle = preparedQuery.normalizedTitle;
+    final queryTokens = preparedQuery.titleTokens
         .where((token) => token.length >= 2)
         .toList();
     final queryTitleChars = <int>{...queryTitle.runes}..remove(0x20);
     final matches = <({_AmllIndexEntry entry, double score})>[];
+    final sliceWatch = Stopwatch()..start();
 
-    for (final entry in entries) {
+    for (var i = 0; i < entries.length; i++) {
+      if (i > 0 &&
+          (i & (_searchYieldCheckStride - 1)) == 0 &&
+          sliceWatch.elapsedMilliseconds >= _searchYieldSliceMs) {
+        await Future<void>.delayed(Duration.zero);
+        sliceWatch.reset();
+      }
+      final entry = entries[i];
       if (queryTitle.isNotEmpty) {
-        final normTitle = entry.normalizedTitle;
+        final normTitle = entry.prepared.normalizedTitle;
         if (normTitle.isEmpty) continue;
         if (queryTokens.isNotEmpty) {
           var tokenHit = false;
@@ -110,8 +126,11 @@ class AmllTtmlDbSource extends LyricsSource {
           if (!hit) continue;
         }
       }
-      final candidate = entry.candidate;
-      final score = LyricsMatcher.score(query, candidate);
+      final score = LyricsMatcher.scorePrepared(
+        preparedQuery,
+        entry.prepared,
+        minScore: AppConstants.amllMinSearchScore,
+      );
       if (score >= AppConstants.amllMinSearchScore) {
         matches.add((entry: entry, score: score));
       }
@@ -158,11 +177,8 @@ class AmllTtmlDbSource extends LyricsSource {
         if (await _cacheFile.exists()) {
           final modified = await _cacheFile.lastModified();
           if (_clock().difference(modified) < cacheTtl) {
-            final raw = utf8.decode(
-              await _cacheFile.readAsBytes(),
-              allowMalformed: true,
-            );
-            final cached = await _parseIndexAsync(raw);
+            final bytes = await _cacheFile.readAsBytes();
+            final cached = await _parseIndexBytesAsync(bytes);
             if (cached.isNotEmpty) {
               _cachedEntries = cached;
               _cachedAt = modified;
@@ -181,13 +197,13 @@ class AmllTtmlDbSource extends LyricsSource {
             .get(Uri.parse(indexUrl))
             .timeout(_timeout);
         if (response.statusCode != 200) continue;
-        final body = utf8.decode(response.bodyBytes, allowMalformed: true);
-        final entries = await _parseIndexAsync(body);
+        final bytes = response.bodyBytes;
+        final entries = await _parseIndexBytesAsync(bytes);
         if (entries.isEmpty) continue;
         _cachedEntries = entries;
         _cachedAt = _clock();
         _lastFailedAt = null;
-        if (enableDiskCache) await _writeDiskCache(body);
+        if (enableDiskCache) await _writeDiskCache(bytes);
         return entries;
       } on Object {
         // Try the next mirror before entering the failure cooldown.
@@ -197,20 +213,20 @@ class AmllTtmlDbSource extends LyricsSource {
     return _cachedEntries ?? const [];
   }
 
-  Future<List<_AmllIndexEntry>> _parseIndexAsync(String body) async {
-    if (body.length >= _isolateParseThresholdChars) {
-      return compute(_parseIndex, body);
+  Future<List<_AmllIndexEntry>> _parseIndexBytesAsync(Uint8List bytes) async {
+    if (bytes.length >= _isolateParseThresholdBytes) {
+      return compute(_parseIndexBytes, bytes);
     }
-    return _parseIndex(body);
+    return _parseIndexBytes(bytes);
   }
 
-  Future<void> _writeDiskCache(String body) async {
+  Future<void> _writeDiskCache(Uint8List bytes) async {
     final parent = _cacheFile.parent;
     final seq = ++_cacheWriteCounter;
     final tempFile = File('${_cacheFile.path}.$pid.$seq.tmp');
     try {
       if (!await parent.exists()) await parent.create(recursive: true);
-      await tempFile.writeAsString(body, flush: true);
+      await tempFile.writeAsBytes(bytes, flush: true);
       await FileService.replaceFileAtomically(tempFile.path, _cacheFile.path);
     } on Object {
       if (await tempFile.exists()) {
@@ -222,6 +238,11 @@ class AmllTtmlDbSource extends LyricsSource {
       }
       // Disk caching is best-effort only.
     }
+  }
+
+  static List<_AmllIndexEntry> _parseIndexBytes(Uint8List bytes) {
+    final body = utf8.decode(bytes, allowMalformed: true);
+    return _parseIndex(body);
   }
 
   static List<_AmllIndexEntry> _parseIndex(String body) {
@@ -264,26 +285,26 @@ class AmllTtmlDbSource extends LyricsSource {
         final timestampMs = dash > 0
             ? int.tryParse(rawLyricFile.substring(0, dash)) ?? 0
             : 0;
-        final normalizedTitle = LyricsMatcher.normalizeText(title);
+        final candidate = LyricCandidate(
+          sourceId: LyricSourceId.amll,
+          id: rawLyricFile,
+          title: title,
+          artists: List<String>.unmodifiable(artists),
+          album: album,
+          hasVerbatimHint: true,
+          extra: {
+            'rawLyricFile': rawLyricFile,
+            'timestampMs': '$timestampMs',
+            if (values['ttmlAuthorGithubLogin']?.isNotEmpty ?? false)
+              'ttmlAuthor': values['ttmlAuthorGithubLogin']!.first,
+          },
+        );
         entries.add(
           _AmllIndexEntry(
             rawLyricFile: rawLyricFile,
             timestampMs: timestampMs,
-            normalizedTitle: normalizedTitle,
-            candidate: LyricCandidate(
-              sourceId: LyricSourceId.amll,
-              id: rawLyricFile,
-              title: title,
-              artists: List<String>.unmodifiable(artists),
-              album: album,
-              hasVerbatimHint: true,
-              extra: {
-                'rawLyricFile': rawLyricFile,
-                'timestampMs': '$timestampMs',
-                if (values['ttmlAuthorGithubLogin']?.isNotEmpty ?? false)
-                  'ttmlAuthor': values['ttmlAuthorGithubLogin']!.first,
-              },
-            ),
+            prepared: PreparedLyricCandidate.from(candidate),
+            candidate: candidate,
           ),
         );
       } on Object {
@@ -357,12 +378,12 @@ class _AmllIndexEntry {
   const _AmllIndexEntry({
     required this.rawLyricFile,
     required this.timestampMs,
-    required this.normalizedTitle,
+    required this.prepared,
     required this.candidate,
   });
 
   final String rawLyricFile;
   final int timestampMs;
-  final String normalizedTitle;
+  final PreparedLyricCandidate prepared;
   final LyricCandidate candidate;
 }

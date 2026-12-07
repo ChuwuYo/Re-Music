@@ -77,13 +77,6 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.navSettings,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: AppConstants.spacingLarge),
                 CategoryTabBar<SettingsCategory>(
                   items: categoryItems,
                   selectedValue: _selectedCategory,

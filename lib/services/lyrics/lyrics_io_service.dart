@@ -19,12 +19,18 @@ class LocalLyricInspection {
     required this.hasEmbeddedLyric,
     this.sidecarPath,
     this.rawText,
+    this.embeddedText,
+    this.sidecarText,
+    this.hasDecodingWarning = false,
   });
 
   final LyricSyncType syncType;
   final bool hasEmbeddedLyric;
   final String? sidecarPath;
   final String? rawText;
+  final String? embeddedText;
+  final String? sidecarText;
+  final bool hasDecodingWarning;
 }
 
 /// 歌词本地 I/O 服务：读取内嵌/外挂歌词状态、加载曲目信息、写入内嵌标签或外挂文件。
@@ -60,12 +66,14 @@ class LyricsIoService {
     String? sidecarPath;
     String? sidecarText;
     var sidecarSync = LyricSyncType.none;
+    var sidecarDecodingWarning = false;
     final stem = p.withoutExtension(audioFilePath);
     for (final ext in AppConstants.supportedSidecarLyricExtensions) {
       final candidate = File('$stem.$ext');
       if (!await candidate.exists()) continue;
       try {
-        final content = await _readSidecarText(candidate);
+        final decoded = await _readSidecarText(candidate);
+        final content = decoded.text;
         if (content.trim().isEmpty) continue;
         final classified = LyricParser.classifySyncType(content);
         final effective = classified == LyricSyncType.none
@@ -75,6 +83,7 @@ class LyricsIoService {
           sidecarPath = candidate.path;
           sidecarText = content;
           sidecarSync = effective;
+          sidecarDecodingWarning = decoded.hasDecodingWarning;
         }
       } catch (error) {
         debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
@@ -98,30 +107,57 @@ class LyricsIoService {
       hasEmbeddedLyric: embeddedText != null,
       sidecarPath: sidecarPath,
       rawText: effectiveRaw,
+      embeddedText: embeddedText,
+      sidecarText: sidecarText,
+      hasDecodingWarning: sidecarDecodingWarning,
     );
   }
 
-  static Future<String> _readSidecarText(File file) async {
+  /// 读取任意外部歌词文件（支持 UTF-8 / UTF-8 BOM / UTF-16 LE & BE BOM），
+  /// 并在存在解码替换字符（`\uFFFD`）时标记 [hasDecodingWarning]。
+  Future<({String text, bool hasDecodingWarning})> readLyricFile(
+    String filePath,
+  ) {
+    return _readSidecarText(File(filePath));
+  }
+
+  static Future<({String text, bool hasDecodingWarning})> _readSidecarText(
+    File file,
+  ) async {
     final bytes = await file.readAsBytes();
     if (bytes.length >= 2) {
       // UTF-16 LE BOM
       if (bytes[0] == 0xFF && bytes[1] == 0xFE) {
+        final hasOddTrailingByte = (bytes.length - 2).isOdd;
         final units = <int>[];
         for (var i = 2; i + 1 < bytes.length; i += 2) {
           units.add(bytes[i] | (bytes[i + 1] << 8));
         }
-        return String.fromCharCodes(units);
+        final text = String.fromCharCodes(units);
+        return (
+          text: text,
+          hasDecodingWarning: hasOddTrailingByte || text.contains('\uFFFD'),
+        );
       }
       // UTF-16 BE BOM
       if (bytes[0] == 0xFE && bytes[1] == 0xFF) {
+        final hasOddTrailingByte = (bytes.length - 2).isOdd;
         final units = <int>[];
         for (var i = 2; i + 1 < bytes.length; i += 2) {
           units.add((bytes[i] << 8) | bytes[i + 1]);
         }
-        return String.fromCharCodes(units);
+        final text = String.fromCharCodes(units);
+        return (
+          text: text,
+          hasDecodingWarning: hasOddTrailingByte || text.contains('\uFFFD'),
+        );
       }
     }
-    return utf8.decode(bytes, allowMalformed: true);
+    var text = utf8.decode(bytes, allowMalformed: true);
+    if (text.startsWith('\uFEFF')) {
+      text = text.substring(1);
+    }
+    return (text: text, hasDecodingWarning: text.contains('\uFFFD'));
   }
 
   /// 读取单首音频的元数据与本地歌词状态，构建 [LyricTaskItem]。
@@ -166,6 +202,7 @@ class LyricsIoService {
       hasEmbeddedLyric: inspection.hasEmbeddedLyric,
       sidecarPath: inspection.sidecarPath,
       existingLyricsText: inspection.rawText,
+      hasDecodingWarning: inspection.hasDecodingWarning,
       status: LyricItemStatus.idle,
     );
   }

@@ -92,13 +92,6 @@ class TranscodeControlPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.transcodeTitle,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: AppConstants.spacingMedium),
           if (provider.binaryError != null)
             Container(
               width: double.infinity,
@@ -296,7 +289,6 @@ class TranscodeControlPanel extends StatelessWidget {
                 width: AppConstants.transcodeSettingFieldWidth,
                 label: Text(l10n.transcodeOutputFormat),
                 initialSelection: provider.outputFormat,
-                enableFilter: true,
                 enabled: !controlsLocked,
                 entries: [
                   DropdownMenuEntry(
@@ -329,6 +321,8 @@ class TranscodeControlPanel extends StatelessWidget {
                   value: provider.mp3BitRateKbps,
                   errorText: l10n.transcodeInvalidNumber,
                   enabled: !controlsLocked,
+                  maxDigits: 4,
+                  suffixText: 'kbps',
                   onSubmit: (text) => context
                       .read<TranscodeProvider>()
                       .trySetMp3BitRateKbps(text),
@@ -338,7 +332,6 @@ class TranscodeControlPanel extends StatelessWidget {
                   width: AppConstants.transcodeSettingFieldWidth,
                   label: Text(l10n.transcodePreset),
                   initialSelection: provider.losslessPreset,
-                  enableFilter: true,
                   enabled: !controlsLocked,
                   entries: [
                     DropdownMenuEntry(
@@ -371,6 +364,7 @@ class TranscodeControlPanel extends StatelessWidget {
                 value: provider.concurrency,
                 errorText: l10n.transcodeInvalidNumber,
                 enabled: !controlsLocked,
+                maxDigits: 2,
                 onSubmit: (text) =>
                     context.read<TranscodeProvider>().trySetConcurrency(text),
               ),

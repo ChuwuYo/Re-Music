@@ -7,8 +7,10 @@ import '../../providers/audio_provider.dart';
 import '../../providers/lyrics_provider.dart';
 import '../../services/file_service.dart';
 import '../common/app_dropdown_menu.dart';
+import '../common/bragimint_snack_bar.dart';
 import '../common/control_panel_card.dart';
 import '../common/file_import_buttons.dart';
+import '../common/smart_menu_anchor.dart';
 import '../common/sort_filter_buttons.dart';
 
 class LyricsControlPanel extends StatelessWidget {
@@ -45,17 +47,31 @@ class LyricsControlPanel extends StatelessWidget {
       );
     }
 
+    Future<void> handleTransfer(LyricTransferDirection direction) async {
+      final summary = await readProvider.batchTransferLyrics(direction);
+      if (!context.mounted) return;
+      final message = summary.cancelled
+          ? l10n.lyricsTransferCancelled(
+              summary.transferred,
+              summary.skipped,
+              summary.failed,
+            )
+          : l10n.lyricsTransferCompleted(
+              summary.transferred,
+              summary.skipped,
+              summary.failed,
+            );
+      BragiMintSnackBar.showFloating(
+        context,
+        message: message,
+        adaptiveHorizontalMargin: true,
+      );
+    }
+
     return ControlPanelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.lyricsTitle,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: AppConstants.spacingMedium),
           Row(
             children: [
               Expanded(
@@ -116,6 +132,38 @@ class LyricsControlPanel extends StatelessWidget {
                 descendingTooltip: l10n.sortDescending,
                 onToggle: () =>
                     readProvider.setSortAscending(!provider.sortAscending),
+              ),
+              const SizedBox(width: AppConstants.spacingSmall),
+              SmartMenuAnchor(
+                tooltip: l10n.lyricsToolsTooltip,
+                enabled: !controlsLocked && provider.totalFilesCount > 0,
+                icon: const Icon(Icons.swap_horiz),
+                widthEstimationLabels: [
+                  l10n.lyricsExtractEmbeddedToSidecar,
+                  l10n.lyricsImportSidecarToEmbedded,
+                ],
+                menuChildren: [
+                  MenuItemButton(
+                    leadingIcon: const Icon(
+                      Icons.file_download_outlined,
+                      size: AppConstants.iconSizeMedium,
+                    ),
+                    onPressed: () => handleTransfer(
+                      LyricTransferDirection.embeddedToSidecar,
+                    ),
+                    child: Text(l10n.lyricsExtractEmbeddedToSidecar),
+                  ),
+                  MenuItemButton(
+                    leadingIcon: const Icon(
+                      Icons.file_upload_outlined,
+                      size: AppConstants.iconSizeMedium,
+                    ),
+                    onPressed: () => handleTransfer(
+                      LyricTransferDirection.sidecarToEmbedded,
+                    ),
+                    child: Text(l10n.lyricsImportSidecarToEmbedded),
+                  ),
+                ],
               ),
             ],
           ),

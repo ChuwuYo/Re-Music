@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/transcode_provider.dart';
 import '../common/floating_panel_surface.dart';
@@ -46,30 +45,13 @@ class TranscodeBottomPanel extends StatelessWidget {
           );
         }
 
-        return FloatingPanelSurface(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMedium,
-              vertical: AppConstants.spacingMediumSmall,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n.transcodeTotalFiles(provider.totalFilesCount),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(width: AppConstants.spacingMedium),
-                FilledButton.icon(
-                  onPressed: provider.canStart
-                      ? () => _handleTranscode(context, provider)
-                      : null,
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(l10n.transcodeStart),
-                ),
-              ],
-            ),
-          ),
+        return FloatingActionPanel(
+          countLabel: l10n.transcodeTotalFiles(provider.totalFilesCount),
+          actionIcon: Icons.play_arrow,
+          actionLabel: l10n.transcodeStart,
+          onPressed: provider.canStart
+              ? () => _handleTranscode(context, provider)
+              : null,
         );
       },
     );

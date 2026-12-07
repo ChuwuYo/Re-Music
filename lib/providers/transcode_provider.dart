@@ -35,6 +35,13 @@ class TranscodeProvider extends ChangeNotifier {
   bool _enableDither = AppConstants.defaultEnableTranscodeDither;
   TranscodeOutputMode _outputMode = AppConstants.defaultTranscodeOutputMode;
   int _concurrency = AppConstants.defaultTranscodeConcurrency;
+  List<TranscodeItem>? _cachedDisplayItems;
+
+  @override
+  void notifyListeners() {
+    _cachedDisplayItems = null;
+    super.notifyListeners();
+  }
 
   TranscodeProvider({
     FfmpegBinaryService? binaryService,
@@ -67,6 +74,8 @@ class TranscodeProvider extends ChangeNotifier {
   bool get sortAscending => _sortAscending;
 
   List<TranscodeItem> get displayItems {
+    final cached = _cachedDisplayItems;
+    if (cached != null) return cached;
     Iterable<TranscodeItem> result = _items;
     if (_filter != TranscodeItemFilter.all) {
       result = result.where(
@@ -83,7 +92,7 @@ class TranscodeProvider extends ChangeNotifier {
     }
     final list = result.toList();
     _sortItems(list);
-    return list;
+    return _cachedDisplayItems = List<TranscodeItem>.unmodifiable(list);
   }
 
   bool get canStart => !_isBusy && runnableCount > 0 && _binaryPaths != null;

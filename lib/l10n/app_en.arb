@@ -177,7 +177,6 @@
   },
   "artistSeparatorKeepOne": "At least one separator must stay selected",
   "navTranscode": "Transcode",
-  "transcodeTitle": "Transcode",
   "transcodeStart": "Start transcode",
   "transcodeCompleted": "Done! Processed {count} files",
   "@transcodeCompleted": {
@@ -266,7 +265,6 @@
   "transcodeNoMatchSubtitle": "Adjust the filter to see your tasks",
   "transcodeSettings": "Transcode settings",
   "navLyrics": "Lyrics",
-  "lyricsTitle": "Lyrics",
   "lyricsSettings": "Lyrics settings",
   "lyricsStartMatch": "Fetch lyrics",
   "lyricsEmptyTitle": "Add audio files to inspect or fetch lyrics",
@@ -383,6 +381,86 @@
   "lyricsSourceAmll": "AMLL-TTML-DB",
   "lyricsSourceMoveUp": "Move up",
   "lyricsSourceMoveDown": "Move down",
-  "lyricsSourceKeepOne": "Keep at least one online source"
+  "lyricsSourceKeepOne": "Keep at least one online source",
+  "lyricsSkipInstrumental": "Skip instrumental tracks",
+  "lyricsSkipInstrumentalHelp": "Skips tracks marked as instrumental/off-vocal and ignores platform placeholder instrumental lyrics during batch matching.",
+  "lyricsEditLocal": "View / edit local lyrics",
+  "lyricsEditorTitle": "Local lyrics",
+  "lyricsEditorSourceEmbedded": "Embedded",
+  "lyricsEditorSourceSidecar": "Sidecar",
+  "lyricsEditorImportFile": "Import file",
+  "lyricsEditorEmptyHint": "No local lyrics yet. Type or paste lyrics here, or click \"Import file\" to load an .lrc or .ttml file.",
+  "lyricsEditorDecodingWarning": "Possible non-UTF-8 garbled characters detected. Review the text before saving.",
+  "lyricsEditorOffsetLabel": "Offset (ms)",
+  "lyricsEditorApplyOffset": "Apply offset",
+  "lyricsEditorOffsetApplied": "Applied offset: {deltaMs} ms",
+  "@lyricsEditorOffsetApplied": {
+    "placeholders": {
+      "deltaMs": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsEditorOffsetInvalid": "Enter an integer offset within ±{maxMs} ms",
+  "@lyricsEditorOffsetInvalid": {
+    "placeholders": {
+      "maxMs": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsEditorOffsetNoSynced": "No synced timestamps found to shift",
+  "lyricsEditorFormatAction": "Format / Convert",
+  "lyricsEditorSaveAction": "Save",
+  "lyricsBatchCancelled": "Cancelled: {saved} saved, {skipped} skipped, {notFound} not found, {failed} failed",
+  "@lyricsBatchCancelled": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "notFound": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsCancelling": "Cancelling...",
+  "lyricsToolsTooltip": "Embedded / sidecar transfer",
+  "lyricsExtractEmbeddedToSidecar": "Extract embedded lyrics to sidecar",
+  "lyricsImportSidecarToEmbedded": "Embed sidecar lyrics into audio tags",
+  "lyricsTransferCompleted": "Transfer done: {transferred} converted, {skipped} skipped, {failed} failed",
+  "@lyricsTransferCompleted": {
+    "placeholders": {
+      "transferred": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsTransferCancelled": "Transfer cancelled: {transferred} converted, {skipped} skipped, {failed} failed",
+  "@lyricsTransferCancelled": {
+    "placeholders": {
+      "transferred": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSidecarDecodingError": "Sidecar file contains non-UTF-8 replacement characters; skipped embedding"
 }
 

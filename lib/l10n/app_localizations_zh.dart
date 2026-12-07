@@ -391,9 +391,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navTranscode => '转码';
 
   @override
-  String get transcodeTitle => '转码';
-
-  @override
   String get transcodeStart => '开始转码';
 
   @override
@@ -601,9 +598,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get navLyrics => '歌词';
-
-  @override
-  String get lyricsTitle => '歌词';
 
   @override
   String get lyricsSettings => '歌词设置';
@@ -860,4 +854,93 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsSourceKeepOne => '至少保留一个在线歌词源';
+
+  @override
+  String get lyricsSkipInstrumental => '跳过纯音乐';
+
+  @override
+  String get lyricsSkipInstrumentalHelp =>
+      '批量匹配时跳过标题标注为伴奏/纯音乐的曲目，并忽略平台返回的纯音乐占位歌词。';
+
+  @override
+  String get lyricsEditLocal => '查看 / 编辑本地歌词';
+
+  @override
+  String get lyricsEditorTitle => '本地歌词编辑';
+
+  @override
+  String get lyricsEditorSourceEmbedded => '内嵌歌词';
+
+  @override
+  String get lyricsEditorSourceSidecar => '外挂文件';
+
+  @override
+  String get lyricsEditorImportFile => '导入文件';
+
+  @override
+  String get lyricsEditorEmptyHint =>
+      '暂无本地歌词，可直接输入、粘贴，或点击「导入文件」加载 .lrc / .ttml。';
+
+  @override
+  String get lyricsEditorDecodingWarning => '检测到疑似非 UTF-8 乱码字符，请核对后再保存。';
+
+  @override
+  String get lyricsEditorOffsetLabel => '时间偏移 (ms)';
+
+  @override
+  String get lyricsEditorApplyOffset => '应用偏移';
+
+  @override
+  String lyricsEditorOffsetApplied(int deltaMs) {
+    return '已应用时间偏移：$deltaMs ms';
+  }
+
+  @override
+  String lyricsEditorOffsetInvalid(int maxMs) {
+    return '请输入 ±$maxMs ms 以内的整数偏移量';
+  }
+
+  @override
+  String get lyricsEditorOffsetNoSynced => '当前文本不含同步时间戳，无法应用偏移';
+
+  @override
+  String get lyricsEditorFormatAction => '格式化 / 转换';
+
+  @override
+  String get lyricsEditorSaveAction => '保存';
+
+  @override
+  String lyricsBatchCancelled(
+    int saved,
+    int skipped,
+    int notFound,
+    int failed,
+  ) {
+    return '已取消：保存 $saved，跳过 $skipped，未找到 $notFound，失败 $failed';
+  }
+
+  @override
+  String get lyricsCancelling => '正在取消...';
+
+  @override
+  String get lyricsToolsTooltip => '内嵌 / 外挂互转';
+
+  @override
+  String get lyricsExtractEmbeddedToSidecar => '提取内嵌歌词到外挂文件';
+
+  @override
+  String get lyricsImportSidecarToEmbedded => '将外挂歌词写入音频标签';
+
+  @override
+  String lyricsTransferCompleted(int transferred, int skipped, int failed) {
+    return '互转完成：成功 $transferred，跳过 $skipped，失败 $failed';
+  }
+
+  @override
+  String lyricsTransferCancelled(int transferred, int skipped, int failed) {
+    return '互转已取消：成功 $transferred，跳过 $skipped，失败 $failed';
+  }
+
+  @override
+  String get lyricsSidecarDecodingError => '外挂歌词文件含非 UTF-8 乱码，已跳过写入';
 }

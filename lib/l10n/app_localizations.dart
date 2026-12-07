@@ -830,12 +830,6 @@ abstract class AppLocalizations {
   /// **'Transcode'**
   String get navTranscode;
 
-  /// No description provided for @transcodeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Transcode'**
-  String get transcodeTitle;
-
   /// No description provided for @transcodeStart.
   ///
   /// In en, this message translates to:
@@ -1237,12 +1231,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lyrics'**
   String get navLyrics;
-
-  /// No description provided for @lyricsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Lyrics'**
-  String get lyricsTitle;
 
   /// No description provided for @lyricsSettings.
   ///
@@ -1723,6 +1711,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep at least one online source'**
   String get lyricsSourceKeepOne;
+
+  /// No description provided for @lyricsSkipInstrumental.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip instrumental tracks'**
+  String get lyricsSkipInstrumental;
+
+  /// No description provided for @lyricsSkipInstrumentalHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Skips tracks marked as instrumental/off-vocal and ignores platform placeholder instrumental lyrics during batch matching.'**
+  String get lyricsSkipInstrumentalHelp;
+
+  /// No description provided for @lyricsEditLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'View / edit local lyrics'**
+  String get lyricsEditLocal;
+
+  /// No description provided for @lyricsEditorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local lyrics'**
+  String get lyricsEditorTitle;
+
+  /// No description provided for @lyricsEditorSourceEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get lyricsEditorSourceEmbedded;
+
+  /// No description provided for @lyricsEditorSourceSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidecar'**
+  String get lyricsEditorSourceSidecar;
+
+  /// No description provided for @lyricsEditorImportFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import file'**
+  String get lyricsEditorImportFile;
+
+  /// No description provided for @lyricsEditorEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No local lyrics yet. Type or paste lyrics here, or click \"Import file\" to load an .lrc or .ttml file.'**
+  String get lyricsEditorEmptyHint;
+
+  /// No description provided for @lyricsEditorDecodingWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Possible non-UTF-8 garbled characters detected. Review the text before saving.'**
+  String get lyricsEditorDecodingWarning;
+
+  /// No description provided for @lyricsEditorOffsetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Offset (ms)'**
+  String get lyricsEditorOffsetLabel;
+
+  /// No description provided for @lyricsEditorApplyOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply offset'**
+  String get lyricsEditorApplyOffset;
+
+  /// No description provided for @lyricsEditorOffsetApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied offset: {deltaMs} ms'**
+  String lyricsEditorOffsetApplied(int deltaMs);
+
+  /// No description provided for @lyricsEditorOffsetInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an integer offset within ±{maxMs} ms'**
+  String lyricsEditorOffsetInvalid(int maxMs);
+
+  /// No description provided for @lyricsEditorOffsetNoSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'No synced timestamps found to shift'**
+  String get lyricsEditorOffsetNoSynced;
+
+  /// No description provided for @lyricsEditorFormatAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Format / Convert'**
+  String get lyricsEditorFormatAction;
+
+  /// No description provided for @lyricsEditorSaveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get lyricsEditorSaveAction;
+
+  /// No description provided for @lyricsBatchCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled: {saved} saved, {skipped} skipped, {notFound} not found, {failed} failed'**
+  String lyricsBatchCancelled(int saved, int skipped, int notFound, int failed);
+
+  /// No description provided for @lyricsCancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling...'**
+  String get lyricsCancelling;
+
+  /// No description provided for @lyricsToolsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded / sidecar transfer'**
+  String get lyricsToolsTooltip;
+
+  /// No description provided for @lyricsExtractEmbeddedToSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'Extract embedded lyrics to sidecar'**
+  String get lyricsExtractEmbeddedToSidecar;
+
+  /// No description provided for @lyricsImportSidecarToEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embed sidecar lyrics into audio tags'**
+  String get lyricsImportSidecarToEmbedded;
+
+  /// No description provided for @lyricsTransferCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer done: {transferred} converted, {skipped} skipped, {failed} failed'**
+  String lyricsTransferCompleted(int transferred, int skipped, int failed);
+
+  /// No description provided for @lyricsTransferCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer cancelled: {transferred} converted, {skipped} skipped, {failed} failed'**
+  String lyricsTransferCancelled(int transferred, int skipped, int failed);
+
+  /// No description provided for @lyricsSidecarDecodingError.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidecar file contains non-UTF-8 replacement characters; skipped embedding'**
+  String get lyricsSidecarDecodingError;
 }
 
 class _AppLocalizationsDelegate

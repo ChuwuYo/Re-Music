@@ -324,6 +324,60 @@ void main() {
       expect(tooltipWidget.message, equals(controller.text));
     },
   );
+
+  testWidgets(
+    'OverflowTextField enforces numeric integer and decimal input limits',
+    (WidgetTester tester) async {
+      final intController = TextEditingController();
+      final decimalController = TextEditingController();
+      addTearDown(intController.dispose);
+      addTearDown(decimalController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en')],
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: Column(
+              children: [
+                OverflowTextField(
+                  controller: intController,
+                  label: 'Year',
+                  isNumeric: true,
+                  maxLength: 4,
+                ),
+                OverflowTextField(
+                  controller: decimalController,
+                  label: 'BPM',
+                  isNumeric: true,
+                  allowDecimal: true,
+                  maxLength: 6,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final yearField = find.widgetWithText(TextFormField, 'Year');
+      await tester.enterText(yearField, '20a24b');
+      expect(intController.text, '2024');
+
+      final bpmField = find.widgetWithText(TextFormField, 'BPM');
+      await tester.enterText(bpmField, '128.5');
+      expect(decimalController.text, '128.5');
+
+      await tester.enterText(bpmField, '12.3.4');
+      expect(decimalController.text, '128.5');
+    },
+  );
 }
 
 class _TestAudioProvider extends AudioProvider {

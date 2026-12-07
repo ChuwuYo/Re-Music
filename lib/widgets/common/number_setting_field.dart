@@ -14,6 +14,8 @@ class NumberSettingField extends StatefulWidget {
     required this.errorText,
     required this.onSubmit,
     this.enabled = true,
+    this.maxDigits,
+    this.suffixText,
   });
 
   final String label;
@@ -21,6 +23,8 @@ class NumberSettingField extends StatefulWidget {
   final String errorText;
   final bool Function(String text) onSubmit;
   final bool enabled;
+  final int? maxDigits;
+  final String? suffixText;
 
   @override
   State<NumberSettingField> createState() => _NumberSettingFieldState();
@@ -56,13 +60,18 @@ class _NumberSettingFieldState extends State<NumberSettingField> {
         controller: _controller,
         enabled: widget.enabled,
         keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          if (widget.maxDigits != null)
+            LengthLimitingTextInputFormatter(widget.maxDigits),
+        ],
         onSubmitted: widget.enabled ? _submit : null,
         onChanged: (_) {
           if (_error != null) setState(() => _error = null);
         },
         decoration: InputDecoration(
           labelText: widget.label,
+          suffixText: widget.suffixText,
           errorText: _error,
           filled: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 5.0),

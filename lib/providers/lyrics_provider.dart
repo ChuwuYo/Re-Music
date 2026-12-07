@@ -19,12 +19,30 @@ class LyricBatchSummary {
     required this.skipped,
     required this.notFound,
     required this.failed,
+    this.cancelled = false,
   });
 
   final int saved;
   final int skipped;
   final int notFound;
   final int failed;
+  final bool cancelled;
+}
+
+/// 批量内嵌 ↔ 外挂歌词互转统计。
+@immutable
+class LyricTransferSummary {
+  const LyricTransferSummary({
+    required this.transferred,
+    required this.skipped,
+    required this.failed,
+    this.cancelled = false,
+  });
+
+  final int transferred;
+  final int skipped;
+  final int failed;
+  final bool cancelled;
 }
 
 /// 歌词工作台状态与业务逻辑 Provider。
@@ -38,6 +56,12 @@ class LyricsProvider with ChangeNotifier {
   final bool _ownsRepository;
   final LyricsIoService _ioService;
 
+  static final RegExp _instrumentalTitlePattern = RegExp(
+    r'(?:[\(\[（【]\s*(?:instrumental|off[\s-]?vocal|inst\.?|karaoke|伴奏|纯音乐|无人声)\s*[\)\]）】]'
+    r'|(?:\s+-\s+|\s+)(?:instrumental|off[\s-]?vocal|inst\.?|伴奏|纯音乐)$)',
+    caseSensitive: false,
+  );
+
   // ── 持久化设置 ────────────────────────────────────────────────────────
   LyricSaveTarget _saveTarget = AppConstants.defaultLyricSaveTarget;
   LyricOutputFormat _outputFormat = AppConstants.defaultLyricOutputFormat;
@@ -49,6 +73,7 @@ class LyricsProvider with ChangeNotifier {
   LyricConflictPolicy _conflictPolicy = AppConstants.defaultLyricConflictPolicy;
   bool _includeMetadataHeaders =
       AppConstants.defaultLyricIncludeMetadataHeaders;
+  bool _skipInstrumental = AppConstants.defaultLyricSkipInstrumental;
   List<LyricSourceId> _enabledSources = List<LyricSourceId>.from(
     AppConstants.defaultLyricSourceOrder,
   );
@@ -58,9 +83,18 @@ class LyricsProvider with ChangeNotifier {
 
   // ── 运行时状态（不持久化） ────────────────────────────────────────────
   final List<LyricTaskItem> _items = [];
+  List<LyricTaskItem>? _cachedDisplayItems;
   bool _isBusy = false;
+  bool _isCancellableTask = false;
+  bool _cancelRequested = false;
   double _progress = 0.0;
   bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    _cachedDisplayItems = null;
+    super.notifyListeners();
+  }
 
   void _safeNotifyListeners() {
     if (!_disposed) {
@@ -78,6 +112,7 @@ class LyricsProvider with ChangeNotifier {
       List<LyricTrackType>.unmodifiable(_trackOrder);
   LyricConflictPolicy get conflictPolicy => _conflictPolicy;
   bool get includeMetadataHeaders => _includeMetadataHeaders;
+  bool get skipInstrumental => _skipInstrumental;
   List<LyricSourceId> get enabledSources =>
       List<LyricSourceId>.unmodifiable(_enabledSources);
   LyricItemFilter get filter => _filter;
@@ -85,6 +120,8 @@ class LyricsProvider with ChangeNotifier {
   bool get sortAscending => _sortAscending;
 
   bool get isBusy => _isBusy;
+  bool get canCancel => _isBusy && _isCancellableTask && !_cancelRequested;
+  bool get isCancelling => _cancelRequested;
   double get progress => _progress;
   int get totalFilesCount => _items.length;
   List<LyricTaskItem> get items => List<LyricTaskItem>.unmodifiable(_items);
@@ -99,9 +136,11 @@ class LyricsProvider with ChangeNotifier {
   bool get canStart => !_isBusy && _items.isNotEmpty;
 
   List<LyricTaskItem> get displayItems {
+    final cached = _cachedDisplayItems;
+    if (cached != null) return cached;
     final filtered = _items.where(_matchesFilter).toList();
     filtered.sort(_compareItems);
-    return filtered;
+    return _cachedDisplayItems = List<LyricTaskItem>.unmodifiable(filtered);
   }
 
   ListState get listState =>
@@ -154,6 +193,19 @@ class LyricsProvider with ChangeNotifier {
     if (_includeMetadataHeaders == value) return;
     _includeMetadataHeaders = value;
     notifyListeners();
+  }
+
+  void setSkipInstrumental(bool value) {
+    if (_skipInstrumental == value) return;
+    _skipInstrumental = value;
+    notifyListeners();
+  }
+
+  /// 请求取消当前进行中的批量匹配或互转任务。
+  void cancelBatch() {
+    if (!canCancel || _disposed) return;
+    _cancelRequested = true;
+    _safeNotifyListeners();
   }
 
   void setEnabledSources(Iterable<LyricSourceId> sources) {
@@ -324,11 +376,14 @@ class LyricsProvider with ChangeNotifier {
       outputFormat: _outputFormat,
       formatOptions: formatOptions,
       conflictPolicy: _conflictPolicy,
+      skipInstrumental: _skipInstrumental,
       enabledSources: List<LyricSourceId>.unmodifiable(_enabledSources),
     );
     final targetPaths = [for (final item in _items) item.filePath];
 
     _isBusy = true;
+    _isCancellableTask = true;
+    _cancelRequested = false;
     _progress = 0.0;
     _safeNotifyListeners();
 
@@ -337,12 +392,16 @@ class LyricsProvider with ChangeNotifier {
     var notFound = 0;
     var failed = 0;
     var completed = 0;
+    var wasCancelled = false;
     final total = targetPaths.length;
 
     try {
       const concurrency = AppConstants.lyricBatchConcurrency;
       for (var offset = 0; offset < total; offset += concurrency) {
-        if (_disposed) break;
+        if (_disposed || _cancelRequested) {
+          wasCancelled = _cancelRequested;
+          break;
+        }
         final end = (offset + concurrency).clamp(0, total);
         final slicePaths = targetPaths.sublist(offset, end);
         await Future.wait(
@@ -363,14 +422,22 @@ class LyricsProvider with ChangeNotifier {
                   LyricItemStatus.searching:
                 break;
             }
-            completed++;
-            _progress = completed / total;
+            if (outcome != LyricItemStatus.idle) {
+              completed++;
+              _progress = completed / total;
+            }
             _safeNotifyListeners();
           }),
         );
+        if (_cancelRequested) {
+          wasCancelled = true;
+          break;
+        }
       }
     } finally {
       _isBusy = false;
+      _isCancellableTask = false;
+      _cancelRequested = false;
       _progress = 0.0;
       _safeNotifyListeners();
     }
@@ -380,6 +447,7 @@ class LyricsProvider with ChangeNotifier {
       skipped: skipped,
       notFound: notFound,
       failed: failed,
+      cancelled: wasCancelled,
     );
   }
 
@@ -387,10 +455,13 @@ class LyricsProvider with ChangeNotifier {
     String filePath,
     _LyricOperationConfig config,
   ) async {
+    if (_disposed || _cancelRequested) return LyricItemStatus.idle;
     final index = _items.indexWhere((item) => item.filePath == filePath);
     if (index < 0 || _disposed) return LyricItemStatus.skipped;
     final item = _items[index];
-    if (_shouldSkip(item, config.conflictPolicy)) {
+    if (_shouldSkip(item, config.conflictPolicy) ||
+        (config.skipInstrumental &&
+            _isLikelyInstrumentalTitle(item.displayTitle))) {
       _items[index] = item.copyWith(
         status: LyricItemStatus.skipped,
         clearErrorMessage: true,
@@ -417,6 +488,16 @@ class LyricsProvider with ChangeNotifier {
         preferVerbatim: config.outputFormat != LyricOutputFormat.lineLrc,
       );
       if (_disposed) return LyricItemStatus.idle;
+      if (_cancelRequested) {
+        final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+        if (currentIndex >= 0 &&
+            _items[currentIndex].status == LyricItemStatus.searching) {
+          _items[currentIndex] = _items[currentIndex].copyWith(
+            status: LyricItemStatus.idle,
+          );
+        }
+        return LyricItemStatus.idle;
+      }
       if (match == null || match.document == null || match.document!.isEmpty) {
         final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
         if (currentIndex >= 0) {
@@ -428,6 +509,20 @@ class LyricsProvider with ChangeNotifier {
           );
         }
         return LyricItemStatus.notFound;
+      }
+      if (config.skipInstrumental &&
+          match.document!.isInstrumentalPlaceholder) {
+        final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+        if (currentIndex >= 0) {
+          _items[currentIndex] = _items[currentIndex].copyWith(
+            status: LyricItemStatus.skipped,
+            clearMatchedSource: true,
+            clearMatchedScore: true,
+            clearFetchedDocument: true,
+            clearErrorMessage: true,
+          );
+        }
+        return LyricItemStatus.skipped;
       }
 
       await _writeAndRecord(
@@ -450,6 +545,12 @@ class LyricsProvider with ChangeNotifier {
       }
       return LyricItemStatus.error;
     }
+  }
+
+  static bool _isLikelyInstrumentalTitle(String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return false;
+    return _instrumentalTitlePattern.hasMatch(trimmed);
   }
 
   bool _shouldSkip(LyricTaskItem item, LyricConflictPolicy policy) {
@@ -545,6 +646,7 @@ class LyricsProvider with ChangeNotifier {
       outputFormat: _outputFormat,
       formatOptions: formatOptions,
       conflictPolicy: _conflictPolicy,
+      skipInstrumental: _skipInstrumental,
       enabledSources: List<LyricSourceId>.unmodifiable(_enabledSources),
     );
     _isBusy = true;
@@ -561,6 +663,355 @@ class LyricsProvider with ChangeNotifier {
       _isBusy = false;
       _safeNotifyListeners();
     }
+  }
+
+  // ── 本地歌词查看、离线编辑、时间偏移与内嵌↔外挂互转 ───────────────────
+  Future<LocalLyricInspection> inspectItemLyrics(String filePath) {
+    return _ioService.inspectLocalLyrics(filePath);
+  }
+
+  Future<({String text, bool hasDecodingWarning})> readExternalLyricFile(
+    String filePath,
+  ) {
+    return _ioService.readLyricFile(filePath);
+  }
+
+  LyricSyncType classifyLyricsText(String rawText) {
+    return LyricParser.classifySyncType(rawText);
+  }
+
+  /// 探测文本最匹配的输出格式（TTML 保持 TTML，其余沿用当前设置或方括号逐字 LRC）。
+  LyricOutputFormat detectPreferredOutputFormat(String rawText) {
+    if (LyricParser.detectFormat(rawText) == LyricFormat.ttml) {
+      return LyricOutputFormat.ttml;
+    }
+    return _outputFormat == LyricOutputFormat.ttml
+        ? LyricOutputFormat.verbatimLrc
+        : _outputFormat;
+  }
+
+  /// 对本地原始歌词文本应用整体时间轴偏移（毫秒），返回重排后的字符串。
+  /// 纯文本或无法解析的空文本保持原样返回。
+  String shiftRawLyricsText(
+    String rawText,
+    int deltaMs, {
+    LyricTaskItem? item,
+    LyricOutputFormat? outputFormat,
+  }) {
+    if (deltaMs == 0 || rawText.trim().isEmpty) return rawText;
+    final parsed = LyricParser.parse(rawText);
+    if (parsed.isEmpty ||
+        parsed.syncType == LyricSyncType.none ||
+        parsed.syncType == LyricSyncType.plain) {
+      return rawText;
+    }
+    final shifted = parsed.shiftTimestamps(deltaMs);
+    final resolvedFormat =
+        outputFormat ??
+        (parsed.metadata.rawFormat == LyricFormat.ttml
+            ? LyricOutputFormat.ttml
+            : (_outputFormat == LyricOutputFormat.ttml
+                  ? LyricOutputFormat.verbatimLrc
+                  : _outputFormat));
+    final enriched = _enrichDocumentMetadata(shifted, item: item);
+    return LyricFormatter.format(
+      enriched,
+      options: formatOptions.copyWith(outputFormat: resolvedFormat),
+    );
+  }
+
+  /// 将本地原始歌词文本按目标导出格式与当前排版设置重新格式化。
+  String formatRawLyricsText(
+    String rawText, {
+    LyricTaskItem? item,
+    LyricOutputFormat? outputFormat,
+  }) {
+    if (rawText.trim().isEmpty) return rawText;
+    final parsed = LyricParser.parse(rawText);
+    if (parsed.isEmpty) return rawText;
+    final enriched = _enrichDocumentMetadata(parsed, item: item);
+    return LyricFormatter.format(
+      enriched,
+      options: formatOptions.copyWith(
+        outputFormat: outputFormat ?? _outputFormat,
+      ),
+    );
+  }
+
+  /// 将离线编辑或导入后的歌词文本写回指定载体（不触发联网，保留用户编辑原文）。
+  Future<bool> saveRawLyricsToItem(
+    String filePath,
+    String text, {
+    LyricSaveTarget? saveTarget,
+    LyricOutputFormat? outputFormat,
+  }) async {
+    if (_isBusy || _disposed) return false;
+    if (text.trim().isEmpty) return false;
+    final initialIndex = _items.indexWhere((item) => item.filePath == filePath);
+    if (initialIndex < 0) return false;
+
+    final target = saveTarget ?? _saveTarget;
+    final isTtmlContent = LyricParser.detectFormat(text) == LyricFormat.ttml;
+    final formatForExtension =
+        outputFormat ??
+        (isTtmlContent
+            ? LyricOutputFormat.ttml
+            : (_outputFormat == LyricOutputFormat.ttml
+                  ? LyricOutputFormat.verbatimLrc
+                  : _outputFormat));
+
+    _isBusy = true;
+    _safeNotifyListeners();
+    try {
+      final writtenSidecar = await _ioService.writeLyrics(
+        audioFilePath: filePath,
+        formattedText: text,
+        saveTarget: target,
+        outputFormat: formatForExtension,
+      );
+      if (_disposed) return false;
+      final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+      if (currentIndex < 0) return false;
+
+      final current = _items[currentIndex];
+      final writesEmbedded =
+          target == LyricSaveTarget.embedded || target == LyricSaveTarget.both;
+      final classified = LyricParser.classifySyncType(text);
+      final persistedSyncType = classified == LyricSyncType.none
+          ? LyricSyncType.plain
+          : classified;
+
+      _items[currentIndex] = current.copyWith(
+        localSyncType: persistedSyncType,
+        hasEmbeddedLyric: current.hasEmbeddedLyric || writesEmbedded,
+        sidecarPath: writtenSidecar ?? current.sidecarPath,
+        existingLyricsText: text,
+        hasDecodingWarning: false,
+        status: LyricItemStatus.saved,
+        clearMatchedSource: true,
+        clearMatchedScore: true,
+        clearFetchedDocument: true,
+        clearErrorMessage: true,
+      );
+      return true;
+    } finally {
+      _isBusy = false;
+      _safeNotifyListeners();
+    }
+  }
+
+  /// 批量将已有内嵌歌词提取为同目录外挂文件，或将已有外挂文件写入音频内嵌标签。
+  Future<LyricTransferSummary> batchTransferLyrics(
+    LyricTransferDirection direction,
+  ) async {
+    if (!canStart || _disposed) {
+      return const LyricTransferSummary(transferred: 0, skipped: 0, failed: 0);
+    }
+
+    final policy = _conflictPolicy;
+    final targetPaths = [for (final item in _items) item.filePath];
+
+    _isBusy = true;
+    _isCancellableTask = true;
+    _cancelRequested = false;
+    _progress = 0.0;
+    _safeNotifyListeners();
+
+    var transferred = 0;
+    var skipped = 0;
+    var failed = 0;
+    var completed = 0;
+    var wasCancelled = false;
+    final total = targetPaths.length;
+
+    try {
+      for (final filePath in targetPaths) {
+        if (_disposed || _cancelRequested) {
+          wasCancelled = _cancelRequested;
+          break;
+        }
+        final outcome = await _transferSingleItem(filePath, direction, policy);
+        if (_disposed) break;
+        switch (outcome) {
+          case LyricItemStatus.saved:
+            transferred++;
+          case LyricItemStatus.skipped:
+            skipped++;
+          case LyricItemStatus.error:
+            failed++;
+          case LyricItemStatus.idle ||
+              LyricItemStatus.scanning ||
+              LyricItemStatus.searching ||
+              LyricItemStatus.notFound:
+            break;
+        }
+        if (outcome != LyricItemStatus.idle) {
+          completed++;
+          _progress = completed / total;
+        }
+        _safeNotifyListeners();
+        if (_cancelRequested) {
+          wasCancelled = true;
+          break;
+        }
+      }
+    } finally {
+      _isBusy = false;
+      _isCancellableTask = false;
+      _cancelRequested = false;
+      _progress = 0.0;
+      _safeNotifyListeners();
+    }
+
+    return LyricTransferSummary(
+      transferred: transferred,
+      skipped: skipped,
+      failed: failed,
+      cancelled: wasCancelled,
+    );
+  }
+
+  Future<LyricItemStatus> _transferSingleItem(
+    String filePath,
+    LyricTransferDirection direction,
+    LyricConflictPolicy policy,
+  ) async {
+    final index = _items.indexWhere((item) => item.filePath == filePath);
+    if (index < 0 || _disposed) return LyricItemStatus.skipped;
+
+    try {
+      if (_disposed || _cancelRequested) return LyricItemStatus.idle;
+      final inspection = await _ioService.inspectLocalLyrics(filePath);
+      if (_disposed || _cancelRequested) return LyricItemStatus.idle;
+      final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+      if (currentIndex < 0) return LyricItemStatus.skipped;
+      final current = _items[currentIndex];
+
+      if (direction == LyricTransferDirection.embeddedToSidecar) {
+        final embedded = inspection.embeddedText;
+        if (embedded == null || embedded.trim().isEmpty) {
+          _items[currentIndex] = current.copyWith(
+            status: LyricItemStatus.skipped,
+            clearErrorMessage: true,
+          );
+          return LyricItemStatus.skipped;
+        }
+        final existingSidecar = inspection.sidecarText;
+        if (_shouldSkipTargetText(existingSidecar, policy)) {
+          _items[currentIndex] = current.copyWith(
+            status: LyricItemStatus.skipped,
+            clearErrorMessage: true,
+          );
+          return LyricItemStatus.skipped;
+        }
+        final sidecarFormat =
+            LyricParser.detectFormat(embedded) == LyricFormat.ttml
+            ? LyricOutputFormat.ttml
+            : LyricOutputFormat.verbatimLrc;
+        final writtenSidecar = await _ioService.writeLyrics(
+          audioFilePath: filePath,
+          formattedText: embedded,
+          saveTarget: LyricSaveTarget.sidecar,
+          outputFormat: sidecarFormat,
+        );
+        if (_disposed) return LyricItemStatus.idle;
+        final afterIndex = _items.indexWhere((e) => e.filePath == filePath);
+        if (afterIndex >= 0) {
+          final latest = _items[afterIndex];
+          final classified = LyricParser.classifySyncType(embedded);
+          final sync = classified == LyricSyncType.none
+              ? LyricSyncType.plain
+              : classified;
+          _items[afterIndex] = latest.copyWith(
+            hasEmbeddedLyric: true,
+            localSyncType: sync,
+            sidecarPath: writtenSidecar ?? latest.sidecarPath,
+            existingLyricsText: embedded,
+            hasDecodingWarning: false,
+            status: LyricItemStatus.saved,
+            clearErrorMessage: true,
+          );
+        }
+        return LyricItemStatus.saved;
+      } else {
+        final sidecar = inspection.sidecarText;
+        if (sidecar == null || sidecar.trim().isEmpty) {
+          _items[currentIndex] = current.copyWith(
+            status: LyricItemStatus.skipped,
+            clearErrorMessage: true,
+          );
+          return LyricItemStatus.skipped;
+        }
+        if (inspection.hasDecodingWarning) {
+          _items[currentIndex] = current.copyWith(
+            hasDecodingWarning: true,
+            status: LyricItemStatus.error,
+            errorMessage: AppConstants.errorLyricDecodingWarning,
+          );
+          return LyricItemStatus.error;
+        }
+        if (_shouldSkipTargetText(inspection.embeddedText, policy)) {
+          _items[currentIndex] = current.copyWith(
+            status: LyricItemStatus.skipped,
+            clearErrorMessage: true,
+          );
+          return LyricItemStatus.skipped;
+        }
+        await _ioService.writeLyrics(
+          audioFilePath: filePath,
+          formattedText: sidecar,
+          saveTarget: LyricSaveTarget.embedded,
+          outputFormat: LyricParser.detectFormat(sidecar) == LyricFormat.ttml
+              ? LyricOutputFormat.ttml
+              : LyricOutputFormat.verbatimLrc,
+        );
+        if (_disposed) return LyricItemStatus.idle;
+        final afterIndex = _items.indexWhere((e) => e.filePath == filePath);
+        if (afterIndex >= 0) {
+          final latest = _items[afterIndex];
+          final classified = LyricParser.classifySyncType(sidecar);
+          final sync = classified == LyricSyncType.none
+              ? LyricSyncType.plain
+              : classified;
+          _items[afterIndex] = latest.copyWith(
+            hasEmbeddedLyric: true,
+            localSyncType: sync,
+            existingLyricsText: sidecar,
+            hasDecodingWarning: false,
+            status: LyricItemStatus.saved,
+            clearErrorMessage: true,
+          );
+        }
+        return LyricItemStatus.saved;
+      }
+    } catch (error) {
+      if (!_disposed) {
+        final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+        if (currentIndex >= 0) {
+          _items[currentIndex] = _items[currentIndex].copyWith(
+            status: LyricItemStatus.error,
+            errorMessage: '$error',
+          );
+        }
+      }
+      return LyricItemStatus.error;
+    }
+  }
+
+  static bool _shouldSkipTargetText(
+    String? existingTargetText,
+    LyricConflictPolicy policy,
+  ) {
+    if (existingTargetText == null || existingTargetText.trim().isEmpty) {
+      return false;
+    }
+    return switch (policy) {
+      LyricConflictPolicy.overwrite => false,
+      LyricConflictPolicy.skipExisting => true,
+      LyricConflictPolicy.skipVerbatim =>
+        LyricParser.classifySyncType(existingTargetText) ==
+            LyricSyncType.verbatim,
+    };
   }
 
   Future<bool> _writeAndRecord(
@@ -606,6 +1057,7 @@ class LyricsProvider with ChangeNotifier {
       hasEmbeddedLyric: current.hasEmbeddedLyric || writesEmbedded,
       sidecarPath: writtenSidecar ?? current.sidecarPath,
       existingLyricsText: formatted,
+      hasDecodingWarning: false,
       status: LyricItemStatus.saved,
       matchedSource: sourceId,
       matchedScore: score,
@@ -662,6 +1114,7 @@ class _LyricOperationConfig {
     required this.outputFormat,
     required this.formatOptions,
     required this.conflictPolicy,
+    required this.skipInstrumental,
     required this.enabledSources,
   });
 
@@ -669,5 +1122,6 @@ class _LyricOperationConfig {
   final LyricOutputFormat outputFormat;
   final LyricFormatOptions formatOptions;
   final LyricConflictPolicy conflictPolicy;
+  final bool skipInstrumental;
   final List<LyricSourceId> enabledSources;
 }

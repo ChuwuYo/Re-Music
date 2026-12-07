@@ -177,7 +177,6 @@
   },
   "artistSeparatorKeepOne": "至少需要保留一个分隔符",
   "navTranscode": "转码",
-  "transcodeTitle": "转码",
   "transcodeStart": "开始转码",
   "transcodeCompleted": "完成！成功处理 {count} 个文件",
   "@transcodeCompleted": {
@@ -266,7 +265,6 @@
   "transcodeNoMatchSubtitle": "请调整筛选条件后再查看",
   "transcodeSettings": "转码设置",
   "navLyrics": "歌词",
-  "lyricsTitle": "歌词",
   "lyricsSettings": "歌词设置",
   "lyricsStartMatch": "开始匹配",
   "lyricsEmptyTitle": "添加音频文件以检查或获取歌词",
@@ -383,6 +381,86 @@
   "lyricsSourceAmll": "AMLL-TTML-DB",
   "lyricsSourceMoveUp": "上移优先级",
   "lyricsSourceMoveDown": "下移优先级",
-  "lyricsSourceKeepOne": "至少保留一个在线歌词源"
+  "lyricsSourceKeepOne": "至少保留一个在线歌词源",
+  "lyricsSkipInstrumental": "跳过纯音乐",
+  "lyricsSkipInstrumentalHelp": "批量匹配时跳过标题标注为伴奏/纯音乐的曲目，并忽略平台返回的纯音乐占位歌词。",
+  "lyricsEditLocal": "查看 / 编辑本地歌词",
+  "lyricsEditorTitle": "本地歌词编辑",
+  "lyricsEditorSourceEmbedded": "内嵌歌词",
+  "lyricsEditorSourceSidecar": "外挂文件",
+  "lyricsEditorImportFile": "导入文件",
+  "lyricsEditorEmptyHint": "暂无本地歌词，可直接输入、粘贴，或点击「导入文件」加载 .lrc / .ttml。",
+  "lyricsEditorDecodingWarning": "检测到疑似非 UTF-8 乱码字符，请核对后再保存。",
+  "lyricsEditorOffsetLabel": "时间偏移 (ms)",
+  "lyricsEditorApplyOffset": "应用偏移",
+  "lyricsEditorOffsetApplied": "已应用时间偏移：{deltaMs} ms",
+  "@lyricsEditorOffsetApplied": {
+    "placeholders": {
+      "deltaMs": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsEditorOffsetInvalid": "请输入 ±{maxMs} ms 以内的整数偏移量",
+  "@lyricsEditorOffsetInvalid": {
+    "placeholders": {
+      "maxMs": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsEditorOffsetNoSynced": "当前文本不含同步时间戳，无法应用偏移",
+  "lyricsEditorFormatAction": "格式化 / 转换",
+  "lyricsEditorSaveAction": "保存",
+  "lyricsBatchCancelled": "已取消：保存 {saved}，跳过 {skipped}，未找到 {notFound}，失败 {failed}",
+  "@lyricsBatchCancelled": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "notFound": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsCancelling": "正在取消...",
+  "lyricsToolsTooltip": "内嵌 / 外挂互转",
+  "lyricsExtractEmbeddedToSidecar": "提取内嵌歌词到外挂文件",
+  "lyricsImportSidecarToEmbedded": "将外挂歌词写入音频标签",
+  "lyricsTransferCompleted": "互转完成：成功 {transferred}，跳过 {skipped}，失败 {failed}",
+  "@lyricsTransferCompleted": {
+    "placeholders": {
+      "transferred": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsTransferCancelled": "互转已取消：成功 {transferred}，跳过 {skipped}，失败 {failed}",
+  "@lyricsTransferCancelled": {
+    "placeholders": {
+      "transferred": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSidecarDecodingError": "外挂歌词文件含非 UTF-8 乱码，已跳过写入"
 }
 

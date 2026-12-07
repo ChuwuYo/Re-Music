@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/lyrics_provider.dart';
 import '../common/floating_panel_surface.dart';
@@ -19,14 +18,22 @@ class LyricsBottomPanel extends StatelessWidget {
       final summary = await provider.startBatchFetch();
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context)!;
+      final message = summary.cancelled
+          ? l10n.lyricsBatchCancelled(
+              summary.saved,
+              summary.skipped,
+              summary.notFound,
+              summary.failed,
+            )
+          : l10n.lyricsBatchCompleted(
+              summary.saved,
+              summary.skipped,
+              summary.notFound,
+              summary.failed,
+            );
       BragiMintSnackBar.showFloating(
         context,
-        message: l10n.lyricsBatchCompleted(
-          summary.saved,
-          summary.skipped,
-          summary.notFound,
-          summary.failed,
-        ),
+        message: message,
         adaptiveHorizontalMargin: true,
       );
     } catch (error) {
@@ -46,35 +53,24 @@ class LyricsBottomPanel extends StatelessWidget {
       builder: (context, provider, child) {
         if (provider.isBusy) {
           return FloatingProgressPanel(
-            label: l10n.lyricsProgress((provider.progress * 100).round()),
+            label: provider.isCancelling
+                ? l10n.lyricsCancelling
+                : l10n.lyricsProgress((provider.progress * 100).round()),
             progress: provider.progress <= 0 ? null : provider.progress,
+            onCancel: provider.canCancel
+                ? context.read<LyricsProvider>().cancelBatch
+                : null,
+            cancelTooltip: l10n.cancel,
           );
         }
 
-        return FloatingPanelSurface(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMedium,
-              vertical: AppConstants.spacingMediumSmall,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n.lyricsTotalFiles(provider.totalFilesCount),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(width: AppConstants.spacingMedium),
-                FilledButton.icon(
-                  onPressed: provider.canStart
-                      ? () => _handleBatchFetch(context, provider)
-                      : null,
-                  icon: const Icon(Icons.lyrics_outlined),
-                  label: Text(l10n.lyricsStartMatch),
-                ),
-              ],
-            ),
-          ),
+        return FloatingActionPanel(
+          countLabel: l10n.lyricsTotalFiles(provider.totalFilesCount),
+          actionIcon: Icons.lyrics_outlined,
+          actionLabel: l10n.lyricsStartMatch,
+          onPressed: provider.canStart
+              ? () => _handleBatchFetch(context, provider)
+              : null,
         );
       },
     );

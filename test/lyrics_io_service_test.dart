@@ -57,6 +57,20 @@ void main() {
         );
         expect(utf16Result.syncType, LyricSyncType.line);
         expect(utf16Result.sidecarPath, p.join(dir.path, 'utf16.lrc'));
+        expect(utf16Result.hasDecodingWarning, isFalse);
+        expect(utf16Result.sidecarText, lrcText);
+
+        // UTF-8 BOM stripped cleanly without warning
+        final utf8BomFile = File(p.join(dir.path, 'bom.lrc'));
+        await utf8BomFile.writeAsBytes([
+          0xEF,
+          0xBB,
+          0xBF,
+          ...utf8.encode('[00:01.00]你好'),
+        ]);
+        final bomLoaded = await service.readLyricFile(utf8BomFile.path);
+        expect(bomLoaded.text, '[00:01.00]你好');
+        expect(bomLoaded.hasDecodingWarning, isFalse);
 
         // Legacy GBK / invalid UTF-8 bytes
         final gbkAudio = p.join(dir.path, 'gbk.mp3');
@@ -69,6 +83,13 @@ void main() {
         );
         expect(gbkResult.syncType, LyricSyncType.line);
         expect(gbkResult.sidecarPath, p.join(dir.path, 'gbk.lrc'));
+        expect(gbkResult.hasDecodingWarning, isTrue);
+
+        // Odd-length UTF-16 LE triggers decoding warning
+        final oddUtf16File = File(p.join(dir.path, 'odd_utf16.lrc'));
+        await oddUtf16File.writeAsBytes([...utf16Bytes, 0x41]);
+        final oddLoaded = await service.readLyricFile(oddUtf16File.path);
+        expect(oddLoaded.hasDecodingWarning, isTrue);
       },
     );
 

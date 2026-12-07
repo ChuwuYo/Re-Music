@@ -16,6 +16,7 @@ class SmartMenuAnchor extends StatefulWidget {
   final List<String>? widthEstimationLabels;
   final bool useFilledButton;
   final ButtonStyle? buttonStyle;
+  final bool enabled;
 
   const SmartMenuAnchor({
     super.key,
@@ -27,6 +28,7 @@ class SmartMenuAnchor extends StatefulWidget {
     this.widthEstimationLabels,
     this.useFilledButton = true,
     this.buttonStyle,
+    this.enabled = true,
   });
 
   @override
@@ -39,6 +41,14 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
   double? _calculatedMenuWidth;
   List<String>? _lastWidthLabels;
   Locale? _lastLocale;
+
+  @override
+  void didUpdateWidget(covariant SmartMenuAnchor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _controller.isOpen) {
+      _controller.close();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,10 +83,11 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
             : null,
       ),
       builder: (context, controller, child) {
+        final onPressed = widget.enabled ? () => _handlePressed(context) : null;
         if (widget.useFilledButton) {
           return IconButton.filledTonal(
             key: _buttonKey,
-            onPressed: () => _handlePressed(context),
+            onPressed: onPressed,
             icon: widget.icon,
             tooltip: widget.tooltip,
             style: widget.buttonStyle,
@@ -84,7 +95,7 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
         } else {
           return IconButton(
             key: _buttonKey,
-            onPressed: () => _handlePressed(context),
+            onPressed: onPressed,
             icon: widget.icon,
             tooltip: widget.tooltip,
             style: widget.buttonStyle,

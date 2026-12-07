@@ -65,6 +65,7 @@ void main() async {
     lyricsProvider.setIncludeMetadataHeaders(
       settings.lyricIncludeMetadataHeaders,
     );
+    lyricsProvider.setSkipInstrumental(settings.lyricSkipInstrumental);
     lyricsProvider.setEnabledSources(settings.lyricEnabledSources);
     lyricsProvider.setFilter(settings.lyricFilter);
     lyricsProvider.setSortCriteria(settings.lyricSortCriteria);
@@ -105,6 +106,7 @@ void main() async {
       lyricTrackOrder: lyricsProvider.trackOrder,
       lyricConflictPolicy: lyricsProvider.conflictPolicy,
       lyricIncludeMetadataHeaders: lyricsProvider.includeMetadataHeaders,
+      lyricSkipInstrumental: lyricsProvider.skipInstrumental,
       lyricEnabledSources: lyricsProvider.enabledSources,
       lyricFilter: lyricsProvider.filter,
       lyricSortCriteria: lyricsProvider.sortCriteria,

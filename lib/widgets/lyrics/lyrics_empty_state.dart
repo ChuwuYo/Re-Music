@@ -26,7 +26,7 @@ class LyricsNoMatchState extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return ListStateMessage(
-      icon: Icons.filter_list_off,
+      icon: Icons.filter_alt_off_outlined,
       iconSize: AppConstants.iconSizeExtraLarge,
       title: l10n.lyricsNoMatchTitle,
       subtitle: l10n.lyricsNoMatchSubtitle,

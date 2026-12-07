@@ -56,6 +56,7 @@ class LrclibLyricsSource extends LyricsSource {
     final candidates = <LyricCandidate>[];
     for (final item in decoded) {
       if (item is! Map<String, dynamic>) continue;
+      if (item['instrumental'] == true) continue;
       final rawSynced = item['syncedLyrics'];
       final rawPlain = item['plainLyrics'];
       final synced = rawSynced is String ? rawSynced.trim() : '';
@@ -130,6 +131,7 @@ class LrclibLyricsSource extends LyricsSource {
         utf8.decode(response.bodyBytes, allowMalformed: true),
       );
       if (decoded is! Map<String, dynamic>) return null;
+      if (decoded['instrumental'] == true) return null;
       final rawSynced = decoded['syncedLyrics'];
       final rawPlain = decoded['plainLyrics'];
       raw =

@@ -17,6 +17,7 @@ class LyricTaskItem {
     this.hasEmbeddedLyric = false,
     this.sidecarPath,
     this.existingLyricsText,
+    this.hasDecodingWarning = false,
     this.status = LyricItemStatus.idle,
     this.matchedSource,
     this.matchedScore,
@@ -35,6 +36,7 @@ class LyricTaskItem {
   final bool hasEmbeddedLyric;
   final String? sidecarPath;
   final String? existingLyricsText;
+  final bool hasDecodingWarning;
 
   final LyricItemStatus status;
   final LyricSourceId? matchedSource;
@@ -67,6 +69,7 @@ class LyricTaskItem {
     bool clearSidecarPath = false,
     String? existingLyricsText,
     bool clearExistingLyricsText = false,
+    bool? hasDecodingWarning,
     LyricItemStatus? status,
     LyricSourceId? matchedSource,
     bool clearMatchedSource = false,
@@ -90,6 +93,7 @@ class LyricTaskItem {
       existingLyricsText: clearExistingLyricsText
           ? null
           : (existingLyricsText ?? this.existingLyricsText),
+      hasDecodingWarning: hasDecodingWarning ?? this.hasDecodingWarning,
       status: status ?? this.status,
       matchedSource: clearMatchedSource
           ? null
@@ -120,6 +124,7 @@ class LyricTaskItem {
             other.hasEmbeddedLyric == hasEmbeddedLyric &&
             other.sidecarPath == sidecarPath &&
             other.existingLyricsText == existingLyricsText &&
+            other.hasDecodingWarning == hasDecodingWarning &&
             other.status == status &&
             other.matchedSource == matchedSource &&
             other.matchedScore == matchedScore &&
@@ -139,6 +144,7 @@ class LyricTaskItem {
     hasEmbeddedLyric,
     sidecarPath,
     existingLyricsText,
+    hasDecodingWarning,
     status,
     matchedSource,
     matchedScore,

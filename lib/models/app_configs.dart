@@ -36,6 +36,7 @@ class AppConfigs {
   final List<LyricTrackType> lyricTrackOrder;
   final LyricConflictPolicy lyricConflictPolicy;
   final bool lyricIncludeMetadataHeaders;
+  final bool lyricSkipInstrumental;
   final List<LyricSourceId> lyricEnabledSources;
   final LyricItemFilter lyricFilter;
   final String lyricSortCriteria;
@@ -75,6 +76,7 @@ class AppConfigs {
     this.lyricConflictPolicy = AppConstants.defaultLyricConflictPolicy,
     this.lyricIncludeMetadataHeaders =
         AppConstants.defaultLyricIncludeMetadataHeaders,
+    this.lyricSkipInstrumental = AppConstants.defaultLyricSkipInstrumental,
     this.lyricEnabledSources = AppConstants.defaultLyricSourceOrder,
     this.lyricFilter = AppConstants.defaultLyricItemFilter,
     this.lyricSortCriteria = AppConstants.defaultLyricSortCriteria,
@@ -116,6 +118,7 @@ class AppConfigs {
       lyricConflictPolicy: AppConstants.defaultLyricConflictPolicy,
       lyricIncludeMetadataHeaders:
           AppConstants.defaultLyricIncludeMetadataHeaders,
+      lyricSkipInstrumental: AppConstants.defaultLyricSkipInstrumental,
       lyricEnabledSources: AppConstants.defaultLyricSourceOrder,
       lyricFilter: AppConstants.defaultLyricItemFilter,
       lyricSortCriteria: AppConstants.defaultLyricSortCriteria,
@@ -232,6 +235,9 @@ class AppConfigs {
       lyricIncludeMetadataHeaders: json['lyricIncludeMetadataHeaders'] is bool
           ? json['lyricIncludeMetadataHeaders'] as bool
           : AppConstants.defaultLyricIncludeMetadataHeaders,
+      lyricSkipInstrumental: json['lyricSkipInstrumental'] is bool
+          ? json['lyricSkipInstrumental'] as bool
+          : AppConstants.defaultLyricSkipInstrumental,
       lyricEnabledSources: _parseLyricEnabledSources(
         json['lyricEnabledSources'],
       ),
@@ -277,6 +283,7 @@ class AppConfigs {
       'lyricTrackOrder': lyricTrackOrder.map((t) => t.name).toList(),
       'lyricConflictPolicy': lyricConflictPolicy.name,
       'lyricIncludeMetadataHeaders': lyricIncludeMetadataHeaders,
+      'lyricSkipInstrumental': lyricSkipInstrumental,
       'lyricEnabledSources': lyricEnabledSources.map((s) => s.name).toList(),
       'lyricFilter': lyricFilter.name,
       'lyricSortCriteria': lyricSortCriteria,
@@ -642,6 +649,7 @@ class AppConfigs {
         listEquals(other.lyricTrackOrder, lyricTrackOrder) &&
         other.lyricConflictPolicy == lyricConflictPolicy &&
         other.lyricIncludeMetadataHeaders == lyricIncludeMetadataHeaders &&
+        other.lyricSkipInstrumental == lyricSkipInstrumental &&
         listEquals(other.lyricEnabledSources, lyricEnabledSources) &&
         other.lyricFilter == lyricFilter &&
         other.lyricSortCriteria == lyricSortCriteria &&
@@ -682,6 +690,7 @@ class AppConfigs {
     Object.hashAll(lyricTrackOrder),
     lyricConflictPolicy,
     lyricIncludeMetadataHeaders,
+    lyricSkipInstrumental,
     Object.hashAll(lyricEnabledSources),
     lyricFilter,
     lyricSortCriteria,

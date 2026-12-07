@@ -23,13 +23,23 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   late final TextEditingController _keywordController;
   late final String _initialKeyword;
   List<LyricMatchResult> _candidates = const [];
-  bool _isSearching = false;
+  bool _isSearching = true;
   LyricMatchResult? _selected;
   LyricDocument? _previewDocument;
   bool _isLoadingPreview = false;
   bool _isSaving = false;
   int _searchSeq = 0;
   int _previewSeq = 0;
+
+  bool _initialSearchScheduled = false;
+  Animation<double>? _routeAnimation;
+  AnimationStatusListener? _routeStatusListener;
+
+  LyricTaskItem? _cachedPreviewItem;
+  LyricDocument? _cachedPreviewDoc;
+  LyricSourceId? _cachedPreviewSourceId;
+  LyricFormatOptions? _cachedPreviewOptions;
+  String? _cachedPreviewText;
 
   @override
   void initState() {
@@ -39,13 +49,45 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       ...widget.item.artists.map((a) => a.trim()).take(2),
     ].where((s) => s.isNotEmpty).join(' ');
     _keywordController = TextEditingController(text: _initialKeyword);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialSearchScheduled) return;
+    _initialSearchScheduled = true;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null || animation.isCompleted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _runSearch(useStructuredMetadata: true);
+      });
+      return;
+    }
+    // Wait for the dialog open transition to complete before kicking off
+    // multi-source search so the opening animation stays frame-stable.
+    _routeAnimation = animation;
+    void listener(AnimationStatus status) {
+      if (status != AnimationStatus.completed) return;
+      _detachRouteListener();
       if (mounted) _runSearch(useStructuredMetadata: true);
-    });
+    }
+
+    _routeStatusListener = listener;
+    animation.addStatusListener(listener);
+  }
+
+  void _detachRouteListener() {
+    final listener = _routeStatusListener;
+    if (listener != null) {
+      _routeAnimation?.removeStatusListener(listener);
+      _routeStatusListener = null;
+      _routeAnimation = null;
+    }
   }
 
   @override
   void dispose() {
+    _detachRouteListener();
     _keywordController.dispose();
     super.dispose();
   }
@@ -169,7 +211,9 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final provider = context.watch<LyricsProvider>();
+    final formatOptions = context.select<LyricsProvider, LyricFormatOptions>(
+      (p) => p.formatOptions,
+    );
 
     return PopScope(
       canPop: !_isSaving,
@@ -326,7 +370,11 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                               ),
                             ),
                           ),
-                          child: _buildPreviewPane(context, l10n, provider),
+                          child: _buildPreviewPane(
+                            context,
+                            l10n,
+                            formatOptions,
+                          ),
                         ),
                       ),
                     ],
@@ -363,10 +411,36 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     );
   }
 
+  String _resolvePreviewText(
+    LyricsProvider provider,
+    LyricDocument document,
+    LyricSourceId? sourceId,
+    LyricFormatOptions formatOptions,
+  ) {
+    if (_cachedPreviewItem == widget.item &&
+        identical(_cachedPreviewDoc, document) &&
+        _cachedPreviewSourceId == sourceId &&
+        _cachedPreviewOptions == formatOptions &&
+        _cachedPreviewText != null) {
+      return _cachedPreviewText!;
+    }
+    final formatted = provider.formatPreview(
+      document,
+      item: widget.item,
+      sourceId: sourceId,
+    );
+    _cachedPreviewItem = widget.item;
+    _cachedPreviewDoc = document;
+    _cachedPreviewSourceId = sourceId;
+    _cachedPreviewOptions = formatOptions;
+    _cachedPreviewText = formatted;
+    return formatted;
+  }
+
   Widget _buildPreviewPane(
     BuildContext context,
     AppLocalizations l10n,
-    LyricsProvider provider,
+    LyricFormatOptions formatOptions,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -405,10 +479,11 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       );
     }
 
-    final formatted = provider.formatPreview(
+    final formatted = _resolvePreviewText(
+      context.read<LyricsProvider>(),
       _previewDocument!,
-      item: widget.item,
-      sourceId: _selected?.candidate.sourceId,
+      _selected?.candidate.sourceId,
+      formatOptions,
     );
     return SingleChildScrollView(
       child: SelectableText(

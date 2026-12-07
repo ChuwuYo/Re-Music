@@ -154,7 +154,10 @@ class _ThemeColorSelectorState extends State<ThemeColorSelector> {
                     controller: _hueController,
                     focusNode: _hueFocusNode,
                     keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ],
                     textInputAction: TextInputAction.done,
                     textAlign: TextAlign.center,
                     textAlignVertical: TextAlignVertical.center,

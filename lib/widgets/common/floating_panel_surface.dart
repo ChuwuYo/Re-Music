@@ -55,3 +55,49 @@ class FloatingPanelSurface extends StatelessWidget {
     );
   }
 }
+
+/// 悬浮操作栏的统一布局：左侧计数文案 + 右侧主操作按钮。
+class FloatingActionPanel extends StatelessWidget {
+  const FloatingActionPanel({
+    super.key,
+    required this.countLabel,
+    required this.actionIcon,
+    required this.actionLabel,
+    required this.onPressed,
+  });
+
+  final String countLabel;
+  final IconData actionIcon;
+  final String actionLabel;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingPanelSurface(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingMedium,
+          vertical: AppConstants.spacingMediumSmall,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(countLabel, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(width: AppConstants.spacingMedium),
+            FilledButton.icon(
+              onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppConstants.spacingLarge,
+                  vertical: AppConstants.spacingMediumSmall,
+                ),
+              ),
+              icon: Icon(actionIcon),
+              label: Text(actionLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

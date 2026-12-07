@@ -74,7 +74,6 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return ControlPanelCard(
-      elevation: 2,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

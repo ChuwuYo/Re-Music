@@ -42,7 +42,7 @@ class AppDropdownMenu<T> extends StatelessWidget {
       hintText: hintText,
       leadingIcon: leadingIcon,
       enableFilter: enableFilter,
-      requestFocusOnTap: true,
+      requestFocusOnTap: controller != null || enableFilter,
       inputDecorationTheme: const InputDecorationTheme(
         filled: true,
         contentPadding: EdgeInsets.symmetric(vertical: 5.0),
