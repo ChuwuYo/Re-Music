@@ -52,6 +52,7 @@ class ExtendedTagDetails {
 class MetadataService {
   static const int _flacRepairChunkBytes = 65536;
   static const int _flacMaxMetadataBlocks = 256;
+  static int _flacRepairTempCounter = 0;
 
   /// Writes audio tags via `audiotags` and repairs FLAC `last_metadata_block`
   /// header flags that `lofty 0.18.2` can leave cleared during in-place padding
@@ -71,8 +72,8 @@ class MetadataService {
     final patches = await _detectFlacLastBlockFlagPatches(file);
     if (patches.isEmpty) return false;
 
-    final tempPath =
-        '$filePath.BragiMint-flac-fix.${DateTime.now().microsecondsSinceEpoch}.tmp';
+    final seq = ++_flacRepairTempCounter;
+    final tempPath = '$filePath.bmfix.$seq.tmp';
     final tempFile = File(tempPath);
     try {
       await _copyWithBytePatches(file, tempFile, patches);
@@ -191,9 +192,11 @@ class MetadataService {
     File target,
     Map<int, int> patches,
   ) async {
-    final reader = await source.open(mode: FileMode.read);
-    final writer = await target.open(mode: FileMode.write);
+    RandomAccessFile? reader;
+    RandomAccessFile? writer;
     try {
+      reader = await source.open(mode: FileMode.read);
+      writer = await target.open(mode: FileMode.write);
       final buffer = Uint8List(_flacRepairChunkBytes);
       var position = 0;
       while (true) {
@@ -210,8 +213,11 @@ class MetadataService {
       }
       await writer.flush();
     } finally {
-      await reader.close();
-      await writer.close();
+      try {
+        await reader?.close();
+      } finally {
+        await writer?.close();
+      }
     }
   }
 

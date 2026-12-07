@@ -46,10 +46,10 @@ class LyricParser {
   LyricParser._();
 
   static final RegExp _lrcTimestamp = RegExp(
-    r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]',
+    r'\[(\d{1,4}):(\d{2})(?:[.:](\d{1,3}))?\]',
   );
   static final RegExp _angleTimestamp = RegExp(
-    r'<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>',
+    r'<(\d{1,4}):(\d{2})(?:[.:](\d{1,3}))?>',
   );
   static final RegExp _metadataTag = RegExp(
     r'^\[(ti|ar|al|by|offset):(.*)\]$',
@@ -59,8 +59,8 @@ class LyricParser {
     r'<\s*p\b([^>]*)>([\s\S]*?)</\s*p\s*>',
     caseSensitive: false,
   );
-  static final RegExp _ttmlToken = RegExp(
-    r'<\s*span\b([^>]*)>([\s\S]*?)</\s*span\s*>|([^<]+)',
+  static final RegExp _ttmlTitle = RegExp(
+    r'<\s*ttm:title\b[^>]*>([\s\S]*?)</\s*ttm:title\s*>',
     caseSensitive: false,
   );
   static final RegExp _xmlAttributes = RegExp(
@@ -92,23 +92,23 @@ class LyricParser {
     caseSensitive: false,
   );
   static final RegExp _yrcDetect = RegExp(
-    r'^\[\d+,\d+\]\(\d+,\d+,\d+\)',
+    r'^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)',
     multiLine: true,
   );
   static final RegExp _krcDetect = RegExp(
-    r'^\[\d+,\d+\].*<\d+,\d+,\d+>',
+    r'^\s*\[\d+,\d+\].*<\d+,\d+,\d+>',
     multiLine: true,
   );
   static final RegExp _qrcDetect = RegExp(
-    r'^\[\d+,\d+\].*\(\d+,\d+\)',
+    r'^\s*\[\d+,\d+\].*\(\d+,\d+\)',
     multiLine: true,
   );
   static final RegExp _enhancedLrcDetect = RegExp(
-    r'^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\].*<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>',
+    r'^\s*\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\].*<\d{1,4}:\d{2}(?:[.:]\d{1,3})?>',
     multiLine: true,
   );
   static final RegExp _lineLrcDetect = RegExp(
-    r'^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]',
+    r'^\s*\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\]',
     multiLine: true,
   );
 
@@ -128,7 +128,8 @@ class LyricParser {
         normalized.contains('LyricContent=')) {
       return LyricFormat.qrc;
     }
-    if (normalized.contains('[language:') || _krcDetect.hasMatch(normalized)) {
+    if (normalized.toLowerCase().contains('[language:') ||
+        _krcDetect.hasMatch(normalized)) {
       return LyricFormat.krc;
     }
     if (_yrcDetect.hasMatch(normalized)) return LyricFormat.yrc;
@@ -227,27 +228,13 @@ class LyricParser {
     required bool isTranslation,
   }) {
     if (track == null || track.isEmpty) return;
-    final usedIndices = <int>{};
-    for (final trackLine in track.lines) {
-      if (!trackLine.isSynced) continue;
-      final text = cleanTranslationText(trackLine.originalText);
-      if (text == null) continue;
-      var bestIndex = -1;
-      var bestDistance = toleranceMs + 1;
-      for (var i = 0; i < originals.length; i++) {
-        if (usedIndices.contains(i)) continue;
-        final orig = originals[i];
-        if (!orig.isSynced) continue;
-        final distance = (orig.startMs - trackLine.startMs).abs();
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          bestIndex = i;
-        }
-      }
-      if (bestIndex == -1) continue;
-      usedIndices.add(bestIndex);
-      final current = originals[bestIndex];
-      originals[bestIndex] = isTranslation
+    final usedOrigIndices = <int>{};
+    final matchedTrackIndices = <int>{};
+
+    void assign(int origIndex, String text) {
+      usedOrigIndices.add(origIndex);
+      final current = originals[origIndex];
+      originals[origIndex] = isTranslation
           ? current.copyWith(
               translationText:
                   cleanTranslationText(current.translationText) ?? text,
@@ -256,6 +243,47 @@ class LyricParser {
               romanizationText:
                   cleanTranslationText(current.romanizationText) ?? text,
             );
+    }
+
+    // Pass 1: exact-timestamp matches first so nearby lines cannot steal them.
+    for (var t = 0; t < track.lines.length; t++) {
+      final trackLine = track.lines[t];
+      if (!trackLine.isSynced) continue;
+      final text = cleanTranslationText(trackLine.originalText);
+      if (text == null) continue;
+      for (var i = 0; i < originals.length; i++) {
+        if (usedOrigIndices.contains(i)) continue;
+        final orig = originals[i];
+        if (!orig.isSynced || orig.originalText.trim().isEmpty) continue;
+        if (orig.startMs == trackLine.startMs) {
+          assign(i, text);
+          matchedTrackIndices.add(t);
+          break;
+        }
+      }
+    }
+
+    // Pass 2: nearest remaining original within toleranceMs.
+    for (var t = 0; t < track.lines.length; t++) {
+      if (matchedTrackIndices.contains(t)) continue;
+      final trackLine = track.lines[t];
+      if (!trackLine.isSynced) continue;
+      final text = cleanTranslationText(trackLine.originalText);
+      if (text == null) continue;
+      var bestIndex = -1;
+      var bestDistance = toleranceMs + 1;
+      for (var i = 0; i < originals.length; i++) {
+        if (usedOrigIndices.contains(i)) continue;
+        final orig = originals[i];
+        if (!orig.isSynced || orig.originalText.trim().isEmpty) continue;
+        final distance = (orig.startMs - trackLine.startMs).abs();
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = i;
+        }
+      }
+      if (bestIndex == -1) continue;
+      assign(bestIndex, text);
     }
   }
 
@@ -361,7 +389,7 @@ class LyricParser {
 
     // 处理首字未带尖括号的情况: [00:12.00]Hel<00:12.40>lo<00:12.90>
     final prefix = body.substring(0, angleMatches.first.start);
-    if (prefix.isNotEmpty) {
+    if (prefix.trim().isNotEmpty) {
       final firstAngleMs = _parseLrcMatch(angleMatches.first);
       final clampedEnd = math.max(lineStartMs, firstAngleMs);
       syllables.add(
@@ -473,7 +501,7 @@ class LyricParser {
         continue;
       }
 
-      final start = syllables.isEmpty ? rawTs : math.max(lastTimeMs, rawTs);
+      final start = math.max(lastTimeMs, rawTs);
       _closeLastSyllableIfOpen(syllables, start);
       syllables.add(LyricSyllable(startMs: start, text: segText));
       lastTimeMs = start;
@@ -588,8 +616,9 @@ class LyricParser {
       }
       final match = _timedLine.firstMatch(line);
       if (match == null) continue;
-      final startMs = int.parse(match.group(1)!);
-      final durationMs = int.parse(match.group(2)!);
+      final startMs = int.tryParse(match.group(1)!);
+      final durationMs = int.tryParse(match.group(2)!);
+      if (startMs == null || durationMs == null) continue;
       final body = match.group(3)!;
       final timings = _yrcTiming.allMatches(body).toList();
       if (timings.isEmpty) {
@@ -606,8 +635,9 @@ class LyricParser {
       final pieces = StringBuffer();
       for (var i = 0; i < timings.length; i++) {
         final timing = timings[i];
-        final wordStart = int.parse(timing.group(1)!);
-        final wordDuration = int.parse(timing.group(2)!);
+        final wordStart = int.tryParse(timing.group(1)!);
+        final wordDuration = int.tryParse(timing.group(2)!);
+        if (wordStart == null || wordDuration == null) continue;
         final textStart = timing.end;
         final textEnd = i + 1 < timings.length
             ? timings[i + 1].start
@@ -661,6 +691,7 @@ class LyricParser {
   static LyricDocument _parseQrc(String raw, {String? source}) {
     var content = raw;
     final attribute = _xmlLyricContent.firstMatch(raw);
+    final alreadyUnescaped = attribute != null;
     if (attribute != null) {
       content = _normalize(
         _xmlUnescape(attribute.group(1) ?? attribute.group(2) ?? ''),
@@ -678,8 +709,9 @@ class LyricParser {
       }
       final match = _timedLine.firstMatch(line);
       if (match == null) continue;
-      final startMs = int.parse(match.group(1)!);
-      final durationMs = int.parse(match.group(2)!);
+      final startMs = int.tryParse(match.group(1)!);
+      final durationMs = int.tryParse(match.group(2)!);
+      if (startMs == null || durationMs == null) continue;
       final body = match.group(3)!;
       final timings = _qrcTiming.allMatches(body).toList();
       if (timings.isEmpty) {
@@ -687,7 +719,7 @@ class LyricParser {
           LyricLine(
             startMs: startMs,
             endMs: startMs + durationMs,
-            originalText: _xmlUnescape(body).trim(),
+            originalText: (alreadyUnescaped ? body : _xmlUnescape(body)).trim(),
           ),
         );
         continue;
@@ -696,9 +728,12 @@ class LyricParser {
       final pieces = StringBuffer();
       var previousEnd = 0;
       for (final timing in timings) {
-        final text = _xmlUnescape(body.substring(previousEnd, timing.start));
-        final syllableStart = int.parse(timing.group(1)!);
-        final syllableDuration = int.parse(timing.group(2)!);
+        final segment = body.substring(previousEnd, timing.start);
+        final text = alreadyUnescaped ? segment : _xmlUnescape(segment);
+        final syllableStart = int.tryParse(timing.group(1)!);
+        final syllableDuration = int.tryParse(timing.group(2)!);
+        previousEnd = timing.end;
+        if (syllableStart == null || syllableDuration == null) continue;
         syllables.add(
           LyricSyllable(
             startMs: syllableStart,
@@ -707,7 +742,6 @@ class LyricParser {
           ),
         );
         pieces.write(text);
-        previousEnd = timing.end;
       }
       lines.add(
         LyricLine(
@@ -745,8 +779,9 @@ class LyricParser {
       }
       final match = _timedLine.firstMatch(line);
       if (match == null) continue;
-      final startMs = int.parse(match.group(1)!);
-      final durationMs = int.parse(match.group(2)!);
+      final startMs = int.tryParse(match.group(1)!);
+      final durationMs = int.tryParse(match.group(2)!);
+      if (startMs == null || durationMs == null) continue;
       final body = match.group(3)!;
       final timings = _krcTiming.allMatches(body).toList();
       if (timings.isEmpty) {
@@ -763,8 +798,9 @@ class LyricParser {
       final pieces = StringBuffer();
       for (var i = 0; i < timings.length; i++) {
         final timing = timings[i];
-        final relStart = int.parse(timing.group(1)!);
-        final wordDuration = int.parse(timing.group(2)!);
+        final relStart = int.tryParse(timing.group(1)!);
+        final wordDuration = int.tryParse(timing.group(2)!);
+        if (relStart == null || wordDuration == null) continue;
         final textStart = timing.end;
         final textEnd = i + 1 < timings.length
             ? timings[i + 1].start
@@ -801,46 +837,64 @@ class LyricParser {
   static void _applyKrcLanguage(List<LyricLine> lines, String? encoded) {
     if (encoded == null || encoded.trim().isEmpty) return;
     try {
-      final decoded = jsonDecode(utf8.decode(base64.decode(encoded.trim())));
+      final decoded = jsonDecode(
+        utf8.decode(
+          base64.decode(base64.normalize(encoded.trim())),
+          allowMalformed: true,
+        ),
+      );
       if (decoded is! Map<String, dynamic> || decoded['content'] is! List) {
         return;
       }
-      final translations = <String>[];
-      final romanizations = <String>[];
+      List<String>? translations;
+      List<String>? romanizations;
       for (final track in decoded['content'] as List) {
         if (track case {
           'type': final int type,
           'lyricContent': final List<dynamic> rows,
         }) {
-          final joiner = type == 0 ? ' ' : '';
+          if (type == 1 && translations != null) continue;
+          if (type == 0 && romanizations != null) continue;
+          if (type != 0 && type != 1) continue;
           final values = <String>[];
           for (final row in rows) {
-            if (row is List) {
-              if (type == 0) {
-                values.add(
-                  row
-                      .map((v) => v.toString().trim())
-                      .where((value) => value.isNotEmpty)
-                      .join(' '),
-                );
-              } else {
-                values.add(row.map((v) => v.toString()).join(joiner).trim());
-              }
+            if (row is! List) {
+              values.add('');
+              continue;
+            }
+            if (type == 0) {
+              values.add(
+                row
+                    .where((v) => v != null)
+                    .map((v) => v.toString().trim())
+                    .where((value) => value.isNotEmpty)
+                    .join(' '),
+              );
+            } else {
+              values.add(
+                row
+                    .where((v) => v != null)
+                    .map((v) => v.toString())
+                    .join()
+                    .trim(),
+              );
             }
           }
+          final hasContent = values.any((v) => v.isNotEmpty);
+          if (!hasContent) continue;
           if (type == 1) {
-            translations.addAll(values);
-          } else if (type == 0) {
-            romanizations.addAll(values);
+            translations = values;
+          } else {
+            romanizations = values;
           }
         }
       }
       for (var i = 0; i < lines.length; i++) {
         lines[i] = lines[i].copyWith(
-          translationText: i < translations.length
+          translationText: translations != null && i < translations.length
               ? cleanTranslationText(translations[i])
               : lines[i].translationText,
-          romanizationText: i < romanizations.length
+          romanizationText: romanizations != null && i < romanizations.length
               ? cleanTranslationText(romanizations[i])
               : lines[i].romanizationText,
         );
@@ -935,8 +989,16 @@ class LyricParser {
       }
     }
     _stableSort(lines);
+    final titleMatch = _ttmlTitle.firstMatch(withoutComments);
+    final rawTitle = titleMatch == null
+        ? null
+        : _stripXmlTags(titleMatch.group(1)!).trim();
     return LyricDocument(
-      metadata: LyricMetadata(source: source, rawFormat: LyricFormat.ttml),
+      metadata: LyricMetadata(
+        title: rawTitle != null && rawTitle.isNotEmpty ? rawTitle : null,
+        source: source,
+        rawFormat: LyricFormat.ttml,
+      ),
       lines: List<LyricLine>.unmodifiable(lines),
     );
   }
@@ -1046,15 +1108,11 @@ class LyricParser {
     String? translation;
     String? romanization;
     final original = StringBuffer();
-    final hasSpanChildren = RegExp(
-      r'<\s*span\b',
-      caseSensitive: false,
-    ).hasMatch(content);
+    final hasSpanChildren = _ttmlSpanOpen.hasMatch(content);
 
-    for (final token in _ttmlToken.allMatches(content)) {
-      final plainChunk = token.group(3);
-      if (plainChunk != null) {
-        final unescaped = _xmlUnescape(plainChunk);
+    for (final token in _scanTopLevelTtmlTokens(content)) {
+      if (token.plainText != null) {
+        final unescaped = _xmlUnescape(token.plainText!);
         // 含子 span 的格式化 XML 中，忽略标签间换行缩进；行内空格附加到上一音节以保留英文词间空白
         if (hasSpanChildren && unescaped.trim().isEmpty) {
           if (!unescaped.contains('\n')) {
@@ -1071,13 +1129,15 @@ class LyricParser {
         original.write(unescaped);
         continue;
       }
-      final attributes = _readXmlAttributes(token.group(1)!);
+      final attributes = _readXmlAttributes(token.attributes!);
       final role = attributes['ttm:role'];
-      final text = _stripXmlTags(token.group(2)!);
+      final text = _stripXmlTags(token.innerContent!);
       if (role == 'x-translation') {
-        translation = cleanTranslationText(text);
+        final cleaned = cleanTranslationText(text);
+        if (cleaned != null) translation ??= cleaned;
       } else if (role == 'x-roman') {
-        romanization = cleanTranslationText(text);
+        final cleaned = cleanTranslationText(text);
+        if (cleaned != null) romanization ??= cleaned;
       } else {
         final spanBegin = _parseTtmlTime(attributes['begin']);
         final spanEnd = _parseTtmlTime(attributes['end']);
@@ -1107,6 +1167,114 @@ class LyricParser {
     );
   }
 
+  /// Scans top-level text segments and balanced `<span>` blocks so nested
+  /// `<span>` elements (e.g., word-timed `x-roman`) and self-closing `<span/>`
+  /// tags cannot split or misattribute sibling spans.
+  static List<({String? plainText, String? attributes, String? innerContent})>
+  _scanTopLevelTtmlTokens(String content) {
+    final events =
+        <
+          ({
+            int start,
+            int end,
+            bool closing,
+            bool selfClosing,
+            String attributes,
+          })
+        >[];
+    for (final match in _ttmlSpanOpen.allMatches(content)) {
+      final rawAttrs = match.group(1)!;
+      final selfClosing = rawAttrs.trimRight().endsWith('/');
+      final cleanedAttrs = selfClosing
+          ? rawAttrs.trimRight().substring(0, rawAttrs.trimRight().length - 1)
+          : rawAttrs;
+      events.add((
+        start: match.start,
+        end: match.end,
+        closing: false,
+        selfClosing: selfClosing,
+        attributes: cleanedAttrs,
+      ));
+    }
+    for (final match in _ttmlSpanClose.allMatches(content)) {
+      events.add((
+        start: match.start,
+        end: match.end,
+        closing: true,
+        selfClosing: false,
+        attributes: '',
+      ));
+    }
+    events.sort((a, b) => a.start.compareTo(b.start));
+
+    final tokens =
+        <({String? plainText, String? attributes, String? innerContent})>[];
+    var cursor = 0;
+    var depth = 0;
+    int? topContentStart;
+    String? topAttributes;
+
+    void emitPlainText(int from, int to) {
+      if (to <= from) return;
+      final segment = content.substring(from, to);
+      final stripped = segment.replaceAll(_xmlTag, '');
+      if (stripped.isNotEmpty) {
+        tokens.add((plainText: stripped, attributes: null, innerContent: null));
+      }
+    }
+
+    for (final event in events) {
+      if (event.selfClosing) {
+        if (depth == 0) {
+          emitPlainText(cursor, event.start);
+          tokens.add((
+            plainText: null,
+            attributes: event.attributes,
+            innerContent: '',
+          ));
+          cursor = event.end;
+        }
+        continue;
+      }
+      if (!event.closing) {
+        if (depth == 0) {
+          emitPlainText(cursor, event.start);
+          topContentStart = event.end;
+          topAttributes = event.attributes;
+        }
+        depth++;
+        continue;
+      }
+      if (depth == 0) {
+        emitPlainText(cursor, event.start);
+        cursor = event.end;
+        continue;
+      }
+      depth--;
+      if (depth == 0 && topContentStart != null && topAttributes != null) {
+        tokens.add((
+          plainText: null,
+          attributes: topAttributes,
+          innerContent: content.substring(topContentStart, event.start),
+        ));
+        topContentStart = null;
+        topAttributes = null;
+        cursor = event.end;
+      }
+    }
+
+    if (depth == 0) {
+      emitPlainText(cursor, content.length);
+    } else if (topContentStart != null && topAttributes != null) {
+      tokens.add((
+        plainText: null,
+        attributes: topAttributes,
+        innerContent: content.substring(topContentStart),
+      ));
+    }
+    return tokens;
+  }
+
   static String _stripXmlTags(String value) {
     return _xmlUnescape(value.replaceAll(_xmlTag, ''));
   }
@@ -1121,19 +1289,25 @@ class LyricParser {
     return result;
   }
 
+  static int? _safeRoundNonNegativeMs(double? value) {
+    if (value == null || !value.isFinite || value < 0) return null;
+    if (value > 0x7FFFFFFF) return null;
+    return value.round();
+  }
+
   static int? _parseTtmlTime(String? value) {
     if (value == null) return null;
     final text = value.trim().toLowerCase();
     if (text.isEmpty) return null;
     if (text.endsWith('ms')) {
       final ms = double.tryParse(text.substring(0, text.length - 2).trim());
-      return ms?.round();
+      return _safeRoundNonNegativeMs(ms);
     }
     if (text.endsWith('s')) {
       final seconds = double.tryParse(
         text.substring(0, text.length - 1).trim(),
       );
-      return seconds == null ? null : (seconds * 1000).round();
+      return _safeRoundNonNegativeMs(seconds == null ? null : seconds * 1000);
     }
     if (text.contains(':')) {
       final parts = text.split(':');
@@ -1141,19 +1315,30 @@ class LyricParser {
         final hours = int.tryParse(h);
         final minutes = int.tryParse(m);
         final seconds = double.tryParse(s);
-        if (hours == null || minutes == null || seconds == null) return null;
-        return ((hours * 60 + minutes) * 60 * 1000 + seconds * 1000).round();
+        if (hours == null ||
+            minutes == null ||
+            seconds == null ||
+            hours < 0 ||
+            minutes < 0 ||
+            seconds < 0) {
+          return null;
+        }
+        return _safeRoundNonNegativeMs(
+          hours * 3600000.0 + minutes * 60000.0 + seconds * 1000.0,
+        );
       }
       if (parts case [final m, final s]) {
         final minutes = int.tryParse(m);
         final seconds = double.tryParse(s);
-        if (minutes == null || seconds == null) return null;
-        return (minutes * 60000 + seconds * 1000).round();
+        if (minutes == null || seconds == null || minutes < 0 || seconds < 0) {
+          return null;
+        }
+        return _safeRoundNonNegativeMs(minutes * 60000.0 + seconds * 1000.0);
       }
       return null;
     }
     final seconds = double.tryParse(text);
-    return seconds == null ? null : (seconds * 1000).round();
+    return _safeRoundNonNegativeMs(seconds == null ? null : seconds * 1000);
   }
 
   static int _parseLrcMatch(RegExpMatch match) {

@@ -48,9 +48,10 @@ class AppConstants {
   static const int lyricMaxAutoFetchAttempts = 8;
   static const int lyricMaxAutoFetchPerSource = 2;
   static const double lyricMinAutoMatchScore = 0.55;
+  static const double lyricMinTitleMatchScore = 0.30;
   static const double lyricHighConfidenceMatchScore = 0.85;
   static const String lrclibUserAgent =
-      'BragiMint/0.2.5 (https://github.com/ChuwuYo/Re-Music)';
+      '$appName/$appVersion (https://github.com/ChuwuYo/Re-Music)';
   static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
   static const List<int> krcDecryptKey = [
     0x40,
@@ -458,6 +459,8 @@ class AppConstants {
 
   /// 设置相关常量
   static const String settingsFileName = 'bragimint.settings.json';
+  static const String legacySettingsFileName = 'remusic.settings.json';
+  static const String legacyAppName = 'ReMusic';
   static const Duration settingsSaveDebounce = Duration(milliseconds: 200);
   static const String jsonIndent = '  ';
   static const String programFilesPath = 'program files';

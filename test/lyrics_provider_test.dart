@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
@@ -240,5 +242,95 @@ void main() {
         expect(io.writtenTexts['/music/c.mp3'], '[00:34.00]Look at the stars');
       },
     );
+
+    test(
+      'records persisted line syncType when lineLrc downgrades a verbatim document',
+      () async {
+        final io = _FakeLyricsIoService({
+          '/music/d.flac': const LyricTaskItem(
+            filePath: '/music/d.flac',
+            fileName: 'd.flac',
+            title: '晴天',
+            artists: ['周杰伦'],
+            localSyncType: LyricSyncType.none,
+          ),
+        });
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+        addTearDown(provider.dispose);
+
+        await provider.addFiles(['/music/d.flac']);
+        provider.setOutputFormat(LyricOutputFormat.lineLrc);
+        const verbatimDoc = LyricDocument(
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 2000,
+              originalText: '故事的小黄花',
+              syllables: [
+                LyricSyllable(startMs: 1000, endMs: 1500, text: '故事的'),
+                LyricSyllable(startMs: 1500, endMs: 2000, text: '小黄花'),
+              ],
+            ),
+          ],
+        );
+        await provider.applyDocumentToItem('/music/d.flac', verbatimDoc);
+        expect(provider.items.single.localSyncType, LyricSyncType.line);
+        expect(provider.items.single.effectiveSyncType, LyricSyncType.line);
+      },
+    );
+
+    test(
+      'dispose during in-flight async apply does not throw after completion',
+      () async {
+        final writeGate = Completer<void>();
+        final io = _DelayedWriteLyricsIoService(writeGate.future);
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+        await provider.addFiles(['/music/e.flac']);
+
+        const doc = LyricDocument(
+          lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
+        );
+        final future = provider.applyDocumentToItem('/music/e.flac', doc);
+        provider.dispose();
+        writeGate.complete();
+        await future;
+      },
+    );
   });
+}
+
+class _DelayedWriteLyricsIoService extends LyricsIoService {
+  _DelayedWriteLyricsIoService(this.gate);
+
+  final Future<void> gate;
+
+  @override
+  Future<LyricTaskItem> loadTrackItem(
+    String audioFilePath, {
+    List<String> artistSplitDelimiters =
+        AppConstants.defaultArtistSplitDelimiters,
+  }) async {
+    return LyricTaskItem(
+      filePath: audioFilePath,
+      fileName: 'e.flac',
+      title: 'Delayed',
+    );
+  }
+
+  @override
+  Future<String?> writeLyrics({
+    required String audioFilePath,
+    required String formattedText,
+    required LyricSaveTarget saveTarget,
+    required LyricOutputFormat outputFormat,
+  }) async {
+    await gate;
+    return null;
+  }
 }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audiotags/audiotags.dart' as at;
@@ -6,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_task_item.dart';
 import 'package:bragimint/services/artist_name_service.dart';
+import 'package:bragimint/services/file_service.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/metadata_service.dart';
 
@@ -29,40 +31,60 @@ class LocalLyricInspection {
 class LyricsIoService {
   const LyricsIoService();
 
+  static int _tempWriteCounter = 0;
+
   /// 探测音频文件的本地内嵌歌词和同目录同名 `.lrc`/`.ttml` 外挂歌词。
-  Future<LocalLyricInspection> inspectLocalLyrics(String audioFilePath) async {
+  Future<LocalLyricInspection> inspectLocalLyrics(
+    String audioFilePath, {
+    bool hasPreloadedEmbeddedLyrics = false,
+    String? preloadedEmbeddedLyrics,
+  }) async {
     String? embeddedText;
-    try {
-      final tag = await at.AudioTags.read(audioFilePath);
-      final raw = tag?.lyrics;
+    if (hasPreloadedEmbeddedLyrics) {
+      final raw = preloadedEmbeddedLyrics;
       if (raw != null && raw.trim().isNotEmpty) {
         embeddedText = raw;
       }
-    } catch (error) {
-      debugPrint('Failed to read embedded lyrics for $audioFilePath: $error');
+    } else {
+      try {
+        final tag = await at.AudioTags.read(audioFilePath);
+        final raw = tag?.lyrics;
+        if (raw != null && raw.trim().isNotEmpty) {
+          embeddedText = raw;
+        }
+      } catch (error) {
+        debugPrint('Failed to read embedded lyrics for $audioFilePath: $error');
+      }
     }
 
     String? sidecarPath;
     String? sidecarText;
+    var sidecarSync = LyricSyncType.none;
     final stem = p.withoutExtension(audioFilePath);
     for (final ext in AppConstants.supportedSidecarLyricExtensions) {
       final candidate = File('$stem.$ext');
-      if (await candidate.exists()) {
-        try {
-          final content = await candidate.readAsString();
-          if (content.trim().isNotEmpty) {
-            sidecarPath = candidate.path;
-            sidecarText = content;
-            break;
-          }
-        } catch (error) {
-          debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
+      if (!await candidate.exists()) continue;
+      try {
+        final content = await _readSidecarText(candidate);
+        if (content.trim().isEmpty) continue;
+        final classified = LyricParser.classifySyncType(content);
+        final effective = classified == LyricSyncType.none
+            ? LyricSyncType.plain
+            : classified;
+        if (sidecarPath == null || effective.index > sidecarSync.index) {
+          sidecarPath = candidate.path;
+          sidecarText = content;
+          sidecarSync = effective;
         }
+      } catch (error) {
+        debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
       }
     }
 
-    final embeddedSync = LyricParser.classifySyncType(embeddedText);
-    final sidecarSync = LyricParser.classifySyncType(sidecarText);
+    var embeddedSync = LyricParser.classifySyncType(embeddedText);
+    if (embeddedText != null && embeddedSync == LyricSyncType.none) {
+      embeddedSync = LyricSyncType.plain;
+    }
 
     final effectiveSync = embeddedSync.index >= sidecarSync.index
         ? embeddedSync
@@ -79,6 +101,29 @@ class LyricsIoService {
     );
   }
 
+  static Future<String> _readSidecarText(File file) async {
+    final bytes = await file.readAsBytes();
+    if (bytes.length >= 2) {
+      // UTF-16 LE BOM
+      if (bytes[0] == 0xFF && bytes[1] == 0xFE) {
+        final units = <int>[];
+        for (var i = 2; i + 1 < bytes.length; i += 2) {
+          units.add(bytes[i] | (bytes[i + 1] << 8));
+        }
+        return String.fromCharCodes(units);
+      }
+      // UTF-16 BE BOM
+      if (bytes[0] == 0xFE && bytes[1] == 0xFF) {
+        final units = <int>[];
+        for (var i = 2; i + 1 < bytes.length; i += 2) {
+          units.add((bytes[i] << 8) | bytes[i + 1]);
+        }
+        return String.fromCharCodes(units);
+      }
+    }
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
   /// 读取单首音频的元数据与本地歌词状态，构建 [LyricTaskItem]。
   Future<LyricTaskItem> loadTrackItem(
     String audioFilePath, {
@@ -88,7 +133,11 @@ class LyricsIoService {
     final fileName = p.basename(audioFilePath);
     final metadata = await MetadataService.getMetadata(audioFilePath);
     final details = await MetadataService.getTagDetails(audioFilePath);
-    final inspection = await inspectLocalLyrics(audioFilePath);
+    final inspection = await inspectLocalLyrics(
+      audioFilePath,
+      hasPreloadedEmbeddedLyrics: details != null,
+      preloadedEmbeddedLyrics: details?.lyrics,
+    );
 
     final title = (metadata?.title ?? '').trim().isNotEmpty
         ? metadata!.title!.trim()
@@ -131,12 +180,20 @@ class LyricsIoService {
   }
 
   /// 按保存载体策略将格式化后的歌词写入音频内嵌标签和/或同目录外挂文件。
+  /// 当选择双写（`both`）时先原子写入外挂文件再写入音频内嵌标签，避免外挂写入失败时误改音频文件。
   Future<String?> writeLyrics({
     required String audioFilePath,
     required String formattedText,
     required LyricSaveTarget saveTarget,
     required LyricOutputFormat outputFormat,
   }) async {
+    String? writtenSidecarPath;
+    if (saveTarget == LyricSaveTarget.sidecar ||
+        saveTarget == LyricSaveTarget.both) {
+      writtenSidecarPath = resolveSidecarPath(audioFilePath, outputFormat);
+      await _writeTextAtomically(writtenSidecarPath, formattedText);
+    }
+
     if (saveTarget == LyricSaveTarget.embedded ||
         saveTarget == LyricSaveTarget.both) {
       final existing = await at.AudioTags.read(audioFilePath);
@@ -157,13 +214,26 @@ class LyricsIoService {
       );
       await MetadataService.writeTag(audioFilePath, updatedTag);
     }
-
-    String? writtenSidecarPath;
-    if (saveTarget == LyricSaveTarget.sidecar ||
-        saveTarget == LyricSaveTarget.both) {
-      writtenSidecarPath = resolveSidecarPath(audioFilePath, outputFormat);
-      await File(writtenSidecarPath).writeAsString(formattedText);
-    }
     return writtenSidecarPath;
+  }
+
+  static Future<void> _writeTextAtomically(
+    String targetPath,
+    String content,
+  ) async {
+    final seq = ++_tempWriteCounter;
+    final tempPath = '$targetPath.bmlrc.$seq.tmp';
+    final tempFile = File(tempPath);
+    try {
+      await tempFile.writeAsString(content, flush: true);
+      await FileService.replaceFileAtomically(tempPath, targetPath);
+    } catch (_) {
+      if (await tempFile.exists()) {
+        try {
+          await tempFile.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 }

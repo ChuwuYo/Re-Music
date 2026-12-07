@@ -119,8 +119,13 @@ class LyricFormatter {
     };
   }
 
+  static final RegExp _headerNewlines = RegExp(r'[\r\n]+');
+
   static void _appendHeader(List<String> output, String key, String? value) {
-    final text = value?.trim();
+    final text = value
+        ?.replaceAll(_headerNewlines, ' ')
+        .replaceAll(']', '')
+        .trim();
     if (text != null && text.isNotEmpty) output.add('[$key:$text]');
   }
 
@@ -130,22 +135,19 @@ class LyricFormatter {
   ) {
     final result = <LyricLine>[];
     for (final line in document.lines) {
-      if (options.stripEmptyLines && line.isEmpty) continue;
-      result.add(
-        LyricLine(
-          startMs: line.startMs,
-          endMs: line.endMs,
-          originalText: line.originalText,
-          syllables: line.syllables,
-          translationText: LyricParser.cleanTranslationText(
-            line.translationText,
-          ),
-          romanizationText: LyricParser.cleanTranslationText(
-            line.romanizationText,
-          ),
-          isBackgroundVocal: line.isBackgroundVocal,
+      final cleaned = LyricLine(
+        startMs: line.startMs,
+        endMs: line.endMs,
+        originalText: line.originalText,
+        syllables: line.syllables,
+        translationText: LyricParser.cleanTranslationText(line.translationText),
+        romanizationText: LyricParser.cleanTranslationText(
+          line.romanizationText,
         ),
+        isBackgroundVocal: line.isBackgroundVocal,
       );
+      if (options.stripEmptyLines && cleaned.isEmpty) continue;
+      result.add(cleaned);
     }
     return result;
   }
@@ -178,7 +180,14 @@ class LyricFormatter {
     required int precision,
   }) {
     final tracks = _orderedTracks(options);
-    final timestamp = formatTimestamp(line.startMs, precision: precision);
+    // For verbatim LRC, auxiliary tracks must share the exact leading timestamp
+    // emitted by the first syllable so sameTimestamp bilingual lines stay paired.
+    final effectiveStartMs =
+        options.outputFormat == LyricOutputFormat.verbatimLrc &&
+            line.syllables.isNotEmpty
+        ? math.max(math.max(0, line.startMs), line.syllables.first.startMs)
+        : line.startMs;
+    final timestamp = formatTimestamp(effectiveStartMs, precision: precision);
 
     if (options.translationLayout == LyricTranslationLayout.sameTimestamp ||
         options.translationLayout == LyricTranslationLayout.none) {
@@ -273,8 +282,12 @@ class LyricFormatter {
         final nextStart = math.max(next.startMs, lastEmittedMs);
         final end = syllable.endMs;
         if (end != null && end > lastEmittedMs && nextStart > end) {
-          buffer.write('[${formatTimestamp(end, precision: precision)}]');
-          lastEmittedMs = end;
+          final endTag = formatTimestamp(end, precision: precision);
+          if (endTag != formatTimestamp(lastEmittedMs, precision: precision) &&
+              endTag != formatTimestamp(nextStart, precision: precision)) {
+            buffer.write('[$endTag]');
+            lastEmittedMs = end;
+          }
         }
       }
     }
@@ -345,37 +358,56 @@ class LyricFormatter {
       final nextStart = i + 1 < lineList.length
           ? lineList[i + 1].startMs
           : null;
-      final end =
+      final baseEnd =
           line.endMs ??
           syllableEnd ??
           (nextStart != null && nextStart > begin
               ? nextStart
               : begin + AppConstants.lyricFallbackLineDurationMs);
-      final safeEnd = math.max(end, begin);
+      var safeEnd = math.max(baseEnd, begin);
+
+      final normalizedSyllables = <({int start, int end, String text})>[];
+      if (line.syllables.isNotEmpty) {
+        var lastEmittedMs = begin;
+        for (var j = 0; j < line.syllables.length; j++) {
+          final syllable = line.syllables[j];
+          final syllableStart = math.max(syllable.startMs, lastEmittedMs);
+          final fallbackEnd = j + 1 < line.syllables.length
+              ? math.max(line.syllables[j + 1].startMs, syllableStart)
+              : math.max(safeEnd, syllableStart);
+          final syllableSafeEnd = math.max(
+            syllable.endMs ?? fallbackEnd,
+            syllableStart,
+          );
+          normalizedSyllables.add((
+            start: syllableStart,
+            end: syllableSafeEnd,
+            text: syllable.text,
+          ));
+          lastEmittedMs = syllableSafeEnd;
+        }
+        if (lastEmittedMs > safeEnd) {
+          safeEnd = lastEmittedMs;
+        }
+      }
+
       final role = line.isBackgroundVocal ? ' ttm:role="x-bg"' : '';
 
       buffer
         ..write('      <p begin="${formatTtmlTimestamp(begin)}" ')
         ..write('end="${formatTtmlTimestamp(safeEnd)}"$role>');
 
-      if (line.syllables.isEmpty) {
+      if (normalizedSyllables.isEmpty) {
         buffer.write(_xmlEscape(line.originalText));
       } else {
-        var lastEmittedMs = begin;
-        for (final syllable in line.syllables) {
-          final syllableStart = math.max(syllable.startMs, lastEmittedMs);
-          final syllableSafeEnd = math.max(
-            syllable.endMs ?? syllableStart,
-            syllableStart,
-          );
+        for (final syllable in normalizedSyllables) {
           buffer
             ..write(
-              '<span begin="${formatTtmlTimestamp(syllableStart)}" '
-              'end="${formatTtmlTimestamp(syllableSafeEnd)}">',
+              '<span begin="${formatTtmlTimestamp(syllable.start)}" '
+              'end="${formatTtmlTimestamp(syllable.end)}">',
             )
             ..write(_xmlEscape(syllable.text))
             ..write('</span>');
-          lastEmittedMs = syllableSafeEnd;
         }
       }
 

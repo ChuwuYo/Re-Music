@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/models/lyric_task_item.dart';
 import 'package:bragimint/services/lyrics/lyric_formatter.dart';
+import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -57,6 +60,16 @@ class LyricsProvider with ChangeNotifier {
   final List<LyricTaskItem> _items = [];
   bool _isBusy = false;
   double _progress = 0.0;
+  bool _disposed = false;
+
+  void _safeNotifyListeners() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  String _pathKey(String path) =>
+      Platform.isWindows ? path.toLowerCase() : path;
 
   LyricSaveTarget get saveTarget => _saveTarget;
   LyricOutputFormat get outputFormat => _outputFormat;
@@ -197,13 +210,13 @@ class LyricsProvider with ChangeNotifier {
     List<String> artistSplitDelimiters =
         AppConstants.defaultArtistSplitDelimiters,
   }) async {
-    if (_isBusy) return;
-    final existingPaths = replace
+    if (_isBusy || _disposed) return;
+    final existingKeys = replace
         ? <String>{}
-        : _items.map((item) => item.filePath).toSet();
+        : _items.map((item) => _pathKey(item.filePath)).toSet();
     final uniqueNewPaths = <String>[];
     for (final path in paths) {
-      if (existingPaths.add(path)) {
+      if (existingKeys.add(_pathKey(path))) {
         uniqueNewPaths.add(path);
       }
     }
@@ -211,13 +224,12 @@ class LyricsProvider with ChangeNotifier {
       _items.clear();
     }
     if (uniqueNewPaths.isEmpty) {
-      notifyListeners();
+      _safeNotifyListeners();
       return;
     }
 
     _isBusy = true;
     _progress = 0.0;
-    final startIndex = _items.length;
     for (final path in uniqueNewPaths) {
       _items.add(
         LyricTaskItem(
@@ -228,66 +240,75 @@ class LyricsProvider with ChangeNotifier {
         ),
       );
     }
-    notifyListeners();
+    _safeNotifyListeners();
 
-    var completed = 0;
-    const concurrency = AppConstants.metadataConcurrency;
-    for (
-      var offset = 0;
-      offset < uniqueNewPaths.length;
-      offset += concurrency
-    ) {
-      final end = (offset + concurrency).clamp(0, uniqueNewPaths.length);
-      final slice = uniqueNewPaths.sublist(offset, end);
-      final loaded = await Future.wait(
-        slice.map((path) async {
-          try {
-            return await _ioService.loadTrackItem(
-              path,
-              artistSplitDelimiters: artistSplitDelimiters,
-            );
-          } catch (error) {
-            return LyricTaskItem(
-              filePath: path,
-              fileName: p.basename(path),
-              title: p.basenameWithoutExtension(path),
-              status: LyricItemStatus.error,
-              errorMessage: '$error',
-            );
+    try {
+      var completed = 0;
+      const concurrency = AppConstants.metadataConcurrency;
+      for (
+        var offset = 0;
+        offset < uniqueNewPaths.length;
+        offset += concurrency
+      ) {
+        if (_disposed) break;
+        final end = (offset + concurrency).clamp(0, uniqueNewPaths.length);
+        final slice = uniqueNewPaths.sublist(offset, end);
+        final loaded = await Future.wait(
+          slice.map((path) async {
+            try {
+              return await _ioService.loadTrackItem(
+                path,
+                artistSplitDelimiters: artistSplitDelimiters,
+              );
+            } catch (error) {
+              return LyricTaskItem(
+                filePath: path,
+                fileName: p.basename(path),
+                title: p.basenameWithoutExtension(path),
+                status: LyricItemStatus.error,
+                errorMessage: '$error',
+              );
+            }
+          }),
+        );
+        if (_disposed) break;
+        for (final loadedItem in loaded) {
+          final targetIndex = _items.indexWhere(
+            (existing) => existing.filePath == loadedItem.filePath,
+          );
+          if (targetIndex >= 0) {
+            _items[targetIndex] = loadedItem;
           }
-        }),
-      );
-      for (var i = 0; i < loaded.length; i++) {
-        _items[startIndex + offset + i] = loaded[i];
+        }
+        completed += loaded.length;
+        _progress = completed / uniqueNewPaths.length;
+        _safeNotifyListeners();
       }
-      completed += loaded.length;
-      _progress = completed / uniqueNewPaths.length;
-      notifyListeners();
+    } finally {
+      _isBusy = false;
+      _progress = 0.0;
+      _safeNotifyListeners();
     }
-
-    _isBusy = false;
-    _progress = 0.0;
-    notifyListeners();
   }
 
   void removeItem(String filePath) {
-    if (_isBusy) return;
+    if (_isBusy || _disposed) return;
     final before = _items.length;
     _items.removeWhere((item) => item.filePath == filePath);
     if (_items.length != before) {
-      notifyListeners();
+      _safeNotifyListeners();
     }
   }
 
   void clearItems() {
-    if (_isBusy || _items.isEmpty) return;
+    if (_isBusy || _disposed || _items.isEmpty) return;
     _items.clear();
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   // ── 批量匹配与保存 ────────────────────────────────────────────────────
   Future<LyricBatchSummary> startBatchFetch() async {
-    if (!canStart) {
+    if (!canStart || _disposed) {
       return const LyricBatchSummary(
         saved: 0,
         skipped: 0,
@@ -296,48 +317,63 @@ class LyricsProvider with ChangeNotifier {
       );
     }
 
+    // Snapshot user settings at batch start so mid-run settings edits cannot
+    // mix search preferences, formatting options, or save targets.
+    final batchConfig = _LyricOperationConfig(
+      saveTarget: _saveTarget,
+      outputFormat: _outputFormat,
+      formatOptions: formatOptions,
+      conflictPolicy: _conflictPolicy,
+      enabledSources: List<LyricSourceId>.unmodifiable(_enabledSources),
+    );
+    final targetPaths = [for (final item in _items) item.filePath];
+
     _isBusy = true;
     _progress = 0.0;
-    notifyListeners();
+    _safeNotifyListeners();
 
     var saved = 0;
     var skipped = 0;
     var notFound = 0;
     var failed = 0;
     var completed = 0;
-    final total = _items.length;
+    final total = targetPaths.length;
 
-    const concurrency = AppConstants.lyricBatchConcurrency;
-    for (var offset = 0; offset < total; offset += concurrency) {
-      final end = (offset + concurrency).clamp(0, total);
-      final indices = [for (var i = offset; i < end; i++) i];
-      await Future.wait(
-        indices.map((index) async {
-          final outcome = await _processSingleItem(index);
-          switch (outcome) {
-            case LyricItemStatus.saved:
-              saved++;
-            case LyricItemStatus.skipped:
-              skipped++;
-            case LyricItemStatus.notFound:
-              notFound++;
-            case LyricItemStatus.error:
-              failed++;
-            case LyricItemStatus.idle ||
-                LyricItemStatus.scanning ||
-                LyricItemStatus.searching:
-              break;
-          }
-          completed++;
-          _progress = completed / total;
-          notifyListeners();
-        }),
-      );
+    try {
+      const concurrency = AppConstants.lyricBatchConcurrency;
+      for (var offset = 0; offset < total; offset += concurrency) {
+        if (_disposed) break;
+        final end = (offset + concurrency).clamp(0, total);
+        final slicePaths = targetPaths.sublist(offset, end);
+        await Future.wait(
+          slicePaths.map((filePath) async {
+            final outcome = await _processSingleItem(filePath, batchConfig);
+            if (_disposed) return;
+            switch (outcome) {
+              case LyricItemStatus.saved:
+                saved++;
+              case LyricItemStatus.skipped:
+                skipped++;
+              case LyricItemStatus.notFound:
+                notFound++;
+              case LyricItemStatus.error:
+                failed++;
+              case LyricItemStatus.idle ||
+                  LyricItemStatus.scanning ||
+                  LyricItemStatus.searching:
+                break;
+            }
+            completed++;
+            _progress = completed / total;
+            _safeNotifyListeners();
+          }),
+        );
+      }
+    } finally {
+      _isBusy = false;
+      _progress = 0.0;
+      _safeNotifyListeners();
     }
-
-    _isBusy = false;
-    _progress = 0.0;
-    notifyListeners();
 
     return LyricBatchSummary(
       saved: saved,
@@ -347,9 +383,14 @@ class LyricsProvider with ChangeNotifier {
     );
   }
 
-  Future<LyricItemStatus> _processSingleItem(int index) async {
+  Future<LyricItemStatus> _processSingleItem(
+    String filePath,
+    _LyricOperationConfig config,
+  ) async {
+    final index = _items.indexWhere((item) => item.filePath == filePath);
+    if (index < 0 || _disposed) return LyricItemStatus.skipped;
     final item = _items[index];
-    if (_shouldSkip(item)) {
+    if (_shouldSkip(item, config.conflictPolicy)) {
       _items[index] = item.copyWith(
         status: LyricItemStatus.skipped,
         clearErrorMessage: true,
@@ -361,7 +402,7 @@ class LyricsProvider with ChangeNotifier {
       status: LyricItemStatus.searching,
       clearErrorMessage: true,
     );
-    notifyListeners();
+    _safeNotifyListeners();
 
     try {
       final query = LyricSearchQuery(
@@ -372,37 +413,47 @@ class LyricsProvider with ChangeNotifier {
       );
       final match = await _repository.fetchBestMatch(
         query,
-        enabledSources: _enabledSources,
-        preferVerbatim: _outputFormat != LyricOutputFormat.lineLrc,
+        enabledSources: config.enabledSources,
+        preferVerbatim: config.outputFormat != LyricOutputFormat.lineLrc,
       );
+      if (_disposed) return LyricItemStatus.idle;
       if (match == null || match.document == null || match.document!.isEmpty) {
-        _items[index] = _items[index].copyWith(
-          status: LyricItemStatus.notFound,
-          clearMatchedSource: true,
-          clearMatchedScore: true,
-          clearFetchedDocument: true,
-        );
+        final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+        if (currentIndex >= 0) {
+          _items[currentIndex] = _items[currentIndex].copyWith(
+            status: LyricItemStatus.notFound,
+            clearMatchedSource: true,
+            clearMatchedScore: true,
+            clearFetchedDocument: true,
+          );
+        }
         return LyricItemStatus.notFound;
       }
 
       await _writeAndRecord(
-        index,
+        filePath,
         match.document!,
+        config: config,
         sourceId: match.candidate.sourceId,
         score: match.score,
       );
       return LyricItemStatus.saved;
     } catch (error) {
-      _items[index] = _items[index].copyWith(
-        status: LyricItemStatus.error,
-        errorMessage: '$error',
-      );
+      if (!_disposed) {
+        final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+        if (currentIndex >= 0) {
+          _items[currentIndex] = _items[currentIndex].copyWith(
+            status: LyricItemStatus.error,
+            errorMessage: '$error',
+          );
+        }
+      }
       return LyricItemStatus.error;
     }
   }
 
-  bool _shouldSkip(LyricTaskItem item) {
-    return switch (_conflictPolicy) {
+  bool _shouldSkip(LyricTaskItem item, LyricConflictPolicy policy) {
+    return switch (policy) {
       LyricConflictPolicy.skipVerbatim =>
         item.localSyncType == LyricSyncType.verbatim,
       LyricConflictPolicy.skipExisting =>
@@ -479,45 +530,81 @@ class LyricsProvider with ChangeNotifier {
     );
   }
 
-  Future<void> applyDocumentToItem(
+  Future<bool> applyDocumentToItem(
     String filePath,
     LyricDocument document, {
     LyricSourceId? sourceId,
     double? score,
   }) async {
-    final index = _items.indexWhere((item) => item.filePath == filePath);
-    if (index < 0) return;
-    await _writeAndRecord(index, document, sourceId: sourceId, score: score);
-    notifyListeners();
+    if (_isBusy || _disposed) return false;
+    final exists = _items.any((item) => item.filePath == filePath);
+    if (!exists) return false;
+
+    final config = _LyricOperationConfig(
+      saveTarget: _saveTarget,
+      outputFormat: _outputFormat,
+      formatOptions: formatOptions,
+      conflictPolicy: _conflictPolicy,
+      enabledSources: List<LyricSourceId>.unmodifiable(_enabledSources),
+    );
+    _isBusy = true;
+    _safeNotifyListeners();
+    try {
+      return await _writeAndRecord(
+        filePath,
+        document,
+        config: config,
+        sourceId: sourceId,
+        score: score,
+      );
+    } finally {
+      _isBusy = false;
+      _safeNotifyListeners();
+    }
   }
 
-  Future<void> _writeAndRecord(
-    int index,
+  Future<bool> _writeAndRecord(
+    String filePath,
     LyricDocument document, {
+    required _LyricOperationConfig config,
     LyricSourceId? sourceId,
     double? score,
   }) async {
-    final item = _items[index];
+    final initialIndex = _items.indexWhere((item) => item.filePath == filePath);
+    if (initialIndex < 0 || _disposed) return false;
+    final item = _items[initialIndex];
     final enriched = _enrichDocumentMetadata(
       document,
       item: item,
       sourceId: sourceId,
     );
-    final formatted = LyricFormatter.format(enriched, options: formatOptions);
+    final formatted = LyricFormatter.format(
+      enriched,
+      options: config.formatOptions,
+    );
     final writtenSidecar = await _ioService.writeLyrics(
       audioFilePath: item.filePath,
       formattedText: formatted,
-      saveTarget: _saveTarget,
-      outputFormat: _outputFormat,
+      saveTarget: config.saveTarget,
+      outputFormat: config.outputFormat,
     );
-    final writesEmbedded =
-        _saveTarget == LyricSaveTarget.embedded ||
-        _saveTarget == LyricSaveTarget.both;
+    if (_disposed) return false;
+    final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
+    if (currentIndex < 0) return false;
 
-    _items[index] = item.copyWith(
-      localSyncType: document.syncType,
-      hasEmbeddedLyric: item.hasEmbeddedLyric || writesEmbedded,
-      sidecarPath: writtenSidecar ?? item.sidecarPath,
+    final current = _items[currentIndex];
+    final writesEmbedded =
+        config.saveTarget == LyricSaveTarget.embedded ||
+        config.saveTarget == LyricSaveTarget.both;
+    final classified = LyricParser.classifySyncType(formatted);
+    final persistedSyncType = classified == LyricSyncType.none
+        ? document.syncType
+        : classified;
+
+    _items[currentIndex] = current.copyWith(
+      localSyncType: persistedSyncType,
+      hasEmbeddedLyric: current.hasEmbeddedLyric || writesEmbedded,
+      sidecarPath: writtenSidecar ?? current.sidecarPath,
       existingLyricsText: formatted,
       status: LyricItemStatus.saved,
       matchedSource: sourceId,
@@ -525,6 +612,7 @@ class LyricsProvider with ChangeNotifier {
       fetchedDocument: document,
       clearErrorMessage: true,
     );
+    return true;
   }
 
   bool _matchesFilter(LyricTaskItem item) {
@@ -561,7 +649,25 @@ class LyricsProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     if (_ownsRepository) _repository.close();
     super.dispose();
   }
+}
+
+@immutable
+class _LyricOperationConfig {
+  const _LyricOperationConfig({
+    required this.saveTarget,
+    required this.outputFormat,
+    required this.formatOptions,
+    required this.conflictPolicy,
+    required this.enabledSources,
+  });
+
+  final LyricSaveTarget saveTarget;
+  final LyricOutputFormat outputFormat;
+  final LyricFormatOptions formatOptions;
+  final LyricConflictPolicy conflictPolicy;
+  final List<LyricSourceId> enabledSources;
 }

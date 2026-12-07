@@ -38,6 +38,8 @@ class _TestIoService extends LyricsIoService {
 }
 
 class _TestLyricsSource extends LyricsSource {
+  final List<LyricSearchQuery> capturedQueries = [];
+
   @override
   LyricSourceId get id => LyricSourceId.netease;
 
@@ -46,6 +48,7 @@ class _TestLyricsSource extends LyricsSource {
     LyricSearchQuery query, {
     int limit = AppConstants.lyricSearchLimit,
   }) async {
+    capturedQueries.add(query);
     return const [
       LyricCandidate(
         sourceId: LyricSourceId.netease,
@@ -92,11 +95,14 @@ void main() {
           hasEmbeddedLyric: true,
         ),
       });
+      final source = _TestLyricsSource();
       final lyricsProvider = LyricsProvider(
-        repository: LyricsRepository(sources: [_TestLyricsSource()]),
+        repository: LyricsRepository(sources: [source]),
         ioService: io,
       );
+      addTearDown(lyricsProvider.dispose);
       final audioProvider = AudioProvider();
+      addTearDown(audioProvider.dispose);
 
       await tester.pumpWidget(
         MultiProvider(
@@ -136,6 +142,10 @@ void main() {
           '[00:01.00]故事的[00:01.50]小黄花[00:02.00]';
       expect(find.text('手动匹配歌词'), findsOneWidget);
       expect(find.text(expectedOutput), findsOneWidget);
+      expect(source.capturedQueries, hasLength(1));
+      expect(source.capturedQueries.single.title, '晴天');
+      expect(source.capturedQueries.single.artists, ['周杰伦']);
+      expect(source.capturedQueries.single.album, '叶惠美');
 
       await tester.tap(find.text('应用并保存'));
       await tester.pumpAndSettle();

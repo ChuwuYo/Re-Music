@@ -149,13 +149,16 @@ class LyricsItemCard extends StatelessWidget {
                   if (item.errorMessage != null &&
                       item.errorMessage!.isNotEmpty) ...[
                     const SizedBox(height: AppConstants.spacingTiny),
-                    Text(
-                      item.errorMessage!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
+                    Tooltip(
+                      message: item.errorMessage!,
+                      child: Text(
+                        item.errorMessage!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.error,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ],

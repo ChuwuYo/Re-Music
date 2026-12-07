@@ -270,6 +270,48 @@ void main() {
       expect(unrelated, inInclusiveRange(0.0, 1.0));
       expect(unrelated, lessThan(0.5));
     });
+
+    test(
+      'rejects zero-title-similarity tracks even on same artist, album, and duration',
+      () {
+        const query = LyricSearchQuery(
+          title: '晴天',
+          artists: ['周杰伦'],
+          album: '叶惠美',
+          durationMs: 269000,
+        );
+        final unrelatedSameAlbum = candidate(
+          title: '以父之名',
+          artists: ['周杰伦'],
+          album: '叶惠美',
+          durationMs: 269000,
+        );
+        expect(
+          LyricsMatcher.score(query, unrelatedSameAlbum),
+          lessThan(AppConstants.lyricMinAutoMatchScore),
+        );
+      },
+    );
+
+    test('version marker uses word boundaries and band names stay matched', () {
+      expect(
+        LyricsMatcher.score(
+          const LyricSearchQuery(title: 'Alive', artists: []),
+          candidate(title: 'Alive (Live)', artists: []),
+        ),
+        lessThan(0.4),
+      );
+      expect(
+        LyricsMatcher.score(
+          const LyricSearchQuery(
+            title: 'September',
+            artists: ['Earth, Wind & Fire'],
+          ),
+          candidate(title: 'September', artists: ['Earth', 'Wind', 'Fire']),
+        ),
+        greaterThanOrEqualTo(0.95),
+      );
+    });
   });
 
   group('LyricsMatcher.rankCandidates', () {
@@ -422,6 +464,37 @@ void main() {
         );
       },
     );
+
+    test('fuzzy tier prioritizes closer score over source priority', () {
+      const query = LyricSearchQuery(
+        title: '晴天',
+        artists: ['周杰伦'],
+        durationMs: 269000,
+      );
+      final results = LyricsMatcher.rankCandidates(
+        query,
+        [
+          candidate(
+            id: 'weak-source1',
+            sourceId: LyricSourceId.netease,
+            title: '晴天',
+            artists: ['翻唱歌手'],
+            durationMs: 269000,
+            hasVerbatimHint: true,
+          ),
+          candidate(
+            id: 'stronger-source2',
+            sourceId: LyricSourceId.qq,
+            title: '晴天 专辑版',
+            artists: ['周杰伦'],
+            durationMs: 269000,
+            hasVerbatimHint: true,
+          ),
+        ],
+        sourcePriority: const [LyricSourceId.netease, LyricSourceId.qq],
+      );
+      expect(results.first.candidate.id, 'stronger-source2');
+    });
   });
 
   group('QrcDecryptor', () {

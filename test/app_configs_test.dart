@@ -348,7 +348,15 @@ void main() {
       });
       expect(invalid.lyricSaveTarget, AppConstants.defaultLyricSaveTarget);
       expect(invalid.lyricOutputFormat, AppConstants.defaultLyricOutputFormat);
+      expect(
+        invalid.lyricTranslationLayout,
+        AppConstants.defaultLyricTranslationLayout,
+      );
       expect(invalid.lyricTrackOrder, AppConstants.defaultLyricTrackOrder);
+      expect(
+        invalid.lyricConflictPolicy,
+        AppConstants.defaultLyricConflictPolicy,
+      );
       expect(
         invalid.lyricIncludeMetadataHeaders,
         AppConstants.defaultLyricIncludeMetadataHeaders,

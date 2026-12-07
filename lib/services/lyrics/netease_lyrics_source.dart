@@ -56,7 +56,9 @@ class NeteaseLyricsSource extends LyricsSource {
       );
     }
 
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
     if (decoded is! Map<String, dynamic>) return const [];
     final result = decoded['result'];
     if (result is! Map<String, dynamic>) return const [];
@@ -67,22 +69,27 @@ class NeteaseLyricsSource extends LyricsSource {
     for (final item in songs) {
       if (item is! Map<String, dynamic>) continue;
       final songId = item['id'];
-      final title = item['name'] as String? ?? '';
+      final rawTitle = item['name'];
+      final title = rawTitle is String ? rawTitle : '';
       if (songId == null || title.trim().isEmpty) continue;
 
-      final rawArtists = (item['ar'] ?? item['artists']) as List?;
+      final rawArtists = item['ar'] ?? item['artists'];
       final artists = <String>[];
-      if (rawArtists != null) {
+      if (rawArtists is List) {
         for (final artist in rawArtists) {
           if (artist is Map<String, dynamic>) {
-            final name = (artist['name'] as String? ?? '').trim();
+            final rawName = artist['name'];
+            final name = rawName is String ? rawName.trim() : '';
             if (name.isNotEmpty) artists.add(name);
           }
         }
       }
 
-      final albumMap = (item['al'] ?? item['album']) as Map<String, dynamic>?;
-      final album = (albumMap?['name'] as String? ?? '').trim();
+      final rawAlbum = item['al'] ?? item['album'];
+      final albumName = rawAlbum is Map<String, dynamic>
+          ? rawAlbum['name']
+          : null;
+      final album = albumName is String ? albumName.trim() : '';
       final durationNum = item['dt'] ?? item['duration'];
       final durationMs = durationNum is num ? durationNum.round() : null;
 
@@ -129,22 +136,30 @@ class NeteaseLyricsSource extends LyricsSource {
       );
     }
 
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
     if (decoded is! Map<String, dynamic>) return null;
 
     final yrcText = _extractLyricField(decoded, 'yrc');
     final lrcText = _extractLyricField(decoded, 'lrc');
 
-    final useYrc = yrcText != null;
-    final originalDoc = useYrc
-        ? LyricParser.parse(
-            yrcText,
-            formatHint: LyricFormat.yrc,
-            source: 'netease',
-          )
-        : (lrcText != null
-              ? LyricParser.parse(lrcText, source: 'netease')
-              : null);
+    var useYrc = false;
+    LyricDocument? originalDoc;
+    if (yrcText != null) {
+      final parsedYrc = LyricParser.parse(
+        yrcText,
+        formatHint: LyricFormat.yrc,
+        source: 'netease',
+      );
+      if (parsedYrc.isNotEmpty) {
+        originalDoc = parsedYrc;
+        useYrc = true;
+      }
+    }
+    if (originalDoc == null && lrcText != null) {
+      originalDoc = LyricParser.parse(lrcText, source: 'netease');
+    }
 
     if (originalDoc == null || originalDoc.isEmpty) return null;
 

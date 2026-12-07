@@ -25,11 +25,14 @@ class SettingItemHeader extends StatefulWidget {
 
 class _SettingItemHeaderState extends State<SettingItemHeader> {
   bool _isHovered = false;
+  bool _isFocused = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isHighlighted = _isHovered || _isFocused;
     final resolvedTitleStyle =
         widget.titleStyle ??
         theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500);
@@ -68,6 +71,7 @@ class _SettingItemHeaderState extends State<SettingItemHeader> {
                       ),
                     ),
                   ),
+                  triggerMode: TooltipTriggerMode.tap,
                   waitDuration: AppConstants.settingHelpTooltipWaitDuration,
                   preferBelow: true,
                   padding: const EdgeInsets.symmetric(
@@ -80,19 +84,23 @@ class _SettingItemHeaderState extends State<SettingItemHeader> {
                       AppConstants.borderRadiusMedium,
                     ),
                   ),
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.help,
-                    onEnter: (_) => setState(() => _isHovered = true),
-                    onExit: (_) => setState(() => _isHovered = false),
+                  child: FocusableActionDetector(
+                    mouseCursor: SystemMouseCursors.help,
+                    onShowHoverHighlight: (hovered) =>
+                        setState(() => _isHovered = hovered),
+                    onShowFocusHighlight: (focused) =>
+                        setState(() => _isFocused = focused),
                     child: Semantics(
                       label: help,
                       child: AnimatedOpacity(
-                        duration: AppConstants.fastAnimationDuration,
-                        opacity: _isHovered ? 1.0 : 0.65,
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : AppConstants.fastAnimationDuration,
+                        opacity: isHighlighted ? 1.0 : 0.65,
                         child: Icon(
                           Icons.info_outline,
                           size: AppConstants.iconSizeSmall,
-                          color: _isHovered
+                          color: isHighlighted
                               ? scheme.primary
                               : scheme.onSurfaceVariant,
                         ),

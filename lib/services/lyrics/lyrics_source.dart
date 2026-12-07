@@ -19,13 +19,14 @@ class LyricSearchQuery {
 
   /// Includes at most two non-empty artists to keep searches focused.
   String get keyword {
-    final parts = [title.trim()];
-    parts.addAll(
-      artists
+    final trimmedTitle = title.trim();
+    final parts = <String>[
+      if (trimmedTitle.isNotEmpty) trimmedTitle,
+      ...artists
           .map((artist) => artist.trim())
           .where((artist) => artist.isNotEmpty)
           .take(2),
-    );
+    ];
     return parts.join(' ');
   }
 

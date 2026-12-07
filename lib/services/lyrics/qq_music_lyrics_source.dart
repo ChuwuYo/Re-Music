@@ -82,7 +82,9 @@ class QqMusicLyricsSource extends LyricsSource {
         .timeout(_timeout);
 
     if (response.statusCode != 200) return const [];
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
     if (decoded is! Map<String, dynamic>) return const [];
     final req1 = decoded['req_1'];
     if (req1 is! Map<String, dynamic> || req1['code'] != 0) return const [];
@@ -102,7 +104,8 @@ class QqMusicLyricsSource extends LyricsSource {
     for (final item in songList) {
       if (item is! Map<String, dynamic>) continue;
       final songId = item['id'];
-      final title = (item['name'] ?? item['title']) as String? ?? '';
+      final rawTitle = item['name'] ?? item['title'];
+      final title = rawTitle is String ? rawTitle : '';
       if (songId == null || title.trim().isEmpty) continue;
 
       final artists = <String>[];
@@ -110,20 +113,24 @@ class QqMusicLyricsSource extends LyricsSource {
       if (singers is List) {
         for (final singer in singers) {
           if (singer is Map<String, dynamic>) {
-            final name = (singer['name'] as String? ?? '').trim();
+            final rawName = singer['name'];
+            final name = rawName is String ? rawName.trim() : '';
             if (name.isNotEmpty) artists.add(name);
           }
         }
       }
 
-      final albumMap = item['album'] as Map<String, dynamic>?;
-      final album = ((albumMap?['name'] ?? albumMap?['title']) as String? ?? '')
-          .trim();
+      final rawAlbum = item['album'];
+      final albumName = rawAlbum is Map<String, dynamic>
+          ? (rawAlbum['name'] ?? rawAlbum['title'])
+          : null;
+      final album = albumName is String ? albumName.trim() : '';
       final interval = item['interval'];
       final durationMs = interval is num && interval > 0
           ? (interval * 1000).round()
           : null;
-      final mid = (item['mid'] as String? ?? '').trim();
+      final rawMid = item['mid'];
+      final mid = rawMid is String ? rawMid.trim() : '';
 
       candidates.add(
         LyricCandidate(
@@ -161,7 +168,9 @@ class QqMusicLyricsSource extends LyricsSource {
       );
     }
 
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
     if (decoded is! Map<String, dynamic>) return const [];
     final data = decoded['data'];
     if (data is! Map<String, dynamic>) return const [];
@@ -174,10 +183,12 @@ class QqMusicLyricsSource extends LyricsSource {
     for (final item in items) {
       if (item is! Map<String, dynamic>) continue;
       final songId = item['id'];
-      final title = item['name'] as String? ?? '';
+      final rawTitle = item['name'];
+      final title = rawTitle is String ? rawTitle : '';
       if (songId == null || title.trim().isEmpty) continue;
 
-      final singerText = (item['singer'] as String? ?? '').trim();
+      final rawSinger = item['singer'];
+      final singerText = rawSinger is String ? rawSinger.trim() : '';
       final artists = singerText.isEmpty
           ? const <String>[]
           : singerText
@@ -185,7 +196,8 @@ class QqMusicLyricsSource extends LyricsSource {
                 .map((s) => s.trim())
                 .where((s) => s.isNotEmpty)
                 .toList();
-      final mid = (item['mid'] as String? ?? '').trim();
+      final rawMid = item['mid'];
+      final mid = rawMid is String ? rawMid.trim() : '';
 
       candidates.add(
         LyricCandidate(

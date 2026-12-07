@@ -8,12 +8,15 @@ import 'package:bragimint/constants.dart';
 class KrcDecryptor {
   KrcDecryptor._();
 
+  static final RegExp _whitespace = RegExp(r'\s+');
+  static final List<int> _magicBytes = AppConstants.krcMagicHeader.codeUnits;
+
   static bool hasKrcHeader(List<int> bytes) {
-    if (bytes.length < 4) return false;
-    return bytes[0] == 0x6b &&
-        bytes[1] == 0x72 &&
-        bytes[2] == 0x63 &&
-        bytes[3] == 0x31;
+    if (bytes.length < _magicBytes.length) return false;
+    for (var i = 0; i < _magicBytes.length; i++) {
+      if (bytes[i] != _magicBytes[i]) return false;
+    }
+    return true;
   }
 
   static String decryptBytes(List<int> bytes) {
@@ -40,7 +43,7 @@ class KrcDecryptor {
   }
 
   static String decryptBase64(String encoded) {
-    final compact = encoded.replaceAll(RegExp(r'\s+'), '');
-    return decryptBytes(base64.decode(compact));
+    final compact = encoded.replaceAll(_whitespace, '');
+    return decryptBytes(base64.decode(base64.normalize(compact)));
   }
 }

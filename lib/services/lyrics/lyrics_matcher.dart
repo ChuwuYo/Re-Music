@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
@@ -11,10 +13,13 @@ class LyricsMatcher {
   static const double _albumWeight = 0.05;
 
   static final RegExp _versionMarker = RegExp(
-    r'live|remix|\bdj\b|instrumental|伴奏|纯音乐|翻唱|\bcover\b|'
-    r'acoustic|演唱会|现场',
+    r'\blive\b|\bremix\b|\bdj\b|\binstrumental\b|伴奏|纯音乐|翻唱|\bcover\b|'
+    r'\bacoustic\b|演唱会|现场',
     caseSensitive: false,
   );
+  static final RegExp _whitespace = RegExp(r'\s+');
+  static final RegExp _nonAlphaNum = RegExp(r'[^\p{L}\p{N}]', unicode: true);
+  static final RegExp _multiSpace = RegExp(r' +');
 
   /// Folds case and full-width ASCII, removes punctuation/symbols, and
   /// collapses whitespace while preserving letters (including CJK), and
@@ -27,13 +32,10 @@ class LyricsMatcher {
       );
     }
 
-    final normalized = folded.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    final normalized = folded.toString().replaceAll(_whitespace, ' ').trim();
     // Remove separators rather than letters, then restore word boundaries.
-    final withoutPunctuation = normalized.replaceAll(
-      RegExp(r'[^\p{L}\p{N}]', unicode: true),
-      ' ',
-    );
-    return withoutPunctuation.replaceAll(RegExp(r' +'), ' ').trim();
+    final withoutPunctuation = normalized.replaceAll(_nonAlphaNum, ' ');
+    return withoutPunctuation.replaceAll(_multiSpace, ' ').trim();
   }
 
   /// Returns a score in [0, 1]. Missing album/duration metadata is excluded
@@ -51,8 +53,9 @@ class LyricsMatcher {
         (hasDuration ? _durationWeight : 0) +
         (hasAlbum ? _albumWeight : 0);
 
+    final titleScore = _scoreTitle(query.title, candidate.title);
     final weighted =
-        _scoreTitle(query.title, candidate.title) * _titleWeight +
+        titleScore * _titleWeight +
         (hasArtists
             ? _scoreArtists(query.artists, candidate.artists) * _artistWeight
             : 0) +
@@ -67,7 +70,13 @@ class LyricsMatcher {
                   ) *
                   _albumWeight
             : 0);
-    return (weighted / presentWeight).clamp(0.0, 1.0);
+    final total = (weighted / presentWeight).clamp(0.0, 1.0);
+    // Prevent unrelated tracks on the same album/artist/duration from passing
+    // auto-match thresholds when the title itself does not match.
+    if (titleScore < AppConstants.lyricMinTitleMatchScore) {
+      return math.min(total, titleScore);
+    }
+    return total;
   }
 
   static double _scoreTitle(String queryTitle, String candidateTitle) {
@@ -110,29 +119,43 @@ class LyricsMatcher {
     if (queryArtists.isEmpty || candidateArtists.isEmpty) return 0.0;
 
     final unmatched = candidateArtists.toSet();
+    final remainingQuery = <String>[];
     var matches = 0.0;
+    // Match exact artist names first so fuzzy matching cannot steal them.
     for (final queryArtist in queryArtists) {
       if (unmatched.remove(queryArtist)) {
-        matches += 1;
-        continue;
+        matches += 1.0;
+      } else {
+        remainingQuery.add(queryArtist);
       }
+    }
+    for (final queryArtist in remainingQuery) {
       var best = 0.0;
+      String? bestCandidate;
       for (final candidateArtist in unmatched) {
         final similarity = _similarity(queryArtist, candidateArtist);
-        if (similarity > best) best = similarity;
+        if (similarity > best) {
+          best = similarity;
+          bestCandidate = candidateArtist;
+        }
       }
       matches += best;
-      if (best >= 0.85) {
-        unmatched.removeWhere(
-          (artist) => _similarity(queryArtist, artist) >= 0.85,
-        );
+      if (best >= 0.85 && bestCandidate != null) {
+        unmatched.remove(bestCandidate);
       }
     }
     final average = matches / queryArtists.length;
     final extraPenalty = candidateArtists.isEmpty
         ? 0.0
         : unmatched.length / candidateArtists.length;
-    return (average * (1 - extraPenalty * 0.15)).clamp(0.0, 1.0);
+    final setScore = (average * (1 - extraPenalty * 0.15)).clamp(0.0, 1.0);
+    // Also compare joined artist strings so single acts split differently
+    // (e.g. "Earth, Wind & Fire" vs ["Earth", "Wind", "Fire"]) stay accurate.
+    final joinedScore = _similarity(
+      normalizeText(query.join(' ')),
+      normalizeText(candidate.join(' ')),
+    );
+    return math.max(setScore, joinedScore);
   }
 
   static double _scoreDuration(int queryMs, int candidateMs) {
@@ -174,23 +197,25 @@ class LyricsMatcher {
   }
 
   static int _levenshtein(String a, String b) {
-    var previous = List<int>.generate(b.length + 1, (index) => index);
+    final bLen = b.length;
+    var previous = List<int>.generate(bLen + 1, (index) => index);
+    var current = List<int>.filled(bLen + 1, 0);
     for (var i = 1; i <= a.length; i++) {
-      final current = List<int>.filled(b.length + 1, 0);
+      final aUnit = a.codeUnitAt(i - 1);
       current[0] = i;
-      for (var j = 1; j <= b.length; j++) {
-        final substitution =
-            previous[j - 1] +
-            (a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1);
-        current[j] = [
-          previous[j] + 1,
-          current[j - 1] + 1,
-          substitution,
-        ].reduce((left, right) => left < right ? left : right);
+      for (var j = 1; j <= bLen; j++) {
+        final del = previous[j] + 1;
+        final ins = current[j - 1] + 1;
+        final sub = previous[j - 1] + (aUnit == b.codeUnitAt(j - 1) ? 0 : 1);
+        var best = del < ins ? del : ins;
+        if (sub < best) best = sub;
+        current[j] = best;
       }
+      final swap = previous;
       previous = current;
+      current = swap;
     }
-    return previous[b.length];
+    return previous[bLen];
   }
 
   /// Ranks candidates using two confidence tiers:
@@ -198,8 +223,9 @@ class LyricsMatcher {
   /// 2. Eligible fuzzy matches (`minScore <= score < highConfidenceScore`)
   /// 3. Below-threshold results (`score < minScore`)
   ///
-  /// Within tier 1 and tier 2, strictly honors [preferVerbatim] (verbatim hint
-  /// first), then [sourcePriority], then raw score descending.
+  /// Within tier 1 (`>= highConfidenceScore`), strictly honors [preferVerbatim]
+  /// (verbatim hint first), then [sourcePriority], then raw score descending.
+  /// Within tier 2 (fuzzy), ranks by raw score descending first.
   static List<LyricMatchResult> rankCandidates(
     LyricSearchQuery query,
     Iterable<LyricCandidate> candidates, {
@@ -234,7 +260,11 @@ class LyricsMatcher {
       final bTier = matchTier(b.score);
       if (aTier != bTier) return bTier.compareTo(aTier);
 
-      if (aTier > 0) {
+      // Strict verbatim/source-priority ordering applies only to the
+      // high-confidence tier (>= highConfidenceScore). In the fuzzy tier,
+      // rank by match score first so weak wrong-artist/version results from a
+      // higher-priority source cannot outrank closer matches.
+      if (aTier == 2) {
         if (preferVerbatim &&
             a.candidate.hasVerbatimHint != b.candidate.hasVerbatimHint) {
           return a.candidate.hasVerbatimHint ? -1 : 1;
@@ -245,6 +275,11 @@ class LyricsMatcher {
       }
 
       if (a.score != b.score) return a.score < b.score ? 1 : -1;
+      if (aTier == 1 &&
+          preferVerbatim &&
+          a.candidate.hasVerbatimHint != b.candidate.hasVerbatimHint) {
+        return a.candidate.hasVerbatimHint ? -1 : 1;
+      }
       final aPriority = priorityIndex(a.candidate.sourceId);
       final bPriority = priorityIndex(b.candidate.sourceId);
       return aPriority - bPriority;

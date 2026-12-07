@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
 import 'package:bragimint/services/lyrics/krc_decryptor.dart';
@@ -585,6 +586,46 @@ void main() {
       expect(refreshRequests, 1);
       expect(freshResults.single.id, '200-fresh.ttml');
     });
+
+    test(
+      'rejects heavily corrupted disk cache and falls back to network, backfilling metadata',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('amll_corrupt_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final cacheFile = File(p.join(tempDir.path, 'index.jsonl'));
+        await cacheFile.writeAsString(
+          '${_indexEntry('100-old.ttml')}\n'
+          '{corrupt1\n{corrupt2\n{corrupt3\n{corrupt4\n',
+        );
+
+        var networkHits = 0;
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('/index')) {
+              networkHits++;
+              return http.Response(_indexEntry('200-net.ttml'), 200);
+            }
+            return http.Response(
+              '<tt><body><div><p begin="1s" end="2s">Hi</p></div></body></tt>',
+              200,
+            );
+          }),
+          indexUrls: const ['https://index.test/index'],
+          rawLyricBaseUrls: const ['https://raw.test/'],
+          cacheFile: cacheFile,
+        );
+        final results = await source.search(
+          const LyricSearchQuery(title: 'Hello', artists: ['Artist']),
+        );
+        expect(networkHits, 1);
+        expect(results.single.id, '200-net.ttml');
+
+        final doc = await source.fetchLyrics(results.single);
+        expect(doc, isNotNull);
+        expect(doc!.metadata.title, 'Hello');
+        expect(doc.metadata.artist, 'Artist');
+      },
+    );
   });
 
   test('LyricsRepository registers all five default sources', () {

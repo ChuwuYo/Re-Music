@@ -109,9 +109,6 @@ class FileService {
 
     try {
       await tempFile.rename(targetPath);
-      if (backupFile != null && await backupFile.exists()) {
-        await backupFile.delete();
-      }
     } catch (error) {
       if (backupFile != null && await backupFile.exists()) {
         if (await targetFile.exists()) {
@@ -120,6 +117,15 @@ class FileService {
         await backupFile.rename(targetPath);
       }
       rethrow;
+    }
+
+    // Target replacement has already committed; never roll back on backup cleanup.
+    if (backupFile != null && await backupFile.exists()) {
+      try {
+        await backupFile.delete();
+      } catch (e) {
+        debugPrint('Failed to clean up backup file ${backupFile.path}: $e');
+      }
     }
   }
 

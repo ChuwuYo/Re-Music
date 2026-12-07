@@ -226,7 +226,9 @@ class KugouLyricsSource extends LyricsSource {
     if (content.isEmpty) return null;
     final List<int> bytes;
     try {
-      bytes = base64.decode(content.replaceAll(RegExp(r'\s+'), ''));
+      bytes = base64.decode(
+        base64.normalize(content.replaceAll(_whitespace, '')),
+      );
     } on FormatException {
       return null;
     }
@@ -246,8 +248,22 @@ class KugouLyricsSource extends LyricsSource {
     } on FormatException {
       return null;
     }
-    return doc.isEmpty ? null : doc;
+    if (doc.isEmpty) return null;
+    return doc.copyWith(
+      metadata: doc.metadata.copyWith(
+        title: doc.metadata.title ?? candidate.title,
+        artist:
+            doc.metadata.artist ??
+            (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
+        album:
+            doc.metadata.album ??
+            (candidate.album.isEmpty ? null : candidate.album),
+        source: id.name,
+      ),
+    );
   }
+
+  static final RegExp _whitespace = RegExp(r'\s+');
 
   static Map<String, dynamic>? _pickBestLyric(Map<String, dynamic> decoded) {
     final candidates = decoded['candidates'];

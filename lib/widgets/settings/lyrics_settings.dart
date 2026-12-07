@@ -287,6 +287,7 @@ class _OnlineSourceSelector extends StatelessWidget {
               isEnabled && enabledIndex < enabledSources.length - 1;
 
           return Padding(
+            key: ValueKey(source),
             padding: const EdgeInsets.only(bottom: AppConstants.spacingSmall),
             child: Container(
               padding: const EdgeInsets.symmetric(

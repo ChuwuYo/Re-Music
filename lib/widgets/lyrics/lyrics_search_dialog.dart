@@ -21,23 +21,26 @@ class LyricsSearchDialog extends StatefulWidget {
 
 class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   late final TextEditingController _keywordController;
+  late final String _initialKeyword;
   List<LyricMatchResult> _candidates = const [];
   bool _isSearching = false;
   LyricMatchResult? _selected;
   LyricDocument? _previewDocument;
   bool _isLoadingPreview = false;
   bool _isSaving = false;
+  int _searchSeq = 0;
+  int _previewSeq = 0;
 
   @override
   void initState() {
     super.initState();
-    final initialKeyword = [
-      widget.item.displayTitle,
-      ...widget.item.artists.take(2),
-    ].where((s) => s.trim().isNotEmpty).join(' ');
-    _keywordController = TextEditingController(text: initialKeyword);
+    _initialKeyword = [
+      widget.item.displayTitle.trim(),
+      ...widget.item.artists.map((a) => a.trim()).take(2),
+    ].where((s) => s.isNotEmpty).join(' ');
+    _keywordController = TextEditingController(text: _initialKeyword);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _runSearch();
+      if (mounted) _runSearch(useStructuredMetadata: true);
     });
   }
 
@@ -47,28 +50,51 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     super.dispose();
   }
 
-  Future<void> _runSearch() async {
+  Future<void> _runSearch({bool useStructuredMetadata = false}) async {
+    if (_isSaving) return;
+    final requestSeq = ++_searchSeq;
+    _previewSeq++;
     setState(() {
       _isSearching = true;
       _selected = null;
       _previewDocument = null;
+      _isLoadingPreview = false;
     });
     final provider = context.read<LyricsProvider>();
-    final results = await provider.searchCandidatesForItem(
-      widget.item,
-      customKeyword: _keywordController.text,
-    );
-    if (!mounted) return;
-    setState(() {
-      _candidates = results;
-      _isSearching = false;
-    });
-    if (results.isNotEmpty) {
-      await _selectCandidate(results.first);
+    final trimmed = _keywordController.text.trim();
+    final customKeyword = useStructuredMetadata || trimmed == _initialKeyword
+        ? null
+        : trimmed;
+    try {
+      final results = await provider.searchCandidatesForItem(
+        widget.item,
+        customKeyword: customKeyword,
+      );
+      if (!mounted || requestSeq != _searchSeq) return;
+      setState(() {
+        _candidates = results;
+        _isSearching = false;
+      });
+      if (results.isNotEmpty) {
+        await _selectCandidate(results.first);
+      }
+    } catch (error) {
+      if (!mounted || requestSeq != _searchSeq) return;
+      setState(() {
+        _candidates = const [];
+        _isSearching = false;
+      });
+      BragiMintSnackBar.showFloating(
+        context,
+        message: '$error',
+        adaptiveHorizontalMargin: true,
+      );
     }
   }
 
   Future<void> _selectCandidate(LyricMatchResult match) async {
+    if (_isSaving) return;
+    final requestSeq = ++_previewSeq;
     setState(() {
       _selected = match;
       _previewDocument = null;
@@ -81,7 +107,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     } catch (_) {
       doc = null;
     }
-    if (!mounted || _selected != match) return;
+    if (!mounted || requestSeq != _previewSeq) return;
     setState(() {
       _previewDocument = doc;
       _isLoadingPreview = false;
@@ -95,20 +121,28 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     setState(() => _isSaving = true);
     final provider = context.read<LyricsProvider>();
     final l10n = AppLocalizations.of(context)!;
+    final navigator = Navigator.of(context);
+    final hostContext = navigator.context;
     try {
-      await provider.applyDocumentToItem(
+      final applied = await provider.applyDocumentToItem(
         widget.item.filePath,
         doc,
         sourceId: selected.candidate.sourceId,
         score: selected.score,
       );
       if (!mounted) return;
-      Navigator.of(context).pop();
-      BragiMintSnackBar.showFloating(
-        context,
-        message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
-        adaptiveHorizontalMargin: true,
-      );
+      if (!applied) {
+        setState(() => _isSaving = false);
+        return;
+      }
+      navigator.pop();
+      if (hostContext.mounted) {
+        BragiMintSnackBar.showFloating(
+          hostContext,
+          message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
+          adaptiveHorizontalMargin: true,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -137,168 +171,192 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     final scheme = theme.colorScheme;
     final provider = context.watch<LyricsProvider>();
 
-    return Dialog(
-      insetPadding: const EdgeInsets.all(AppConstants.dialogHorizontalPadding),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: AppConstants.metadataDialogMaxWidth,
-          maxHeight: AppConstants.metadataDialogMaxHeight,
+    return PopScope(
+      canPop: !_isSaving,
+      child: Dialog(
+        insetPadding: const EdgeInsets.all(
+          AppConstants.dialogHorizontalPadding,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppConstants.dialogPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.lyricsSearchDialogTitle,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppConstants.spacingMediumSmall),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _keywordController,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: l10n.lyricsSearchKeywordHint,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppConstants.borderRadiusMedium,
-                          ),
-                        ),
-                      ),
-                      onSubmitted: (_) => _runSearch(),
-                    ),
-                  ),
-                  const SizedBox(width: AppConstants.spacingSmall),
-                  FilledButton.tonalIcon(
-                    onPressed: _isSearching ? null : _runSearch,
-                    icon: const Icon(Icons.search),
-                    label: Text(l10n.lyricsSearchAction),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppConstants.spacingMedium),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppConstants.metadataDialogMaxWidth,
+            maxHeight: AppConstants.metadataDialogMaxHeight,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppConstants.dialogPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
                     Expanded(
-                      flex: 5,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(
-                            AppConstants.borderRadiusMedium,
-                          ),
-                          border: Border.all(
-                            color: scheme.outlineVariant.withValues(alpha: 0.5),
-                          ),
+                      child: Text(
+                        l10n.lyricsSearchDialogTitle,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
-                        child: _isSearching
-                            ? const Center(child: CircularProgressIndicator())
-                            : _candidates.isEmpty
-                            ? Center(
-                                child: Text(
-                                  l10n.lyricsSearchEmpty,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              )
-                            : ListView.separated(
-                                itemCount: _candidates.length,
-                                separatorBuilder: (_, _) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (context, index) {
-                                  final match = _candidates[index];
-                                  final candidate = match.candidate;
-                                  final isSelected = _selected == match;
-                                  return ListTile(
-                                    dense: true,
-                                    selected: isSelected,
-                                    selectedTileColor: scheme.primaryContainer
-                                        .withValues(alpha: 0.35),
-                                    title: Text(
-                                      candidate.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      [
-                                        if (candidate.artists.isNotEmpty)
-                                          candidate.artists.join(' / '),
-                                        _sourceLabel(l10n, candidate.sourceId),
-                                        '${(match.score * 100).round()}%',
-                                      ].join(' · '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    onTap: () => _selectCandidate(match),
-                                  );
-                                },
-                              ),
                       ),
                     ),
-                    const SizedBox(width: AppConstants.spacingMedium),
-                    Expanded(
-                      flex: 6,
-                      child: Container(
-                        padding: const EdgeInsets.all(
-                          AppConstants.spacingMediumSmall,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(
-                            AppConstants.borderRadiusMedium,
-                          ),
-                          border: Border.all(
-                            color: scheme.outlineVariant.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        child: _buildPreviewPane(context, l10n, provider),
-                      ),
+                    IconButton(
+                      tooltip: l10n.close,
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: AppConstants.spacingMedium),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _isSaving
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: Text(l10n.cancel),
+                const SizedBox(height: AppConstants.spacingMediumSmall),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _keywordController,
+                        enabled: !_isSaving,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: l10n.lyricsSearchKeywordHint,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppConstants.borderRadiusMedium,
+                            ),
+                          ),
+                        ),
+                        onSubmitted: (_) {
+                          if (!_isSearching && !_isSaving) {
+                            _runSearch();
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSmall),
+                    FilledButton.tonalIcon(
+                      onPressed: (_isSearching || _isSaving)
+                          ? null
+                          : () => _runSearch(),
+                      icon: const Icon(Icons.search),
+                      label: Text(l10n.lyricsSearchAction),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppConstants.spacingMedium),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(
+                              AppConstants.borderRadiusMedium,
+                            ),
+                            border: Border.all(
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
+                          ),
+                          child: _isSearching
+                              ? const Center(child: CircularProgressIndicator())
+                              : _candidates.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    l10n.lyricsSearchEmpty,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                )
+                              : ListView.separated(
+                                  itemCount: _candidates.length,
+                                  separatorBuilder: (_, _) =>
+                                      const Divider(height: 1),
+                                  itemBuilder: (context, index) {
+                                    final match = _candidates[index];
+                                    final candidate = match.candidate;
+                                    final isSelected = _selected == match;
+                                    return ListTile(
+                                      dense: true,
+                                      selected: isSelected,
+                                      selectedTileColor: scheme.primaryContainer
+                                          .withValues(alpha: 0.35),
+                                      title: Text(
+                                        candidate.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        [
+                                          if (candidate.artists.isNotEmpty)
+                                            candidate.artists.join(' / '),
+                                          _sourceLabel(
+                                            l10n,
+                                            candidate.sourceId,
+                                          ),
+                                          '${(match.score * 100).round()}%',
+                                        ].join(' · '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      onTap: _isSaving
+                                          ? null
+                                          : () => _selectCandidate(match),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: AppConstants.spacingMedium),
+                      Expanded(
+                        flex: 6,
+                        child: Container(
+                          padding: const EdgeInsets.all(
+                            AppConstants.spacingMediumSmall,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerLowest,
+                            borderRadius: BorderRadius.circular(
+                              AppConstants.borderRadiusMedium,
+                            ),
+                            border: Border.all(
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
+                          ),
+                          child: _buildPreviewPane(context, l10n, provider),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: AppConstants.spacingSmall),
-                  FilledButton.icon(
-                    onPressed:
-                        _previewDocument != null &&
-                            _previewDocument!.isNotEmpty &&
-                            !_isSaving
-                        ? _applySelected
-                        : null,
-                    icon: const Icon(Icons.check),
-                    label: Text(l10n.lyricsApplyAndSave),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: AppConstants.spacingMedium),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: Text(l10n.cancel),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSmall),
+                    FilledButton.icon(
+                      onPressed:
+                          _previewDocument != null &&
+                              _previewDocument!.isNotEmpty &&
+                              !_isSaving
+                          ? _applySelected
+                          : null,
+                      icon: const Icon(Icons.check),
+                      label: Text(l10n.lyricsApplyAndSave),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

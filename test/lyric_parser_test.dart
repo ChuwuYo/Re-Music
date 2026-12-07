@@ -458,5 +458,107 @@ void main() {
       );
       expect(LyricParser.mergeTracks(original: original), original);
     });
+
+    test('mergeTracks prioritizes exact timestamps over closer neighbors', () {
+      const original = LyricDocument(
+        lines: [
+          LyricLine(startMs: 1000, originalText: 'A'),
+          LyricLine(startMs: 1080, originalText: 'B'),
+        ],
+      );
+      const translation = LyricDocument(
+        lines: [
+          LyricLine(startMs: 1050, originalText: 'tA'),
+          LyricLine(startMs: 1080, originalText: 'tB'),
+        ],
+      );
+      final merged = LyricParser.mergeTracks(
+        original: original,
+        translation: translation,
+      );
+      expect(merged.lines[0].translationText, 'tA');
+      expect(merged.lines[1].translationText, 'tB');
+    });
+
+    test(
+      'TTML handles nested spans in x-roman, self-closing spans, and malformed times',
+      () {
+        const ttml = '''
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+  <body><div>
+    <p begin="1s" end="3s">
+      <span begin="1s" end="1.2s"/>
+      <span begin="1.2s" end="2s">你好</span>
+      <span ttm:role="x-roman"><span begin="1.2s" end="1.6s">ni </span><span begin="1.6s" end="2s">hao</span></span>
+      <span ttm:role="x-translation">Hello</span>
+      <span ttm:role="x-translation"></span>
+    </p>
+    <p begin="NaN" end="1e309s">bad</p>
+    <p begin="-5s" end="1s">negative</p>
+  </div></body>
+</tt>''';
+        final doc = LyricParser.parse(ttml);
+        expect(doc.lines, hasLength(1));
+        expect(doc.lines.single.originalText, '你好');
+        expect(doc.lines.single.romanizationText, 'ni hao');
+        expect(doc.lines.single.translationText, 'Hello');
+        expect(doc.lines.single.syllables.last.startMs, 1200);
+        expect(doc.lines.single.syllables.last.text, '你好');
+      },
+    );
+
+    test(
+      'QRC avoids double XML unescaping and oversized integers do not throw',
+      () {
+        const qrc =
+            '<Lyric_1 LyricContent="[1000,2000]&amp;lt;3(1000,500)\n'
+            '[99999999999999999999,1000]overflow(0,100)"/>';
+        final doc = LyricParser.parse(qrc);
+        expect(doc.lines, hasLength(1));
+        expect(doc.lines.single.originalText, '&lt;3');
+
+        final yrcOverflow = LyricParser.parse(
+          '[99999999999999999999,1000](0,100,0)hi',
+          formatHint: LyricFormat.yrc,
+        );
+        expect(yrcOverflow.lines, isEmpty);
+      },
+    );
+
+    test(
+      'KRC language preserves alignment across null rows and skips null cells',
+      () {
+        final langJson = jsonEncode({
+          'content': [
+            {
+              'type': 1,
+              'lyricContent': [
+                null,
+                ['第二行', null, '译文'],
+              ],
+            },
+          ],
+        });
+        final unpadded = base64
+            .encode(utf8.encode(langJson))
+            .replaceAll('=', '');
+        final krc =
+            '[LANGUAGE:$unpadded]\n'
+            '[1000,1000]<0,500,0>One\n'
+            '[2000,1000]<0,500,0>Two';
+        final doc = LyricParser.parse(krc);
+        expect(doc.lines, hasLength(2));
+        expect(doc.lines[0].translationText, isNull);
+        expect(doc.lines[1].translationText, '第二行译文');
+      },
+    );
+
+    test('detects indented LRC as lineLrc instead of plain text', () {
+      const indented = '  [00:01.00]Hello\n  [00:02.00]World';
+      expect(LyricParser.detectFormat(indented), LyricFormat.lineLrc);
+      final doc = LyricParser.parse(indented);
+      expect(doc.syncType, LyricSyncType.line);
+      expect(doc.lines, hasLength(2));
+    });
   });
 }

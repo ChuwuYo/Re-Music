@@ -1065,8 +1065,19 @@ class QrcDecryptor {
   static Uint8List _hexToBytes(String hex) {
     final bytes = Uint8List(hex.length ~/ 2);
     for (var i = 0; i < bytes.length; i++) {
-      bytes[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
+      final hi = _hexNibble(hex.codeUnitAt(i * 2));
+      final lo = _hexNibble(hex.codeUnitAt(i * 2 + 1));
+      bytes[i] = (hi << 4) | lo;
     }
     return bytes;
+  }
+
+  static int _hexNibble(int unit) {
+    if (unit >= 0x30 && unit <= 0x39) return unit - 0x30;
+    if (unit >= 0x41 && unit <= 0x46) return unit - 0x37;
+    if (unit >= 0x61 && unit <= 0x66) return unit - 0x57;
+    throw FormatException(
+      'Invalid hexadecimal character: ${String.fromCharCode(unit)}',
+    );
   }
 }

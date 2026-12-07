@@ -655,6 +655,180 @@ void main() {
         expect(match, isNull);
       },
     );
+
+    test(
+      'fetchBestMatch prefers synced line lyrics over plain lyrics and checks second verbatim candidate',
+      () async {
+        const plainDoc = LyricDocument(
+          lines: [LyricLine(startMs: -1, originalText: 'Unsynced plain text')],
+        );
+        const lineDoc = LyricDocument(
+          lines: [LyricLine(startMs: 1000, originalText: 'Synced line')],
+        );
+        const verbatimDoc = LyricDocument(
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 2000,
+              originalText: 'Hi',
+              syllables: [
+                LyricSyllable(startMs: 1000, endMs: 2000, text: 'Hi'),
+              ],
+            ),
+          ],
+        );
+
+        final repo = LyricsRepository(
+          sources: [
+            _StubSource(
+              id: LyricSourceId.netease,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: 'ne-line-1',
+                  title: 'Hello',
+                  artists: ['Adele'],
+                  durationMs: 200000,
+                  hasVerbatimHint: true,
+                ),
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: 'ne-verbatim-2',
+                  title: 'Hello',
+                  artists: ['Adele'],
+                  durationMs: 200000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (c) async =>
+                  c.id == 'ne-verbatim-2' ? verbatimDoc : lineDoc,
+            ),
+          ],
+        );
+        final verbatimMatch = await repo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: 'Hello',
+            artists: ['Adele'],
+            durationMs: 200000,
+          ),
+          enabledSources: const [LyricSourceId.netease],
+          preferVerbatim: true,
+        );
+        expect(verbatimMatch?.candidate.id, 'ne-verbatim-2');
+
+        final lineVsPlainRepo = LyricsRepository(
+          sources: [
+            _StubSource(
+              id: LyricSourceId.netease,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: 'ne-plain',
+                  title: 'Hello',
+                  artists: ['Adele'],
+                  durationMs: 200000,
+                  hasVerbatimHint: false,
+                ),
+              ],
+              onFetch: (_) async => plainDoc,
+            ),
+            _StubSource(
+              id: LyricSourceId.lrclib,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.lrclib,
+                  id: 'lrc-synced',
+                  title: 'Hello',
+                  artists: ['Adele'],
+                  durationMs: 200000,
+                  hasVerbatimHint: false,
+                ),
+              ],
+              onFetch: (_) async => lineDoc,
+            ),
+          ],
+        );
+        final syncedMatch = await lineVsPlainRepo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: 'Hello',
+            artists: ['Adele'],
+            durationMs: 200000,
+          ),
+          enabledSources: const [LyricSourceId.netease, LyricSourceId.lrclib],
+          preferVerbatim: false,
+        );
+        expect(syncedMatch?.candidate.id, 'lrc-synced');
+
+        // Fuzzy tier: closer synced line match must beat weak wrong-artist verbatim.
+        final fuzzyRepo = LyricsRepository(
+          sources: [
+            _StubSource(
+              id: LyricSourceId.qq,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.qq,
+                  id: 'fuzzy-close-line',
+                  title: '晴天 专辑版',
+                  artists: ['周杰伦'],
+                  durationMs: 269000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => lineDoc,
+            ),
+            _StubSource(
+              id: LyricSourceId.netease,
+              onSearch: (_) async => const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: 'fuzzy-weak-verbatim',
+                  title: '晴天',
+                  artists: ['翻唱歌手'],
+                  durationMs: 269000,
+                  hasVerbatimHint: true,
+                ),
+              ],
+              onFetch: (_) async => verbatimDoc,
+            ),
+          ],
+        );
+        final fuzzyMatch = await fuzzyRepo.fetchBestMatch(
+          const LyricSearchQuery(
+            title: '晴天',
+            artists: ['周杰伦'],
+            durationMs: 269000,
+          ),
+          enabledSources: const [LyricSourceId.netease, LyricSourceId.qq],
+          preferVerbatim: true,
+        );
+        expect(fuzzyMatch?.candidate.id, 'fuzzy-close-line');
+      },
+    );
+
+    test(
+      'LrclibLyricsSource single-encodes special characters in candidate id',
+      () async {
+        Uri? capturedUri;
+        final source = LrclibLyricsSource(
+          client: MockClient((request) async {
+            capturedUri = request.url;
+            return http.Response(
+              jsonEncode({'syncedLyrics': '[00:01.00]Ok'}),
+              200,
+            );
+          }),
+        );
+        await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.lrclib,
+            id: 'a/b c',
+            title: 'Test',
+          ),
+        );
+        expect(capturedUri?.path, '/api/get/a%2Fb%20c');
+        expect(capturedUri?.path, isNot(contains('%25')));
+      },
+    );
   });
 }
 

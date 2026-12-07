@@ -492,5 +492,98 @@ void main() {
       expect(second.lines.single.syllables.first.endMs, 1500);
       expect(second.lines.single.syllables.last.endMs, 2000);
     });
+
+    test(
+      'verbatimLrc sameTimestamp aligns auxiliary tracks with first syllable startMs',
+      () {
+        const doc = LyricDocument(
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 3000,
+              originalText: 'Hello',
+              syllables: [
+                LyricSyllable(startMs: 1200, endMs: 1500, text: 'Hel'),
+                LyricSyllable(startMs: 1500, endMs: 2200, text: 'lo'),
+              ],
+              translationText: '你好',
+            ),
+          ],
+        );
+        final formatted = LyricFormatter.format(doc);
+        expect(formatted, '[00:01.20]Hel[00:01.50]lo[00:03.00]\n[00:01.20]你好');
+        final reparsed = LyricParser.parse(formatted);
+        expect(reparsed.lines, hasLength(1));
+        expect(reparsed.lines.single.originalText, 'Hello');
+        expect(reparsed.lines.single.translationText, '你好');
+      },
+    );
+
+    test(
+      'verbatimLrc avoids duplicate centisecond gap timestamps and sanitizes headers',
+      () {
+        const doc = LyricDocument(
+          metadata: LyricMetadata(
+            title: 'Song\nName]',
+            artist: 'Artist\r\nTwo',
+          ),
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 1800,
+              originalText: 'Hello',
+              syllables: [
+                LyricSyllable(startMs: 1000, endMs: 1402, text: 'Hel'),
+                LyricSyllable(startMs: 1404, endMs: 1800, text: 'lo'),
+              ],
+            ),
+            LyricLine(startMs: 2000, originalText: '', translationText: '//'),
+          ],
+        );
+        final formatted = LyricFormatter.format(
+          doc,
+          options: const LyricFormatOptions(includeMetadataHeaders: true),
+        );
+        expect(formatted, contains('[ti:Song Name]'));
+        expect(formatted, contains('[ar:Artist Two]'));
+        expect(formatted, isNot(contains('[00:01.40][00:01.40]')));
+        expect(formatted, isNot(contains('[00:02.00]')));
+      },
+    );
+
+    test(
+      'TTML expands paragraph end to cover normalized syllables and round-trips title',
+      () {
+        const doc = LyricDocument(
+          metadata: LyricMetadata(title: 'Moonlight'),
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 1500,
+              originalText: 'Hi',
+              syllables: [
+                LyricSyllable(startMs: 1200, endMs: 1600, text: 'H'),
+                LyricSyllable(startMs: 1400, endMs: 1500, text: 'i'),
+              ],
+            ),
+          ],
+        );
+        final ttml = LyricFormatter.format(
+          doc,
+          options: const LyricFormatOptions(
+            outputFormat: LyricOutputFormat.ttml,
+            includeMetadataHeaders: true,
+          ),
+        );
+        expect(ttml, contains('<ttm:title>Moonlight</ttm:title>'));
+        final reparsed = LyricParser.parse(ttml);
+        expect(reparsed.metadata.title, 'Moonlight');
+        expect(reparsed.lines.single.endMs, greaterThanOrEqualTo(1600));
+        expect(
+          reparsed.lines.single.syllables.last.endMs,
+          lessThanOrEqualTo(reparsed.lines.single.endMs!),
+        );
+      },
+    );
   });
 }

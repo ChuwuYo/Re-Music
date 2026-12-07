@@ -19,7 +19,7 @@ class LrclibLyricsSource extends LyricsSource {
     'User-Agent': AppConstants.lrclibUserAgent,
     'Accept': 'application/json',
   };
-  static final RegExp _artistSplit = RegExp(r'\s*[,/&、]\s*');
+  static final RegExp _artistSplit = RegExp(r'\s*[/、;]\s*');
 
   final http.Client _client;
   final bool _ownsClient;
@@ -48,24 +48,27 @@ class LrclibLyricsSource extends LyricsSource {
       );
     }
 
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
     if (decoded is! List) return const [];
 
     final candidates = <LyricCandidate>[];
     for (final item in decoded) {
       if (item is! Map<String, dynamic>) continue;
-      final synced = (item['syncedLyrics'] as String? ?? '').trim();
-      final plain = (item['plainLyrics'] as String? ?? '').trim();
-      final instrumental = item['instrumental'] == true;
-      if (instrumental && synced.isEmpty && plain.isEmpty) continue;
+      final rawSynced = item['syncedLyrics'];
+      final rawPlain = item['plainLyrics'];
+      final synced = rawSynced is String ? rawSynced.trim() : '';
+      final plain = rawPlain is String ? rawPlain.trim() : '';
       if (synced.isEmpty && plain.isEmpty) continue;
 
       final recordId = item['id'];
-      final title = ((item['trackName'] ?? item['name']) as String? ?? '')
-          .trim();
+      final rawTitle = item['trackName'] ?? item['name'];
+      final title = rawTitle is String ? rawTitle.trim() : '';
       if (recordId == null || title.isEmpty) continue;
 
-      final artistName = (item['artistName'] as String? ?? '').trim();
+      final rawArtist = item['artistName'];
+      final artistName = rawArtist is String ? rawArtist.trim() : '';
       final artists = artistName.isEmpty
           ? const <String>[]
           : artistName
@@ -73,7 +76,8 @@ class LrclibLyricsSource extends LyricsSource {
                 .map((s) => s.trim())
                 .where((s) => s.isNotEmpty)
                 .toList();
-      final album = (item['albumName'] as String? ?? '').trim();
+      final rawAlbum = item['albumName'];
+      final album = rawAlbum is String ? rawAlbum.trim() : '';
       final durationSec = item['duration'];
       final durationMs = durationSec is num && durationSec > 0
           ? (durationSec * 1000).round()
@@ -107,7 +111,11 @@ class LrclibLyricsSource extends LyricsSource {
         _nonEmpty(candidate.extra['plainLyrics']);
 
     if (raw == null) {
-      final uri = Uri.https('lrclib.net', '/api/get/${candidate.id}');
+      final uri = Uri(
+        scheme: 'https',
+        host: 'lrclib.net',
+        pathSegments: ['api', 'get', candidate.id],
+      );
       final response = await _client
           .get(uri, headers: _headers)
           .timeout(_timeout);
@@ -118,11 +126,15 @@ class LrclibLyricsSource extends LyricsSource {
           uri,
         );
       }
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final decoded = jsonDecode(
+        utf8.decode(response.bodyBytes, allowMalformed: true),
+      );
       if (decoded is! Map<String, dynamic>) return null;
+      final rawSynced = decoded['syncedLyrics'];
+      final rawPlain = decoded['plainLyrics'];
       raw =
-          _nonEmpty(decoded['syncedLyrics'] as String?) ??
-          _nonEmpty(decoded['plainLyrics'] as String?);
+          _nonEmpty(rawSynced is String ? rawSynced : null) ??
+          _nonEmpty(rawPlain is String ? rawPlain : null);
     }
 
     if (raw == null) return null;

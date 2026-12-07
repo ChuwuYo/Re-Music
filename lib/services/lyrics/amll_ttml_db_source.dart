@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/file_service.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -47,6 +49,9 @@ class AmllTtmlDbSource extends LyricsSource {
   final Duration failureCooldown;
   final DateTime Function() _clock;
 
+  static int _cacheWriteCounter = 0;
+  static const int _isolateParseThresholdChars = 65536;
+
   List<_AmllIndexEntry>? _cachedEntries;
   DateTime? _cachedAt;
   Future<List<_AmllIndexEntry>>? _inFlightIndexLoad;
@@ -63,16 +68,47 @@ class AmllTtmlDbSource extends LyricsSource {
     if (limit <= 0 || query.keyword.trim().isEmpty) return const [];
     final entries = await _loadIndex();
     final queryTitle = LyricsMatcher.normalizeText(query.title);
-    final queryKeyword = LyricsMatcher.normalizeText(query.keyword);
-    final queryCharacters = <int>{...queryTitle.runes, ...queryKeyword.runes}
-      ..remove(0x20);
+    final queryTokens = queryTitle
+        .split(' ')
+        .where((token) => token.length >= 2)
+        .toList();
+    final queryTitleChars = <int>{...queryTitle.runes}..remove(0x20);
     final matches = <({_AmllIndexEntry entry, double score})>[];
 
     for (final entry in entries) {
-      if (queryCharacters.isNotEmpty &&
-          entry.searchableRunes.isNotEmpty &&
-          !entry.searchableRunes.any(queryCharacters.contains)) {
-        continue;
+      if (queryTitle.isNotEmpty) {
+        final normTitle = entry.normalizedTitle;
+        if (normTitle.isEmpty) continue;
+        if (queryTokens.isNotEmpty) {
+          var tokenHit = false;
+          for (final token in queryTokens) {
+            if (normTitle.contains(token)) {
+              tokenHit = true;
+              break;
+            }
+          }
+          if (!tokenHit) {
+            // Fall back to multi-rune overlap for typos/CJK differences.
+            var overlap = 0;
+            final minOverlap = queryTitleChars.length >= 4 ? 2 : 1;
+            for (final rune in normTitle.runes) {
+              if (rune != 0x20 && queryTitleChars.contains(rune)) {
+                overlap++;
+                if (overlap >= minOverlap) break;
+              }
+            }
+            if (overlap < minOverlap) continue;
+          }
+        } else if (queryTitleChars.isNotEmpty) {
+          var hit = false;
+          for (final rune in normTitle.runes) {
+            if (rune != 0x20 && queryTitleChars.contains(rune)) {
+              hit = true;
+              break;
+            }
+          }
+          if (!hit) continue;
+        }
       }
       final candidate = entry.candidate;
       final score = LyricsMatcher.score(query, candidate);
@@ -122,7 +158,11 @@ class AmllTtmlDbSource extends LyricsSource {
         if (await _cacheFile.exists()) {
           final modified = await _cacheFile.lastModified();
           if (_clock().difference(modified) < cacheTtl) {
-            final cached = _parseIndex(await _cacheFile.readAsString());
+            final raw = utf8.decode(
+              await _cacheFile.readAsBytes(),
+              allowMalformed: true,
+            );
+            final cached = await _parseIndexAsync(raw);
             if (cached.isNotEmpty) {
               _cachedEntries = cached;
               _cachedAt = modified;
@@ -142,7 +182,7 @@ class AmllTtmlDbSource extends LyricsSource {
             .timeout(_timeout);
         if (response.statusCode != 200) continue;
         final body = utf8.decode(response.bodyBytes, allowMalformed: true);
-        final entries = _parseIndex(body);
+        final entries = await _parseIndexAsync(body);
         if (entries.isEmpty) continue;
         _cachedEntries = entries;
         _cachedAt = _clock();
@@ -157,25 +197,47 @@ class AmllTtmlDbSource extends LyricsSource {
     return _cachedEntries ?? const [];
   }
 
+  Future<List<_AmllIndexEntry>> _parseIndexAsync(String body) async {
+    if (body.length >= _isolateParseThresholdChars) {
+      return compute(_parseIndex, body);
+    }
+    return _parseIndex(body);
+  }
+
   Future<void> _writeDiskCache(String body) async {
+    final parent = _cacheFile.parent;
+    final seq = ++_cacheWriteCounter;
+    final tempFile = File('${_cacheFile.path}.$pid.$seq.tmp');
     try {
-      final parent = _cacheFile.parent;
       if (!await parent.exists()) await parent.create(recursive: true);
-      await _cacheFile.writeAsString(body, flush: true);
+      await tempFile.writeAsString(body, flush: true);
+      await FileService.replaceFileAtomically(tempFile.path, _cacheFile.path);
     } on Object {
+      if (await tempFile.exists()) {
+        try {
+          await tempFile.delete();
+        } on Object {
+          // Best-effort temp cleanup.
+        }
+      }
       // Disk caching is best-effort only.
     }
   }
 
   static List<_AmllIndexEntry> _parseIndex(String body) {
     final entries = <_AmllIndexEntry>[];
+    var nonEmptyLines = 0;
     for (final line in body.split('\n')) {
-      if (line.trim().isEmpty) continue;
+      final trimmedLine = line.trim();
+      if (trimmedLine.isEmpty) continue;
+      nonEmptyLines++;
       try {
-        final decoded = jsonDecode(line);
+        final decoded = jsonDecode(trimmedLine);
         if (decoded is! Map<String, dynamic>) continue;
-        final rawLyricFile = decoded['rawLyricFile'];
-        if (rawLyricFile is! String || !_isSafeFilename(rawLyricFile)) {
+        final rawValue = decoded['rawLyricFile'];
+        if (rawValue is! String) continue;
+        final rawLyricFile = rawValue.trim();
+        if (!_isSafeFilename(rawLyricFile)) {
           continue;
         }
         final metadata = decoded['metadata'];
@@ -202,15 +264,12 @@ class AmllTtmlDbSource extends LyricsSource {
         final timestampMs = dash > 0
             ? int.tryParse(rawLyricFile.substring(0, dash)) ?? 0
             : 0;
-        final searchable = LyricsMatcher.normalizeText(
-          '$title ${artists.join(' ')}',
-        );
-        final searchableRunes = <int>{...searchable.runes}..remove(0x20);
+        final normalizedTitle = LyricsMatcher.normalizeText(title);
         entries.add(
           _AmllIndexEntry(
             rawLyricFile: rawLyricFile,
             timestampMs: timestampMs,
-            searchableRunes: searchableRunes,
+            normalizedTitle: normalizedTitle,
             candidate: LyricCandidate(
               sourceId: LyricSourceId.amll,
               id: rawLyricFile,
@@ -230,6 +289,10 @@ class AmllTtmlDbSource extends LyricsSource {
       } on Object {
         // Skip only this malformed JSONL record.
       }
+    }
+    // Reject heavily corrupted/truncated payloads rather than poisoning the cache.
+    if (nonEmptyLines >= 4 && entries.length * 2 < nonEmptyLines) {
+      return const [];
     }
     return entries;
   }
@@ -252,7 +315,22 @@ class AmllTtmlDbSource extends LyricsSource {
           formatHint: LyricFormat.ttml,
           source: id.name,
         );
-        if (doc.isNotEmpty) return doc;
+        if (doc.isNotEmpty) {
+          return doc.copyWith(
+            metadata: doc.metadata.copyWith(
+              title: doc.metadata.title ?? candidate.title,
+              artist:
+                  doc.metadata.artist ??
+                  (candidate.artists.isEmpty
+                      ? null
+                      : candidate.artists.join(' / ')),
+              album:
+                  doc.metadata.album ??
+                  (candidate.album.isEmpty ? null : candidate.album),
+              source: id.name,
+            ),
+          );
+        }
       } on Object {
         // Try the next raw-lyrics mirror.
       }
@@ -279,12 +357,12 @@ class _AmllIndexEntry {
   const _AmllIndexEntry({
     required this.rawLyricFile,
     required this.timestampMs,
-    required this.searchableRunes,
+    required this.normalizedTitle,
     required this.candidate,
   });
 
   final String rawLyricFile;
   final int timestampMs;
-  final Set<int> searchableRunes;
+  final String normalizedTitle;
   final LyricCandidate candidate;
 }

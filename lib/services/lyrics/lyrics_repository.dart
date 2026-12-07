@@ -82,8 +82,8 @@ class LyricsRepository {
   }
 
   /// 自动并发搜索并拉取最佳匹配歌词。
-  /// 先在「精准匹配档」（`>= highConfidenceScore`）内完成择优，无有效歌词时才回退至「模糊候选档」；
-  /// 同一档位内严格遵循：开启 [preferVerbatim] 时逐字优先，同级别按 [enabledSources] 顺序选用。
+  /// 先在「精准匹配档」（`>= highConfidenceScore`）内严格遵循逐字偏好与来源顺序完成择优；
+  /// 无有效歌词时回退至「模糊候选档」，以匹配度优先，避免低分翻唱或弱匹配覆盖更接近的歌词。
   Future<LyricMatchResult?> fetchBestMatch(
     LyricSearchQuery query, {
     List<LyricSourceId>? enabledSources,
@@ -113,12 +113,16 @@ class LyricsRepository {
         .toList();
 
     var remainingAttempts = maxFetchAttempts;
-    for (final tierItems in [highTier, fuzzyTier]) {
-      if (tierItems.isEmpty || remainingAttempts <= 0) continue;
+    for (final tier in [
+      (items: highTier, strictPriority: true),
+      (items: fuzzyTier, strictPriority: false),
+    ]) {
+      if (tier.items.isEmpty || remainingAttempts <= 0) continue;
       final outcome = await _fetchFromTier(
-        tierItems,
+        tier.items,
         priority: priority,
         preferVerbatim: preferVerbatim,
+        strictPriority: tier.strictPriority,
         maxAttempts: remainingAttempts,
       );
       remainingAttempts -= outcome.attemptsUsed;
@@ -132,11 +136,78 @@ class LyricsRepository {
     List<LyricMatchResult> tierItems, {
     required List<LyricSourceId> priority,
     required bool preferVerbatim,
+    required bool strictPriority,
     required int maxAttempts,
   }) async {
     int priorityIndex(LyricSourceId source) {
       final index = priority.indexOf(source);
       return index < 0 ? priority.length : index;
+    }
+
+    bool outranksFallback(
+      LyricMatchResult candidate,
+      LyricMatchResult current,
+    ) {
+      final candSync = candidate.document!.syncType.index;
+      final currSync = current.document!.syncType.index;
+      if (strictPriority) {
+        if (candSync != currSync) return candSync > currSync;
+        return priorityIndex(candidate.candidate.sourceId) <
+            priorityIndex(current.candidate.sourceId);
+      }
+      final candSynced = candSync >= LyricSyncType.line.index;
+      final currSynced = currSync >= LyricSyncType.line.index;
+      if (candSynced != currSynced) return candSynced;
+      // In the fuzzy tier, prefer substantially closer metadata matches over
+      // weak verbatim results; break near-ties (<= 0.05) by sync quality.
+      final scoreDiff = candidate.score - current.score;
+      if (scoreDiff.abs() > 0.05) return scoreDiff > 0;
+      if (candSync != currSync) return candSync > currSync;
+      if (scoreDiff != 0) return scoreDiff > 0;
+      return priorityIndex(candidate.candidate.sourceId) <
+          priorityIndex(current.candidate.sourceId);
+    }
+
+    if (!strictPriority) {
+      LyricMatchResult? fallback;
+      final perSourceAttempts = <LyricSourceId, int>{};
+      var attempts = 0;
+
+      for (final item in tierItems) {
+        if (attempts >= maxAttempts) break;
+        if (fallback != null &&
+            fallback.document!.syncType.index >= LyricSyncType.line.index &&
+            fallback.score - item.score > 0.05) {
+          // Subsequent items are sorted by descending score and are too far
+          // below our best synced fuzzy match to justify overriding it.
+          break;
+        }
+        final used = perSourceAttempts[item.candidate.sourceId] ?? 0;
+        if (used >= AppConstants.lyricMaxAutoFetchPerSource) continue;
+        attempts++;
+        perSourceAttempts[item.candidate.sourceId] = used + 1;
+
+        LyricDocument? doc;
+        try {
+          doc = await fetchLyrics(item.candidate);
+        } on Object {
+          continue;
+        }
+        if (doc == null || doc.isEmpty) continue;
+
+        final populated = item.copyWith(document: doc);
+        final isIdeal = preferVerbatim
+            ? doc.syncType == LyricSyncType.verbatim
+            : doc.syncType.index >= LyricSyncType.line.index;
+        if (isIdeal &&
+            (fallback == null || outranksFallback(populated, fallback))) {
+          return (match: populated, attemptsUsed: attempts);
+        }
+        if (fallback == null || outranksFallback(populated, fallback)) {
+          fallback = populated;
+        }
+      }
+      return (match: fallback, attemptsUsed: attempts);
     }
 
     final buckets = <List<LyricMatchResult>>[];
@@ -163,6 +234,7 @@ class LyricsRepository {
       final bucketHasVerbatimHint = bucket.first.candidate.hasVerbatimHint;
 
       if (fallback != null &&
+          fallback.document!.syncType.index >= LyricSyncType.line.index &&
           preferVerbatim &&
           !bucketHasVerbatimHint &&
           priorityIndex(bucketSource) >=
@@ -188,16 +260,20 @@ class LyricsRepository {
         if (doc == null || doc.isEmpty) continue;
 
         final populated = item.copyWith(document: doc);
-        if (!preferVerbatim || doc.syncType == LyricSyncType.verbatim) {
+        final isIdeal = preferVerbatim
+            ? doc.syncType == LyricSyncType.verbatim
+            : doc.syncType.index >= LyricSyncType.line.index;
+        if (isIdeal) {
           return (match: populated, attemptsUsed: attempts);
         }
 
-        if (fallback == null ||
-            priorityIndex(bucketSource) <
-                priorityIndex(fallback.candidate.sourceId)) {
+        if (fallback == null || outranksFallback(populated, fallback)) {
           fallback = populated;
         }
-        break;
+        if (doc.syncType.index >= LyricSyncType.line.index &&
+            (!preferVerbatim || !bucketHasVerbatimHint)) {
+          break;
+        }
       }
     }
 
