@@ -12,12 +12,14 @@ class SettingItemHeader extends StatefulWidget {
     this.helpText,
     this.trailing,
     this.titleStyle,
+    this.helpMaxWidth = AppConstants.settingHelpTooltipMaxWidth,
   });
 
   final String title;
   final String? helpText;
   final Widget? trailing;
   final TextStyle? titleStyle;
+  final double helpMaxWidth;
 
   @override
   State<SettingItemHeader> createState() => _SettingItemHeaderState();
@@ -59,8 +61,8 @@ class _SettingItemHeaderState extends State<SettingItemHeader> {
                 Tooltip(
                   richMessage: WidgetSpan(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppConstants.settingHelpTooltipMaxWidth,
+                      constraints: BoxConstraints(
+                        maxWidth: widget.helpMaxWidth,
                       ),
                       child: Text(
                         help,

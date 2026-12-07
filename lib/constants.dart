@@ -91,6 +91,7 @@ class AppConstants {
   static const LyricItemFilter defaultLyricItemFilter = LyricItemFilter.all;
   static const String defaultLyricSortCriteria = 'name';
   static const double settingHelpTooltipMaxWidth = 280.0;
+  static const double settingDisclaimerTooltipMaxWidth = 380.0;
   static const Duration settingHelpTooltipWaitDuration = Duration(
     milliseconds: 300,
   );

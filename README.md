@@ -32,7 +32,7 @@
 *   **Batch Renaming**: Supports reading audio metadata and provides flexible renaming rule configuration, including `{artist}` and `{albumArtist}` placeholders
 *   **Music Tag Editing**: Supports separate editing of track artist and album artist, with batch modification and saving capabilities
 *   **Online Metadata Retrieval (WIP)**: Fetch song tags and cover art from online sources
-*   **Audio Resampling**: Audio resampling with format conversion, including lossless profile targets and MP3 output options.
+*   **Audio Resampling**: Audio resampling with format conversion, including lossless profile targets and MP3 output options
 *   **File Management**: Supports drag-and-drop import of folders or files, file list filtering, and sorting
 *   **Personalization**: Built-in light and dark modes, hue slider theme tuning (MD3), and support for Chinese and English
 *   **Responsive Layout**: Left sidebar that auto-collapses when the window is narrow
@@ -74,13 +74,8 @@ This project is built with **Flutter** and primarily uses the following technolo
 *   **Language**: Dart
 *   **State Management**: `provider`
 *   **Core Dependencies**:
-    *   `audio_metadata_reader`: Fast cross-format metadata parsing.
-    *   `audiotags`: Detailed metadata reading and writing (e.g., track artist and album artist).
-    *   `window_manager`: Desktop window management.
-    *   `file_picker`: File picker.
-    *   `intl`: Internationalization.
-    *   `provider`: State management.
-    *   `path`: Path handling.
+    *   `audio_metadata_reader`: Fast cross-format metadata parsing
+    *   `audiotags`: Detailed metadata reading and writing (e.g., track artist and album artist)
 
 ## Getting Started
 
@@ -156,6 +151,18 @@ Distribute this folder directly as a zip file
 #### 3. Installer
 To generate an installer like `.exe`, you need to use third-party tools (such as NSIS / Inno Setup) to package the portable build files
 *Note: This project currently does not integrate an automatic packaging script*
+
+## Disclaimer & Acknowledgements
+
+*   **Community Databases & Upstream References**: Online community lyric datasets and protocol/format compatibility conventions rely on or reference these open-source projects:
+    *   **[AMLL-TTML-DB](https://github.com/amll-dev/amll-ttml-db)** — Open-source community TTML synced lyric repository
+    *   **[LRCLIB](https://lrclib.net/)** ([tranxuanthang/lrclib](https://github.com/tranxuanthang/lrclib)) — Open community synced lyric database and public API
+    *   **[LDDC](https://github.com/chenmozhijin/LDDC)** — Reference for QRC 3DES decryption bit layout, multi-source matching, and verbatim lyric workflow
+    *   **[WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder)** — Reference for QRC decryption tables and key schedule details
+    *   **[163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)** & **[MusicPlayer2](https://github.com/zhongyang219/MusicPlayer2)** — Reference for online lyric API behavior and translation line formatting conventions
+*   **Third-Party Platforms & Copyright**: Third-party music platforms (NetEase Cloud Music, QQ Music, Kugou Music) and all lyric, translation, and metadata copyrights belong strictly to their respective authors, rights holders, and service providers. BragiMint has no official affiliation with any of these platforms.
+*   **No Hosting & Intended Use**: BragiMint acts solely as a local client querying public endpoints on demand. It does not host, store, mirror, or redistribute any copyrighted lyrics. All online features are intended strictly for personal learning and managing audio files you locally own—commercial use, bulk scraping, or redistribution is prohibited.
+*   **Warranty & Takedown**: Provided "AS IS" without any warranty regarding third-party API availability or accuracy. If any rights holder or upstream maintainer believes an integration infringes on their rights, please open an issue on GitHub and it will be addressed or removed promptly.
 
 ## License
 

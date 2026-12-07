@@ -32,7 +32,7 @@
 *   **批量重命名**: 支持读取音频元数据，提供灵活的重命名规则配置，支持 `{artist}` 与 `{albumArtist}` 占位符
 *   **音乐标签编辑**: 支持区分编辑曲目艺术家与专辑艺术家，支持批量修改与保存
 *   **在线获取元数据（开发中）**: 从在线数据源获取歌曲标签与封面图片
-*   **音频降采样**: 支持降采样与格式转换，提供无损规格目标与 MP3 输出选项。
+*   **音频降采样**: 支持降采样与格式转换，提供无损规格目标与 MP3 输出选项
 *   **文件管理**: 支持拖拽导入文件夹或文件，文件列表筛选与排序
 *   **个性化**: 内置亮色与暗色模式，支持 Hue 滑块调色（MD3），支持中英文多语言
 *   **响应式布局**: 左侧边栏，窗口较窄时自动收起
@@ -74,13 +74,8 @@
 *   **Language**: Dart
 *   **State Management**: `provider`
 *   **Core Dependencies**:
-    *   `audio_metadata_reader`: 跨格式音频元数据快速解析。
-    *   `audiotags`: 细粒度音频标签读取与写入（例如曲目艺术家、专辑艺术家）。
-    *   `window_manager`: 桌面窗口管理。
-    *   `file_picker`: 文件选择器。
-    *   `intl`: 国际化。
-    *   `provider`: 状态管理。
-    *   `path`: 路径处理。
+    *   `audio_metadata_reader`: 跨格式音频元数据快速解析
+    *   `audiotags`: 细粒度音频标签读取与写入（例如曲目艺术家、专辑艺术家）
 
 ## 快速开始 (Getting Started)
 
@@ -156,6 +151,18 @@ flutter build windows --release
 #### 3. 安装版 (Installer)
 如需生成 `.exe` 等安装包，需使用第三方工具（如 NSIS / Inno Setup）对上述便携版文件进行打包
 *注：本项目暂未集成自动打包脚本，请手动配置打包工具*
+
+## 免责声明与开源致谢 (Disclaimer & Acknowledgements)
+
+*   **社区数据源与上游开源参考**：在线歌词库数据及部分协议/格式兼容规范源于或参考自以下开源项目：
+    *   **[AMLL-TTML-DB](https://github.com/amll-dev/amll-ttml-db)**：开源社区维护的 TTML 逐字歌词数据库
+    *   **[LRCLIB](https://lrclib.net/)**（[tranxuanthang/lrclib](https://github.com/tranxuanthang/lrclib)）：开放社区歌词库与公共检索接口
+    *   **[LDDC](https://github.com/chenmozhijin/LDDC)**：参考 QRC 3DES 解密精确位布局、多源聚合匹配及逐字歌词处理思路
+    *   **[WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder)**：参考 QRC 解密细节与密钥布局
+    *   **[163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)** 与 **[MusicPlayer2](https://github.com/zhongyang219/MusicPlayer2)**：参考歌词源接口约定与翻译排版（同时间戳 / 同行 `/`）兼容规范
+*   **第三方平台与版权归属**：第三方商业音乐平台接口（网易云音乐、QQ 音乐、酷狗音乐）及相关歌词、译文、音频元数据的著作权均归原词曲作者、版权方与对应平台所有；本软件与上述开源项目及商业平台均无任何官方隶属或合作关系。
+*   **不托管与使用范围限制**：本软件仅作为用户本地桌面客户端按需发起单次检索，**不自建、不托管、不存储亦不分发**任何受版权保护的歌词或音乐内容。在线检索功能仅限个人学习交流及整理本地自有音频文件使用，禁止用于任何商业用途、批量爬取或公开分发。
+*   **免责与处理联系**：本软件按“现状”开源提供（[MIT License](../../LICENSE) 仅适用于本项目自有代码），不对第三方接口的持续可用性、稳定性或返回结果准确性作任何担保。若版权方或上游维护者认为涉及权益问题，请通过 GitHub Issue 联系，我们将在核实后第一时间下架或移除对应接入。
 
 ## 许可证
 

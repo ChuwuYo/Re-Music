@@ -420,7 +420,8 @@ class _OnlineSourceSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final disabledSources = AppConstants.availableLyricSources
         .where((s) => !enabledSources.contains(s))
         .toList();
@@ -510,6 +511,16 @@ class _OnlineSourceSelector extends StatelessWidget {
             ),
           );
         }),
+        const SizedBox(height: AppConstants.spacingSmall),
+        SettingItemHeader(
+          title: l10n.lyricsSourceDisclaimerTitle,
+          helpText: l10n.lyricsSourceDisclaimerBody,
+          helpMaxWidth: AppConstants.settingDisclaimerTooltipMaxWidth,
+          titleStyle: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ],
     );
   }

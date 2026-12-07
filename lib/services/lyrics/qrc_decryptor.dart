@@ -6,8 +6,7 @@ import 'package:bragimint/constants.dart';
 
 /// QQ 音乐 QRC 歌词加解密器（自定义 3DES + zlib）。
 ///
-/// 遵循 `LDDC/core/decryptor/tripledes.py` 与 `WXRIW/QQMusicDecoder` 的精确位布局
-/// （包含 QQ 音乐非标准 S 盒 `sbox[1][23] == 15`、`sbox[3][53] == 10` 及密钥压缩偏移 `-27`）。
+/// 采用 QRC 非标准 S 盒（`sbox[1][23] == 15`、`sbox[3][53] == 10`）及对应密钥压缩偏移（`-27`）。
 class QrcDecryptor {
   QrcDecryptor._();
 

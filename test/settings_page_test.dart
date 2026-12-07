@@ -125,6 +125,23 @@ void main() {
       expect(find.text('导出格式'), findsOneWidget);
       expect(find.text('翻译排版'), findsOneWidget);
       expect(find.text('在线歌词源'), findsOneWidget);
+      expect(find.text('免责声明与开源致谢'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('免责声明与开源致谢'));
+      final disclaimerRow = find.ancestor(
+        of: find.text('免责声明与开源致谢'),
+        matching: find.byType(SettingItemHeader),
+      );
+      await tester.tap(
+        find.descendant(
+          of: disclaimerRow,
+          matching: find.byIcon(Icons.info_outline),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('AMLL-TTML-DB'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('LRCLIB'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('LDDC'), findsOneWidget);
 
       await tester.ensureVisible(find.text('外挂文件'));
       await tester.tap(find.text('外挂文件'));
