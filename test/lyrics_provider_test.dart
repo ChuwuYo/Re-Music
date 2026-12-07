@@ -15,7 +15,14 @@ class _FakeLyricsIoService extends LyricsIoService {
   final Map<String, LyricTaskItem> tracks;
   final Map<String, LocalLyricInspection> inspections;
   final Map<String, String> writtenTexts = {};
-  final List<({String path, LyricSaveTarget target, LyricOutputFormat format})>
+  final List<
+    ({
+      String path,
+      LyricSaveTarget target,
+      LyricOutputFormat format,
+      String? sidecarDirectory,
+    })
+  >
   writeLog = [];
 
   @override
@@ -23,6 +30,7 @@ class _FakeLyricsIoService extends LyricsIoService {
     String audioFilePath, {
     bool hasPreloadedEmbeddedLyrics = false,
     String? preloadedEmbeddedLyrics,
+    String? sidecarDirectory,
   }) async {
     final configured = inspections[audioFilePath];
     if (configured != null) return configured;
@@ -45,6 +53,7 @@ class _FakeLyricsIoService extends LyricsIoService {
     String audioFilePath, {
     List<String> artistSplitDelimiters =
         AppConstants.defaultArtistSplitDelimiters,
+    String? sidecarDirectory,
   }) async {
     return tracks[audioFilePath] ??
         LyricTaskItem(
@@ -60,16 +69,22 @@ class _FakeLyricsIoService extends LyricsIoService {
     required String formattedText,
     required LyricSaveTarget saveTarget,
     required LyricOutputFormat outputFormat,
+    String? sidecarDirectory,
   }) async {
     writtenTexts[audioFilePath] = formattedText;
     writeLog.add((
       path: audioFilePath,
       target: saveTarget,
       format: outputFormat,
+      sidecarDirectory: sidecarDirectory,
     ));
     return saveTarget == LyricSaveTarget.embedded
         ? null
-        : resolveSidecarPath(audioFilePath, outputFormat);
+        : resolveSidecarPath(
+            audioFilePath,
+            outputFormat,
+            sidecarDirectory: sidecarDirectory,
+          );
   }
 }
 
@@ -656,6 +671,7 @@ class _DelayedWriteLyricsIoService extends LyricsIoService {
     String audioFilePath, {
     List<String> artistSplitDelimiters =
         AppConstants.defaultArtistSplitDelimiters,
+    String? sidecarDirectory,
   }) async {
     return LyricTaskItem(
       filePath: audioFilePath,
@@ -670,6 +686,7 @@ class _DelayedWriteLyricsIoService extends LyricsIoService {
     required String formattedText,
     required LyricSaveTarget saveTarget,
     required LyricOutputFormat outputFormat,
+    String? sidecarDirectory,
   }) async {
     await gate;
     return null;

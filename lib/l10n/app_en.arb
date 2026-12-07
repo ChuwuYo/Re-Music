@@ -461,6 +461,22 @@
       }
     }
   },
-  "lyricsSidecarDecodingError": "Sidecar file contains non-UTF-8 replacement characters; skipped embedding"
+  "lyricsSidecarDecodingError": "Sidecar file contains non-UTF-8 replacement characters; skipped embedding",
+  "lyricsDownloadFile": "Download file",
+  "lyricsDownloadDialogTitle": "Save lyrics file",
+  "lyricsDownloadSuccess": "Saved lyrics file: {fileName}",
+  "@lyricsDownloadSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsSidecarDirectory": "Sidecar save location",
+  "lyricsSidecarDirectoryHelp": "Choose where external .lrc / .ttml files are saved and discovered. Defaults to the audio file's folder.",
+  "lyricsSidecarSameFolder": "Same folder as audio",
+  "lyricsSidecarCustomFolder": "Custom folder",
+  "lyricsSidecarChangeFolder": "Change",
+  "lyricsSidecarResetFolder": "Use audio folder"
 }
 

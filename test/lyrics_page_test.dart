@@ -13,6 +13,7 @@ import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/widgets/common/app_menu_selector.dart';
 import 'package:bragimint/widgets/common/smart_menu_anchor.dart';
+import 'package:bragimint/widgets/lyrics/lyrics_search_dialog.dart';
 
 class _TestIoService extends LyricsIoService {
   _TestIoService(this.tracks, {this.inspections = const {}});
@@ -28,6 +29,7 @@ class _TestIoService extends LyricsIoService {
     String audioFilePath, {
     bool hasPreloadedEmbeddedLyrics = false,
     String? preloadedEmbeddedLyrics,
+    String? sidecarDirectory,
   }) async {
     return inspections[audioFilePath] ??
         LocalLyricInspection(
@@ -49,6 +51,7 @@ class _TestIoService extends LyricsIoService {
     String audioFilePath, {
     List<String> artistSplitDelimiters =
         AppConstants.defaultArtistSplitDelimiters,
+    String? sidecarDirectory,
   }) async => tracks[audioFilePath]!;
 
   @override
@@ -57,6 +60,7 @@ class _TestIoService extends LyricsIoService {
     required String formattedText,
     required LyricSaveTarget saveTarget,
     required LyricOutputFormat outputFormat,
+    String? sidecarDirectory,
   }) async {
     written[audioFilePath] = formattedText;
     writeLog.add((
@@ -66,7 +70,11 @@ class _TestIoService extends LyricsIoService {
     ));
     return saveTarget == LyricSaveTarget.embedded
         ? null
-        : resolveSidecarPath(audioFilePath, outputFormat);
+        : resolveSidecarPath(
+            audioFilePath,
+            outputFormat,
+            sidecarDirectory: sidecarDirectory,
+          );
   }
 }
 
@@ -174,6 +182,18 @@ void main() {
           '[re:${AppConstants.appName}]\n[ve:${AppConstants.appVersion}]\n'
           '[00:01.00]故事的[00:01.50]小黄花[00:02.00]';
       expect(find.text('手动匹配歌词'), findsOneWidget);
+      final candidateTile = tester.widget<ListTile>(find.byType(ListTile));
+      expect(candidateTile.selected, isTrue);
+      expect(candidateTile.selectedTileColor, isNull);
+      final tileMaterial = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.byType(ListTile),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(tileMaterial.clipBehavior, Clip.antiAlias);
       expect(find.text(expectedOutput), findsOneWidget);
       expect(source.capturedQueries, hasLength(1));
       expect(source.capturedQueries.single.title, '晴天');
@@ -427,7 +447,14 @@ void main() {
           of: dialogFinder,
           matching: find.byType(SegmentedButton<LyricSaveTarget>),
         ),
-        findsOneWidget,
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: dialogFinder,
+          matching: find.byType(AppMenuSelector<LyricSaveTarget>),
+        ),
+        findsNothing,
       );
 
       // Custom offset field enforces signed bounded integer + persistent ms suffix.
@@ -467,71 +494,71 @@ void main() {
   );
 
   testWidgets(
-    'LyricsEditorDialog footer falls back to AppMenuSelector cleanly in narrow English viewport',
+    'LyricsSearchDialog downloads formatted lyric file via Save As callback without closing dialog',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(720, 760));
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final io = _TestIoService(
-        {
-          '/music/en.flac': const LyricTaskItem(
-            filePath: '/music/en.flac',
-            fileName: 'en.flac',
-            title: 'Track',
-            artists: ['Artist'],
-            localSyncType: LyricSyncType.verbatim,
-            hasEmbeddedLyric: true,
-            existingLyricsText: '[00:01.00]Hello[00:02.00]World',
-          ),
-        },
-        inspections: {
-          '/music/en.flac': const LocalLyricInspection(
-            syncType: LyricSyncType.verbatim,
-            hasEmbeddedLyric: true,
-            rawText: '[00:01.00]Hello[00:02.00]World',
-            embeddedText: '[00:01.00]Hello[00:02.00]World',
-          ),
-        },
+      const item = LyricTaskItem(
+        filePath: '/music/Jay/sunny.flac',
+        fileName: 'sunny.flac',
+        title: '晴天',
+        artists: ['周杰伦'],
+        album: '叶惠美',
       );
-      final audioProvider = AudioProvider();
+      final source = _TestLyricsSource();
       final lyricsProvider = LyricsProvider(
-        repository: LyricsRepository(sources: const []),
-        ioService: io,
+        repository: LyricsRepository(sources: [source]),
+        ioService: _TestIoService({item.filePath: item}),
       );
-      addTearDown(audioProvider.dispose);
       addTearDown(lyricsProvider.dispose);
+      lyricsProvider.setSidecarDirectory('/custom/lyrics');
 
-      await lyricsProvider.addFiles(['/music/en.flac']);
-      lyricsProvider.setSaveTarget(LyricSaveTarget.both);
+      String? capturedFileName;
+      String? capturedDir;
+      String? capturedContent;
+      List<String>? capturedExts;
 
       await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider.value(value: audioProvider),
-            ChangeNotifierProvider.value(value: lyricsProvider),
-          ],
-          child: const MaterialApp(
-            locale: Locale('en'),
+        ChangeNotifierProvider.value(
+          value: lyricsProvider,
+          child: MaterialApp(
+            locale: const Locale('zh'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(body: LyricsPage()),
+            home: Scaffold(
+              body: LyricsSearchDialog(
+                item: item,
+                saveTextFile:
+                    ({
+                      required String fileName,
+                      required String content,
+                      String? dialogTitle,
+                      String? initialDirectory,
+                      List<String>? allowedExtensions,
+                    }) async {
+                      capturedFileName = fileName;
+                      capturedDir = initialDirectory;
+                      capturedContent = content;
+                      capturedExts = allowedExtensions;
+                      return '/custom/lyrics/$fileName';
+                    },
+              ),
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('View / edit local lyrics'));
+      await tester.tap(find.text('下载文件'));
       await tester.pumpAndSettle();
 
-      final dialogFinder = find.byType(Dialog);
-      expect(
-        find.descendant(
-          of: dialogFinder,
-          matching: find.byType(AppMenuSelector<LyricSaveTarget>),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
+      expect(capturedFileName, 'sunny.lrc');
+      expect(capturedDir, '/custom/lyrics');
+      expect(capturedExts, ['lrc']);
+      expect(capturedContent, contains('[00:01.00]故事的[00:01.50]小黄花[00:02.00]'));
+      expect(find.text('已保存歌词文件：sunny.lrc'), findsOneWidget);
+      expect(find.byType(LyricsSearchDialog), findsOneWidget);
     },
   );
 }

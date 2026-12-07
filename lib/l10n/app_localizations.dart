@@ -1855,6 +1855,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sidecar file contains non-UTF-8 replacement characters; skipped embedding'**
   String get lyricsSidecarDecodingError;
+
+  /// No description provided for @lyricsDownloadFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Download file'**
+  String get lyricsDownloadFile;
+
+  /// No description provided for @lyricsDownloadDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save lyrics file'**
+  String get lyricsDownloadDialogTitle;
+
+  /// No description provided for @lyricsDownloadSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved lyrics file: {fileName}'**
+  String lyricsDownloadSuccess(String fileName);
+
+  /// No description provided for @lyricsSidecarDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidecar save location'**
+  String get lyricsSidecarDirectory;
+
+  /// No description provided for @lyricsSidecarDirectoryHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where external .lrc / .ttml files are saved and discovered. Defaults to the audio file\'s folder.'**
+  String get lyricsSidecarDirectoryHelp;
+
+  /// No description provided for @lyricsSidecarSameFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Same folder as audio'**
+  String get lyricsSidecarSameFolder;
+
+  /// No description provided for @lyricsSidecarCustomFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom folder'**
+  String get lyricsSidecarCustomFolder;
+
+  /// No description provided for @lyricsSidecarChangeFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get lyricsSidecarChangeFolder;
+
+  /// No description provided for @lyricsSidecarResetFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Use audio folder'**
+  String get lyricsSidecarResetFolder;
 }
 
 class _AppLocalizationsDelegate

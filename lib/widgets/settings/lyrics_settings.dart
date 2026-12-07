@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/lyrics_provider.dart';
+import '../../services/file_service.dart';
 import '../common/selectable_card.dart';
 import '../common/setting_item_header.dart';
 
@@ -31,6 +32,13 @@ class LyricsSettings extends StatelessWidget {
             MapEntry(LyricSaveTarget.both, l10n.lyricsSaveTargetBoth),
           ],
         ),
+        if (provider.saveTarget != LyricSaveTarget.embedded) ...[
+          const SizedBox(height: AppConstants.spacingLarge),
+          _SidecarDirectorySelector(
+            directory: provider.sidecarDirectory,
+            onChanged: readProvider.setSidecarDirectory,
+          ),
+        ],
         const SizedBox(height: AppConstants.spacingLarge),
         _OptionGroup<LyricOutputFormat>(
           title: l10n.lyricsOutputFormat,
@@ -112,6 +120,131 @@ class LyricsSettings extends StatelessWidget {
           onToggle: readProvider.toggleSource,
           onMove: readProvider.moveSource,
         ),
+      ],
+    );
+  }
+}
+
+class _SidecarDirectorySelector extends StatelessWidget {
+  const _SidecarDirectorySelector({
+    required this.directory,
+    required this.onChanged,
+  });
+
+  final String? directory;
+  final ValueChanged<String?> onChanged;
+
+  Future<void> _pickDirectory() async {
+    final picked = await FileService.pickDirectory();
+    if (picked != null && picked.trim().isNotEmpty) {
+      onChanged(picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isCustom = directory != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SettingItemHeader(
+          title: l10n.lyricsSidecarDirectory,
+          helpText: l10n.lyricsSidecarDirectoryHelp,
+        ),
+        const SizedBox(height: AppConstants.spacingMediumSmall),
+        Wrap(
+          spacing: AppConstants.spacingSmall,
+          runSpacing: AppConstants.spacingSmall,
+          children: [
+            SelectableCard(
+              isSelected: !isCustom,
+              isActive: !isCustom,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMedium,
+                vertical: AppConstants.spacingSmall,
+              ),
+              onTap: () => onChanged(null),
+              child: Text(
+                l10n.lyricsSidecarSameFolder,
+                style: TextStyle(
+                  color: !isCustom ? scheme.primary : scheme.onSurface,
+                  fontWeight: !isCustom ? FontWeight.w500 : FontWeight.normal,
+                ),
+              ),
+            ),
+            SelectableCard(
+              isSelected: isCustom,
+              isActive: isCustom,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMedium,
+                vertical: AppConstants.spacingSmall,
+              ),
+              onTap: _pickDirectory,
+              child: Text(
+                l10n.lyricsSidecarCustomFolder,
+                style: TextStyle(
+                  color: isCustom ? scheme.primary : scheme.onSurface,
+                  fontWeight: isCustom ? FontWeight.w500 : FontWeight.normal,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (isCustom) ...[
+          const SizedBox(height: AppConstants.spacingSmall),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMediumSmall,
+              vertical: AppConstants.spacingExtraSmall,
+            ),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(
+                AppConstants.borderRadiusMedium,
+              ),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.folder_outlined,
+                  size: AppConstants.iconSizeMedium,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: AppConstants.spacingSmall),
+                Expanded(
+                  child: Tooltip(
+                    message: directory!,
+                    child: Text(
+                      directory!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppConstants.spacingSmall),
+                TextButton.icon(
+                  onPressed: _pickDirectory,
+                  icon: const Icon(
+                    Icons.folder_open_outlined,
+                    size: AppConstants.iconSizeMedium,
+                  ),
+                  label: Text(l10n.lyricsSidecarChangeFolder),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

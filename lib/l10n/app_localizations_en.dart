@@ -973,4 +973,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get lyricsSidecarDecodingError =>
       'Sidecar file contains non-UTF-8 replacement characters; skipped embedding';
+
+  @override
+  String get lyricsDownloadFile => 'Download file';
+
+  @override
+  String get lyricsDownloadDialogTitle => 'Save lyrics file';
+
+  @override
+  String lyricsDownloadSuccess(String fileName) {
+    return 'Saved lyrics file: $fileName';
+  }
+
+  @override
+  String get lyricsSidecarDirectory => 'Sidecar save location';
+
+  @override
+  String get lyricsSidecarDirectoryHelp =>
+      'Choose where external .lrc / .ttml files are saved and discovered. Defaults to the audio file\'s folder.';
+
+  @override
+  String get lyricsSidecarSameFolder => 'Same folder as audio';
+
+  @override
+  String get lyricsSidecarCustomFolder => 'Custom folder';
+
+  @override
+  String get lyricsSidecarChangeFolder => 'Change';
+
+  @override
+  String get lyricsSidecarResetFolder => 'Use audio folder';
 }

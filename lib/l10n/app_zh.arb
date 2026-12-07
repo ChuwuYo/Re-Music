@@ -461,6 +461,22 @@
       }
     }
   },
-  "lyricsSidecarDecodingError": "外挂歌词文件含非 UTF-8 乱码，已跳过写入"
+  "lyricsSidecarDecodingError": "外挂歌词文件含非 UTF-8 乱码，已跳过写入",
+  "lyricsDownloadFile": "下载文件",
+  "lyricsDownloadDialogTitle": "保存歌词文件",
+  "lyricsDownloadSuccess": "已保存歌词文件：{fileName}",
+  "@lyricsDownloadSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsSidecarDirectory": "外挂歌词保存路径",
+  "lyricsSidecarDirectoryHelp": "设置外挂 .lrc / .ttml 文件的保存与扫描目录；默认与音频文件同目录，也可统一存放到指定文件夹。",
+  "lyricsSidecarSameFolder": "与音频同目录",
+  "lyricsSidecarCustomFolder": "自定义目录",
+  "lyricsSidecarChangeFolder": "更改",
+  "lyricsSidecarResetFolder": "恢复同目录"
 }
 

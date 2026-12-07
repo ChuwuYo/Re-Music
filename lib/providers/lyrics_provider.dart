@@ -64,6 +64,7 @@ class LyricsProvider with ChangeNotifier {
 
   // ── 持久化设置 ────────────────────────────────────────────────────────
   LyricSaveTarget _saveTarget = AppConstants.defaultLyricSaveTarget;
+  String? _sidecarDirectory;
   LyricOutputFormat _outputFormat = AppConstants.defaultLyricOutputFormat;
   LyricTranslationLayout _translationLayout =
       AppConstants.defaultLyricTranslationLayout;
@@ -106,6 +107,7 @@ class LyricsProvider with ChangeNotifier {
       Platform.isWindows ? path.toLowerCase() : path;
 
   LyricSaveTarget get saveTarget => _saveTarget;
+  String? get sidecarDirectory => _sidecarDirectory;
   LyricOutputFormat get outputFormat => _outputFormat;
   LyricTranslationLayout get translationLayout => _translationLayout;
   List<LyricTrackType> get trackOrder =>
@@ -150,6 +152,14 @@ class LyricsProvider with ChangeNotifier {
   void setSaveTarget(LyricSaveTarget target) {
     if (_saveTarget == target) return;
     _saveTarget = target;
+    notifyListeners();
+  }
+
+  void setSidecarDirectory(String? directory) {
+    final trimmed = directory?.trim();
+    final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    if (_sidecarDirectory == normalized) return;
+    _sidecarDirectory = normalized;
     notifyListeners();
   }
 
@@ -294,6 +304,7 @@ class LyricsProvider with ChangeNotifier {
     }
     _safeNotifyListeners();
 
+    final sidecarDir = _sidecarDirectory;
     try {
       var completed = 0;
       const concurrency = AppConstants.metadataConcurrency;
@@ -311,6 +322,7 @@ class LyricsProvider with ChangeNotifier {
               return await _ioService.loadTrackItem(
                 path,
                 artistSplitDelimiters: artistSplitDelimiters,
+                sidecarDirectory: sidecarDir,
               );
             } catch (error) {
               return LyricTaskItem(
@@ -373,6 +385,7 @@ class LyricsProvider with ChangeNotifier {
     // mix search preferences, formatting options, or save targets.
     final batchConfig = _LyricOperationConfig(
       saveTarget: _saveTarget,
+      sidecarDirectory: _sidecarDirectory,
       outputFormat: _outputFormat,
       formatOptions: formatOptions,
       conflictPolicy: _conflictPolicy,
@@ -631,6 +644,28 @@ class LyricsProvider with ChangeNotifier {
     );
   }
 
+  String get downloadExtension =>
+      _outputFormat == LyricOutputFormat.ttml ? 'ttml' : 'lrc';
+
+  /// 为单曲下载生成安全且符合当前导出格式的默认文件名。
+  String suggestedDownloadFileName(LyricTaskItem item) {
+    final rawStem = p.basenameWithoutExtension(item.fileName).trim();
+    final fallbackStem = item.displayTitle.trim();
+    final base = rawStem.isNotEmpty ? rawStem : fallbackStem;
+    final sanitized = base
+        .replaceAll(AppConstants.invalidFilenameChars, '_')
+        .trim();
+    final stem = (sanitized.isEmpty || sanitized == '.' || sanitized == '..')
+        ? 'lyrics'
+        : sanitized;
+    return '$stem.$downloadExtension';
+  }
+
+  /// 默认下载目录：优先使用用户配置的外挂歌词目录，否则回退至音频所在目录。
+  String suggestedDownloadDirectory(LyricTaskItem item) {
+    return _sidecarDirectory ?? p.dirname(item.filePath);
+  }
+
   Future<bool> applyDocumentToItem(
     String filePath,
     LyricDocument document, {
@@ -643,6 +678,7 @@ class LyricsProvider with ChangeNotifier {
 
     final config = _LyricOperationConfig(
       saveTarget: _saveTarget,
+      sidecarDirectory: _sidecarDirectory,
       outputFormat: _outputFormat,
       formatOptions: formatOptions,
       conflictPolicy: _conflictPolicy,
@@ -667,7 +703,10 @@ class LyricsProvider with ChangeNotifier {
 
   // ── 本地歌词查看、离线编辑、时间偏移与内嵌↔外挂互转 ───────────────────
   Future<LocalLyricInspection> inspectItemLyrics(String filePath) {
-    return _ioService.inspectLocalLyrics(filePath);
+    return _ioService.inspectLocalLyrics(
+      filePath,
+      sidecarDirectory: _sidecarDirectory,
+    );
   }
 
   Future<({String text, bool hasDecodingWarning})> readExternalLyricFile(
@@ -751,6 +790,7 @@ class LyricsProvider with ChangeNotifier {
     if (initialIndex < 0) return false;
 
     final target = saveTarget ?? _saveTarget;
+    final sidecarDir = _sidecarDirectory;
     final isTtmlContent = LyricParser.detectFormat(text) == LyricFormat.ttml;
     final formatForExtension =
         outputFormat ??
@@ -768,6 +808,7 @@ class LyricsProvider with ChangeNotifier {
         formattedText: text,
         saveTarget: target,
         outputFormat: formatForExtension,
+        sidecarDirectory: sidecarDir,
       );
       if (_disposed) return false;
       final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
@@ -809,6 +850,7 @@ class LyricsProvider with ChangeNotifier {
     }
 
     final policy = _conflictPolicy;
+    final sidecarDir = _sidecarDirectory;
     final targetPaths = [for (final item in _items) item.filePath];
 
     _isBusy = true;
@@ -830,7 +872,12 @@ class LyricsProvider with ChangeNotifier {
           wasCancelled = _cancelRequested;
           break;
         }
-        final outcome = await _transferSingleItem(filePath, direction, policy);
+        final outcome = await _transferSingleItem(
+          filePath,
+          direction,
+          policy,
+          sidecarDir,
+        );
         if (_disposed) break;
         switch (outcome) {
           case LyricItemStatus.saved:
@@ -875,13 +922,17 @@ class LyricsProvider with ChangeNotifier {
     String filePath,
     LyricTransferDirection direction,
     LyricConflictPolicy policy,
+    String? sidecarDirectory,
   ) async {
     final index = _items.indexWhere((item) => item.filePath == filePath);
     if (index < 0 || _disposed) return LyricItemStatus.skipped;
 
     try {
       if (_disposed || _cancelRequested) return LyricItemStatus.idle;
-      final inspection = await _ioService.inspectLocalLyrics(filePath);
+      final inspection = await _ioService.inspectLocalLyrics(
+        filePath,
+        sidecarDirectory: sidecarDirectory,
+      );
       if (_disposed || _cancelRequested) return LyricItemStatus.idle;
       final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
       if (currentIndex < 0) return LyricItemStatus.skipped;
@@ -913,6 +964,7 @@ class LyricsProvider with ChangeNotifier {
           formattedText: embedded,
           saveTarget: LyricSaveTarget.sidecar,
           outputFormat: sidecarFormat,
+          sidecarDirectory: sidecarDirectory,
         );
         if (_disposed) return LyricItemStatus.idle;
         final afterIndex = _items.indexWhere((e) => e.filePath == filePath);
@@ -1038,6 +1090,7 @@ class LyricsProvider with ChangeNotifier {
       formattedText: formatted,
       saveTarget: config.saveTarget,
       outputFormat: config.outputFormat,
+      sidecarDirectory: config.sidecarDirectory,
     );
     if (_disposed) return false;
     final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
@@ -1111,6 +1164,7 @@ class LyricsProvider with ChangeNotifier {
 class _LyricOperationConfig {
   const _LyricOperationConfig({
     required this.saveTarget,
+    required this.sidecarDirectory,
     required this.outputFormat,
     required this.formatOptions,
     required this.conflictPolicy,
@@ -1119,6 +1173,7 @@ class _LyricOperationConfig {
   });
 
   final LyricSaveTarget saveTarget;
+  final String? sidecarDirectory;
   final LyricOutputFormat outputFormat;
   final LyricFormatOptions formatOptions;
   final LyricConflictPolicy conflictPolicy;

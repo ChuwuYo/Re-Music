@@ -68,6 +68,12 @@ class LyricsControlPanel extends StatelessWidget {
       );
     }
 
+    Future<void> handlePickSidecarDirectory() async {
+      final picked = await FileService.pickDirectory();
+      if (!context.mounted || picked == null) return;
+      readProvider.setSidecarDirectory(picked);
+    }
+
     return ControlPanelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,6 +253,56 @@ class LyricsControlPanel extends StatelessWidget {
               ),
             ],
           ),
+          if (provider.saveTarget != LyricSaveTarget.embedded) ...[
+            const SizedBox(height: AppConstants.spacingSmall),
+            Row(
+              children: [
+                Icon(
+                  Icons.folder_outlined,
+                  size: AppConstants.iconSizeMedium,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppConstants.spacingExtraSmall),
+                Expanded(
+                  child: Tooltip(
+                    message:
+                        provider.sidecarDirectory ??
+                        l10n.lyricsSidecarSameFolder,
+                    child: Text(
+                      '${l10n.lyricsSidecarDirectory}: '
+                      '${provider.sidecarDirectory ?? l10n.lyricsSidecarSameFolder}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.lyricsSidecarChangeFolder,
+                  icon: const Icon(
+                    Icons.folder_open_outlined,
+                    size: AppConstants.iconSizeMedium,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: controlsLocked ? null : handlePickSidecarDirectory,
+                ),
+                if (provider.sidecarDirectory != null)
+                  IconButton(
+                    tooltip: l10n.lyricsSidecarResetFolder,
+                    icon: const Icon(
+                      Icons.close,
+                      size: AppConstants.iconSizeMedium,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: controlsLocked
+                        ? null
+                        : () => readProvider.setSidecarDirectory(null),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -31,6 +31,7 @@ class AppConfigs {
   final bool transcodeSortAscending;
   final TranscodeItemFilter transcodeFilter;
   final LyricSaveTarget lyricSaveTarget;
+  final String? lyricSidecarDirectory;
   final LyricOutputFormat lyricOutputFormat;
   final LyricTranslationLayout lyricTranslationLayout;
   final List<LyricTrackType> lyricTrackOrder;
@@ -70,6 +71,7 @@ class AppConfigs {
     required this.transcodeSortAscending,
     required this.transcodeFilter,
     this.lyricSaveTarget = AppConstants.defaultLyricSaveTarget,
+    this.lyricSidecarDirectory,
     this.lyricOutputFormat = AppConstants.defaultLyricOutputFormat,
     this.lyricTranslationLayout = AppConstants.defaultLyricTranslationLayout,
     this.lyricTrackOrder = AppConstants.defaultLyricTrackOrder,
@@ -112,6 +114,7 @@ class AppConfigs {
       transcodeSortAscending: AppConstants.defaultSortAscending,
       transcodeFilter: AppConstants.defaultTranscodeItemFilter,
       lyricSaveTarget: AppConstants.defaultLyricSaveTarget,
+      lyricSidecarDirectory: null,
       lyricOutputFormat: AppConstants.defaultLyricOutputFormat,
       lyricTranslationLayout: AppConstants.defaultLyricTranslationLayout,
       lyricTrackOrder: AppConstants.defaultLyricTrackOrder,
@@ -224,6 +227,9 @@ class AppConfigs {
           : AppConstants.defaultSortAscending,
       transcodeFilter: _parseTranscodeFilter(transcodeFilterRaw),
       lyricSaveTarget: _parseLyricSaveTarget(json['lyricSaveTarget']),
+      lyricSidecarDirectory: _parseTranscodeOutputDirectory(
+        json['lyricSidecarDirectory'],
+      ),
       lyricOutputFormat: _parseLyricOutputFormat(json['lyricOutputFormat']),
       lyricTranslationLayout: _parseLyricTranslationLayout(
         json['lyricTranslationLayout'],
@@ -278,6 +284,7 @@ class AppConfigs {
       'transcodeSortAscending': transcodeSortAscending,
       'transcodeFilter': transcodeFilter.name,
       'lyricSaveTarget': lyricSaveTarget.name,
+      'lyricSidecarDirectory': lyricSidecarDirectory,
       'lyricOutputFormat': lyricOutputFormat.name,
       'lyricTranslationLayout': lyricTranslationLayout.name,
       'lyricTrackOrder': lyricTrackOrder.map((t) => t.name).toList(),
@@ -644,6 +651,7 @@ class AppConfigs {
         other.transcodeSortAscending == transcodeSortAscending &&
         other.transcodeFilter == transcodeFilter &&
         other.lyricSaveTarget == lyricSaveTarget &&
+        other.lyricSidecarDirectory == lyricSidecarDirectory &&
         other.lyricOutputFormat == lyricOutputFormat &&
         other.lyricTranslationLayout == lyricTranslationLayout &&
         listEquals(other.lyricTrackOrder, lyricTrackOrder) &&
@@ -685,6 +693,7 @@ class AppConfigs {
     transcodeSortAscending,
     transcodeFilter,
     lyricSaveTarget,
+    lyricSidecarDirectory,
     lyricOutputFormat,
     lyricTranslationLayout,
     Object.hashAll(lyricTrackOrder),

@@ -39,11 +39,13 @@ class LyricsIoService {
 
   static int _tempWriteCounter = 0;
 
-  /// 探测音频文件的本地内嵌歌词和同目录同名 `.lrc`/`.ttml` 外挂歌词。
+  /// 探测音频文件的本地内嵌歌词和外挂 `.lrc`/`.ttml` 歌词。
+  /// 当指定 [sidecarDirectory] 时优先检索该目录，并回退检查音频同目录。
   Future<LocalLyricInspection> inspectLocalLyrics(
     String audioFilePath, {
     bool hasPreloadedEmbeddedLyrics = false,
     String? preloadedEmbeddedLyrics,
+    String? sidecarDirectory,
   }) async {
     String? embeddedText;
     if (hasPreloadedEmbeddedLyrics) {
@@ -67,26 +69,32 @@ class LyricsIoService {
     String? sidecarText;
     var sidecarSync = LyricSyncType.none;
     var sidecarDecodingWarning = false;
-    final stem = p.withoutExtension(audioFilePath);
-    for (final ext in AppConstants.supportedSidecarLyricExtensions) {
-      final candidate = File('$stem.$ext');
-      if (!await candidate.exists()) continue;
-      try {
-        final decoded = await _readSidecarText(candidate);
-        final content = decoded.text;
-        if (content.trim().isEmpty) continue;
-        final classified = LyricParser.classifySyncType(content);
-        final effective = classified == LyricSyncType.none
-            ? LyricSyncType.plain
-            : classified;
-        if (sidecarPath == null || effective.index > sidecarSync.index) {
-          sidecarPath = candidate.path;
-          sidecarText = content;
-          sidecarSync = effective;
-          sidecarDecodingWarning = decoded.hasDecodingWarning;
+    final baseName = p.basenameWithoutExtension(audioFilePath);
+    final searchDirs = _candidateSidecarDirectories(
+      audioFilePath,
+      sidecarDirectory: sidecarDirectory,
+    );
+    for (final dir in searchDirs) {
+      for (final ext in AppConstants.supportedSidecarLyricExtensions) {
+        final candidate = File(p.join(dir, '$baseName.$ext'));
+        if (!await candidate.exists()) continue;
+        try {
+          final decoded = await _readSidecarText(candidate);
+          final content = decoded.text;
+          if (content.trim().isEmpty) continue;
+          final classified = LyricParser.classifySyncType(content);
+          final effective = classified == LyricSyncType.none
+              ? LyricSyncType.plain
+              : classified;
+          if (sidecarPath == null || effective.index > sidecarSync.index) {
+            sidecarPath = candidate.path;
+            sidecarText = content;
+            sidecarSync = effective;
+            sidecarDecodingWarning = decoded.hasDecodingWarning;
+          }
+        } catch (error) {
+          debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
         }
-      } catch (error) {
-        debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
       }
     }
 
@@ -165,6 +173,7 @@ class LyricsIoService {
     String audioFilePath, {
     List<String> artistSplitDelimiters =
         AppConstants.defaultArtistSplitDelimiters,
+    String? sidecarDirectory,
   }) async {
     final fileName = p.basename(audioFilePath);
     final metadata = await MetadataService.getMetadata(audioFilePath);
@@ -173,6 +182,7 @@ class LyricsIoService {
       audioFilePath,
       hasPreloadedEmbeddedLyrics: details != null,
       preloadedEmbeddedLyrics: details?.lyrics,
+      sidecarDirectory: sidecarDirectory,
     );
 
     final title = (metadata?.title ?? '').trim().isNotEmpty
@@ -207,27 +217,57 @@ class LyricsIoService {
     );
   }
 
-  /// 计算同目录外挂歌词文件路径。
+  /// 计算外挂歌词文件路径（[sidecarDirectory] 为空时默认保存在音频同目录）。
   String resolveSidecarPath(
     String audioFilePath,
-    LyricOutputFormat outputFormat,
-  ) {
+    LyricOutputFormat outputFormat, {
+    String? sidecarDirectory,
+  }) {
     final ext = outputFormat == LyricOutputFormat.ttml ? 'ttml' : 'lrc';
+    final customDir = sidecarDirectory?.trim();
+    if (customDir != null && customDir.isNotEmpty) {
+      return p.join(
+        customDir,
+        '${p.basenameWithoutExtension(audioFilePath)}.$ext',
+      );
+    }
     return '${p.withoutExtension(audioFilePath)}.$ext';
   }
 
-  /// 按保存载体策略将格式化后的歌词写入音频内嵌标签和/或同目录外挂文件。
+  static List<String> _candidateSidecarDirectories(
+    String audioFilePath, {
+    String? sidecarDirectory,
+  }) {
+    final audioDir = p.dirname(audioFilePath);
+    final customDir = sidecarDirectory?.trim();
+    if (customDir == null || customDir.isEmpty) {
+      return [audioDir];
+    }
+    final normalizedCustom = p.normalize(customDir);
+    final normalizedAudio = p.normalize(audioDir);
+    final same = Platform.isWindows
+        ? normalizedCustom.toLowerCase() == normalizedAudio.toLowerCase()
+        : normalizedCustom == normalizedAudio;
+    return same ? [normalizedCustom] : [normalizedCustom, normalizedAudio];
+  }
+
+  /// 按保存载体策略将格式化后的歌词写入音频内嵌标签和/或外挂文件。
   /// 当选择双写（`both`）时先原子写入外挂文件再写入音频内嵌标签，避免外挂写入失败时误改音频文件。
   Future<String?> writeLyrics({
     required String audioFilePath,
     required String formattedText,
     required LyricSaveTarget saveTarget,
     required LyricOutputFormat outputFormat,
+    String? sidecarDirectory,
   }) async {
     String? writtenSidecarPath;
     if (saveTarget == LyricSaveTarget.sidecar ||
         saveTarget == LyricSaveTarget.both) {
-      writtenSidecarPath = resolveSidecarPath(audioFilePath, outputFormat);
+      writtenSidecarPath = resolveSidecarPath(
+        audioFilePath,
+        outputFormat,
+        sidecarDirectory: sidecarDirectory,
+      );
       await _writeTextAtomically(writtenSidecarPath, formattedText);
     }
 
@@ -258,6 +298,10 @@ class LyricsIoService {
     String targetPath,
     String content,
   ) async {
+    final parent = File(targetPath).parent;
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
     final seq = ++_tempWriteCounter;
     final tempPath = '$targetPath.bmlrc.$seq.tmp';
     final tempFile = File(tempPath);

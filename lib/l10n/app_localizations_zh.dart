@@ -943,4 +943,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsSidecarDecodingError => '外挂歌词文件含非 UTF-8 乱码，已跳过写入';
+
+  @override
+  String get lyricsDownloadFile => '下载文件';
+
+  @override
+  String get lyricsDownloadDialogTitle => '保存歌词文件';
+
+  @override
+  String lyricsDownloadSuccess(String fileName) {
+    return '已保存歌词文件：$fileName';
+  }
+
+  @override
+  String get lyricsSidecarDirectory => '外挂歌词保存路径';
+
+  @override
+  String get lyricsSidecarDirectoryHelp =>
+      '设置外挂 .lrc / .ttml 文件的保存与扫描目录；默认与音频文件同目录，也可统一存放到指定文件夹。';
+
+  @override
+  String get lyricsSidecarSameFolder => '与音频同目录';
+
+  @override
+  String get lyricsSidecarCustomFolder => '自定义目录';
+
+  @override
+  String get lyricsSidecarChangeFolder => '更改';
+
+  @override
+  String get lyricsSidecarResetFolder => '恢复同目录';
 }

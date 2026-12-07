@@ -68,7 +68,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
   _LocalLyricSource _activeSource = _LocalLyricSource.embedded;
   final Map<_LocalLyricSource, String> _draftBySource = {};
   final Map<_LocalLyricSource, bool> _warningBySource = {};
-  late LyricSaveTarget _saveTarget;
   late LyricOutputFormat _outputFormat;
   bool _isLoading = true;
   bool _isSaving = false;
@@ -85,7 +84,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
   void initState() {
     super.initState();
     final provider = context.read<LyricsProvider>();
-    _saveTarget = provider.saveTarget;
     _outputFormat = provider.outputFormat;
     _textController.addListener(_onTextChanged);
   }
@@ -202,7 +200,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       var initialSource = _LocalLyricSource.embedded;
       var initialText = '';
       var initialWarning = false;
-      var initialTarget = provider.saveTarget;
 
       if (hasEmbedded && hasSidecar) {
         final embeddedSync = provider.classifyLyricsText(
@@ -223,12 +220,10 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       } else if (hasEmbedded) {
         initialSource = _LocalLyricSource.embedded;
         initialText = inspection.embeddedText!;
-        initialTarget = LyricSaveTarget.embedded;
       } else if (hasSidecar) {
         initialSource = _LocalLyricSource.sidecar;
         initialText = inspection.sidecarText!;
         initialWarning = inspection.hasDecodingWarning;
-        initialTarget = LyricSaveTarget.sidecar;
       }
 
       if (hasEmbedded) {
@@ -245,7 +240,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       setState(() {
         _inspection = inspection;
         _activeSource = initialSource;
-        _saveTarget = initialTarget;
         if (initialText.trim().isNotEmpty) {
           _outputFormat = provider.detectPreferredOutputFormat(initialText);
         }
@@ -389,7 +383,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       final saved = await provider.saveRawLyricsToItem(
         widget.item.filePath,
         content,
-        saveTarget: _saveTarget,
       );
       if (!mounted) return;
       if (!saved) {
@@ -678,90 +671,26 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
                         ),
                 ),
                 const SizedBox(height: AppConstants.spacingMedium),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final useSegmentedTarget = constraints.maxWidth >= 780;
-                    final saveTargetSelector = useSegmentedTarget
-                        ? SegmentedButton<LyricSaveTarget>(
-                            showSelectedIcon: false,
-                            style: const ButtonStyle(
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            segments: [
-                              ButtonSegment(
-                                value: LyricSaveTarget.embedded,
-                                label: Text(l10n.lyricsSaveTargetEmbedded),
-                              ),
-                              ButtonSegment(
-                                value: LyricSaveTarget.sidecar,
-                                label: Text(l10n.lyricsSaveTargetSidecar),
-                              ),
-                              ButtonSegment(
-                                value: LyricSaveTarget.both,
-                                label: Text(l10n.lyricsSaveTargetBoth),
-                              ),
-                            ],
-                            selected: {_saveTarget},
-                            onSelectionChanged: canEdit
-                                ? (selection) {
-                                    if (selection.isNotEmpty) {
-                                      setState(
-                                        () => _saveTarget = selection.first,
-                                      );
-                                    }
-                                  }
-                                : null,
-                          )
-                        : AppMenuSelector<LyricSaveTarget>(
-                            value: _saveTarget,
-                            enabled: canEdit,
-                            tooltip: l10n.lyricsSaveTarget,
-                            options: [
-                              MenuOption(
-                                value: LyricSaveTarget.embedded,
-                                label: l10n.lyricsSaveTargetEmbedded,
-                              ),
-                              MenuOption(
-                                value: LyricSaveTarget.sidecar,
-                                label: l10n.lyricsSaveTargetSidecar,
-                              ),
-                              MenuOption(
-                                value: LyricSaveTarget.both,
-                                label: l10n.lyricsSaveTargetBoth,
-                              ),
-                            ],
-                            onSelected: (value) =>
-                                setState(() => _saveTarget = value),
-                          );
-                    return Row(
-                      children: [
-                        Chip(
-                          label: Text(_syncLabel(l10n, syncType)),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        const SizedBox(width: AppConstants.spacingSmall),
-                        if (useSegmentedTarget)
-                          saveTargetSelector
-                        else
-                          Flexible(child: saveTargetSelector),
-                        if (useSegmentedTarget) const Spacer(),
-                        if (!useSegmentedTarget)
-                          const SizedBox(width: AppConstants.spacingSmall),
-                        TextButton(
-                          onPressed: _isSaving
-                              ? null
-                              : () => Navigator.of(context).pop(),
-                          child: Text(l10n.cancel),
-                        ),
-                        const SizedBox(width: AppConstants.spacingSmall),
-                        FilledButton.icon(
-                          onPressed: canSave ? _save : null,
-                          icon: const Icon(Icons.save_outlined),
-                          label: Text(l10n.lyricsEditorSaveAction),
-                        ),
-                      ],
-                    );
-                  },
+                Row(
+                  children: [
+                    Chip(
+                      label: Text(_syncLabel(l10n, syncType)),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: Text(l10n.cancel),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSmall),
+                    FilledButton.icon(
+                      onPressed: canSave ? _save : null,
+                      icon: const Icon(Icons.save_outlined),
+                      label: Text(l10n.lyricsEditorSaveAction),
+                    ),
+                  ],
                 ),
               ],
             ),

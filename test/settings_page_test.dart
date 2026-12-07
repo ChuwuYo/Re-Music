@@ -121,6 +121,7 @@ void main() {
       await tester.tap(find.text('歌词设置'));
       await tester.pumpAndSettle();
       expect(find.text('保存方式'), findsOneWidget);
+      expect(find.text('外挂歌词保存路径'), findsNothing);
       expect(find.text('导出格式'), findsOneWidget);
       expect(find.text('翻译排版'), findsOneWidget);
       expect(find.text('在线歌词源'), findsOneWidget);
@@ -129,6 +130,9 @@ void main() {
       await tester.tap(find.text('外挂文件'));
       await tester.pumpAndSettle();
       expect(lyricsProvider.saveTarget, LyricSaveTarget.sidecar);
+      expect(find.text('外挂歌词保存路径'), findsOneWidget);
+      expect(find.text('与音频同目录'), findsOneWidget);
+      expect(find.text('自定义目录'), findsOneWidget);
 
       await tester.ensureVisible(find.text('同行 / 分隔'));
       await tester.tap(find.text('同行 / 分隔'));

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -21,6 +22,37 @@ class FileService {
 
   static Future<String?> pickDirectory() async {
     return FilePicker.getDirectoryPath();
+  }
+
+  /// Opens a native Save As dialog and writes UTF-8 [content] to the chosen
+  /// file path. Returns the saved file path, or `null` when canceled.
+  static Future<String?> saveTextFile({
+    required String fileName,
+    required String content,
+    String? dialogTitle,
+    String? initialDirectory,
+    List<String>? allowedExtensions,
+  }) async {
+    String? validInitialDir;
+    if (initialDirectory != null && initialDirectory.trim().isNotEmpty) {
+      final trimmed = initialDirectory.trim();
+      if (await Directory(trimmed).exists()) {
+        validInitialDir = trimmed;
+      }
+    }
+    final uri = await FilePicker.saveFile(
+      fileName: fileName,
+      bytes: Uint8List.fromList(utf8.encode(content)),
+      mimeType: 'text/plain; charset=utf-8',
+      dialogTitle: dialogTitle,
+      initialDirectory: validInitialDir,
+      type: allowedExtensions != null && allowedExtensions.isNotEmpty
+          ? FileType.custom
+          : FileType.any,
+      allowedExtensions: allowedExtensions,
+    );
+    if (uri == null) return null;
+    return uri.scheme == 'file' ? uri.toFilePath() : uri.path;
   }
 
   static Future<bool> isDirectory(String path) async {

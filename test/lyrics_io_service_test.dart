@@ -106,5 +106,51 @@ void main() {
       expect(sidecarPath, p.join(dir.path, 'song.lrc'));
       expect(await File(sidecarPath!).readAsString(), '[00:01.00]New lyrics');
     });
+
+    test(
+      'custom sidecarDirectory writes to missing folder and takes inspection priority',
+      () async {
+        final root = await Directory.systemTemp.createTemp('lyrics_sidecar_');
+        addTearDown(() => root.delete(recursive: true));
+        final audioDir = Directory(p.join(root.path, 'audio'));
+        await audioDir.create(recursive: true);
+        final customDir = p.join(root.path, 'custom_lrc', 'nested');
+        final audioPath = p.join(audioDir.path, 'track.flac');
+
+        final written = await service.writeLyrics(
+          audioFilePath: audioPath,
+          formattedText: '[00:01.00]Custom[00:02.00]Dir',
+          saveTarget: LyricSaveTarget.sidecar,
+          outputFormat: LyricOutputFormat.verbatimLrc,
+          sidecarDirectory: customDir,
+        );
+        expect(written, p.join(customDir, 'track.lrc'));
+        expect(await File(written!).exists(), isTrue);
+
+        // Also place a lower-sync fallback in audio folder; custom verbatim wins.
+        await File(
+          p.join(audioDir.path, 'track.lrc'),
+        ).writeAsString('[00:01.00]AudioDir');
+        final inspection = await service.inspectLocalLyrics(
+          audioPath,
+          hasPreloadedEmbeddedLyrics: true,
+          sidecarDirectory: customDir,
+        );
+        expect(inspection.sidecarPath, written);
+        expect(inspection.syncType, LyricSyncType.verbatim);
+
+        // Falls back to audio folder when custom folder has no sidecar for another track.
+        final otherAudio = p.join(audioDir.path, 'other.flac');
+        final otherSidecar = p.join(audioDir.path, 'other.lrc');
+        await File(otherSidecar).writeAsString('[00:05.00]Fallback');
+        final fallback = await service.inspectLocalLyrics(
+          otherAudio,
+          hasPreloadedEmbeddedLyrics: true,
+          sidecarDirectory: customDir,
+        );
+        expect(fallback.sidecarPath, otherSidecar);
+        expect(fallback.syncType, LyricSyncType.line);
+      },
+    );
   });
 }

@@ -315,6 +315,7 @@ void main() {
     test('falls back to defaults when missing or invalid', () {
       final missing = AppConfigs.fromJson({});
       expect(missing.lyricSaveTarget, AppConstants.defaultLyricSaveTarget);
+      expect(missing.lyricSidecarDirectory, isNull);
       expect(missing.lyricOutputFormat, AppConstants.defaultLyricOutputFormat);
       expect(
         missing.lyricTranslationLayout,
@@ -340,6 +341,7 @@ void main() {
 
       final invalid = AppConfigs.fromJson({
         'lyricSaveTarget': 'unknown',
+        'lyricSidecarDirectory': '   ',
         'lyricOutputFormat': 'invalid',
         'lyricTranslationLayout': 'invalid',
         'lyricTrackOrder': ['invalid'],
@@ -352,6 +354,7 @@ void main() {
         'lyricSortAscending': 'not_bool',
       });
       expect(invalid.lyricSaveTarget, AppConstants.defaultLyricSaveTarget);
+      expect(invalid.lyricSidecarDirectory, isNull);
       expect(invalid.lyricOutputFormat, AppConstants.defaultLyricOutputFormat);
       expect(
         invalid.lyricTranslationLayout,
@@ -396,6 +399,7 @@ void main() {
     test('reads, sanitizes, and serializes valid lyrics settings', () {
       final config = AppConfigs.fromJson({
         'lyricSaveTarget': 'both',
+        'lyricSidecarDirectory': ' D:/Lyrics ',
         'lyricOutputFormat': 'ttml',
         'lyricTranslationLayout': 'slashInline',
         'lyricTrackOrder': ['translation', 'romanization'],
@@ -409,6 +413,7 @@ void main() {
       });
 
       expect(config.lyricSaveTarget, LyricSaveTarget.both);
+      expect(config.lyricSidecarDirectory, 'D:/Lyrics');
       expect(config.lyricOutputFormat, LyricOutputFormat.ttml);
       expect(config.lyricTranslationLayout, LyricTranslationLayout.slashInline);
       // Original track is always prepended when omitted.
@@ -430,6 +435,7 @@ void main() {
 
       final json = config.toJson();
       expect(json['lyricSaveTarget'], 'both');
+      expect(json['lyricSidecarDirectory'], 'D:/Lyrics');
       expect(json['lyricOutputFormat'], 'ttml');
       expect(json['lyricTranslationLayout'], 'slashInline');
       expect(json['lyricTrackOrder'], [

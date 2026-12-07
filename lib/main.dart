@@ -58,6 +58,7 @@ void main() async {
     transcodeProvider.setSortAscending(settings.transcodeSortAscending);
     transcodeProvider.setFilter(settings.transcodeFilter);
     lyricsProvider.setSaveTarget(settings.lyricSaveTarget);
+    lyricsProvider.setSidecarDirectory(settings.lyricSidecarDirectory);
     lyricsProvider.setOutputFormat(settings.lyricOutputFormat);
     lyricsProvider.setTranslationLayout(settings.lyricTranslationLayout);
     lyricsProvider.setTrackOrder(settings.lyricTrackOrder);
@@ -101,6 +102,7 @@ void main() async {
       transcodeSortAscending: transcodeProvider.sortAscending,
       transcodeFilter: transcodeProvider.filter,
       lyricSaveTarget: lyricsProvider.saveTarget,
+      lyricSidecarDirectory: lyricsProvider.sidecarDirectory,
       lyricOutputFormat: lyricsProvider.outputFormat,
       lyricTranslationLayout: lyricsProvider.translationLayout,
       lyricTrackOrder: lyricsProvider.trackOrder,

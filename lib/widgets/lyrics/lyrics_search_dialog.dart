@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../../constants.dart';
@@ -6,14 +7,29 @@ import '../../l10n/app_localizations.dart';
 import '../../models/lyric_document.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
+import '../../services/file_service.dart';
 import '../../services/lyrics/lyrics_source.dart';
 import '../common/bragimint_snack_bar.dart';
 
-/// 单曲手动搜词、候选切换与实时预览对话框。
+typedef SaveLyricTextFileCallback =
+    Future<String?> Function({
+      required String fileName,
+      required String content,
+      String? dialogTitle,
+      String? initialDirectory,
+      List<String>? allowedExtensions,
+    });
+
+/// 单曲手动搜词、候选切换、预览应用与另存下载对话框。
 class LyricsSearchDialog extends StatefulWidget {
-  const LyricsSearchDialog({super.key, required this.item});
+  const LyricsSearchDialog({
+    super.key,
+    required this.item,
+    this.saveTextFile = FileService.saveTextFile,
+  });
 
   final LyricTaskItem item;
+  final SaveLyricTextFileCallback saveTextFile;
 
   @override
   State<LyricsSearchDialog> createState() => _LyricsSearchDialogState();
@@ -156,6 +172,46 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     });
   }
 
+  Future<void> _downloadSelected() async {
+    final doc = _previewDocument;
+    final selected = _selected;
+    if (doc == null || doc.isEmpty || selected == null || _isSaving) return;
+    setState(() => _isSaving = true);
+    final provider = context.read<LyricsProvider>();
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      final formatted = provider.formatPreview(
+        doc,
+        item: widget.item,
+        sourceId: selected.candidate.sourceId,
+      );
+      final savedPath = await widget.saveTextFile(
+        dialogTitle: l10n.lyricsDownloadDialogTitle,
+        fileName: provider.suggestedDownloadFileName(widget.item),
+        content: formatted,
+        initialDirectory: provider.suggestedDownloadDirectory(widget.item),
+        allowedExtensions: [provider.downloadExtension],
+      );
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      if (savedPath != null && savedPath.isNotEmpty) {
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.lyricsDownloadSuccess(p.basename(savedPath)),
+          adaptiveHorizontalMargin: true,
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      BragiMintSnackBar.showFloating(
+        context,
+        message: '$error',
+        adaptiveHorizontalMargin: true,
+      );
+    }
+  }
+
   Future<void> _applySelected() async {
     final doc = _previewDocument;
     final selected = _selected;
@@ -290,13 +346,14 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                     children: [
                       Expanded(
                         flex: 5,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerLow,
+                        child: Material(
+                          color: scheme.surfaceContainerLow,
+                          clipBehavior: Clip.antiAlias,
+                          shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(
                               AppConstants.borderRadiusMedium,
                             ),
-                            border: Border.all(
+                            side: BorderSide(
                               color: scheme.outlineVariant.withValues(
                                 alpha: 0.5,
                               ),
@@ -324,10 +381,14 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                                     return ListTile(
                                       dense: true,
                                       selected: isSelected,
-                                      selectedTileColor: scheme.primaryContainer
-                                          .withValues(alpha: 0.35),
+                                      selectedColor: scheme.primary,
                                       title: Text(
                                         candidate.title,
+                                        style: isSelected
+                                            ? const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                              )
+                                            : null,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -382,8 +443,18 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                 ),
                 const SizedBox(height: AppConstants.spacingMedium),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
+                    OutlinedButton.icon(
+                      onPressed:
+                          _previewDocument != null &&
+                              _previewDocument!.isNotEmpty &&
+                              !_isSaving
+                          ? _downloadSelected
+                          : null,
+                      icon: const Icon(Icons.download_outlined),
+                      label: Text(l10n.lyricsDownloadFile),
+                    ),
+                    const Spacer(),
                     TextButton(
                       onPressed: _isSaving
                           ? null
