@@ -677,7 +677,7 @@ abstract class AppLocalizations {
   /// No description provided for @renameSettings.
   ///
   /// In en, this message translates to:
-  /// **'Rename settings'**
+  /// **'Tags & rename'**
   String get renameSettings;
 
   /// No description provided for @singleFileAddMode.
@@ -689,7 +689,7 @@ abstract class AppLocalizations {
   /// No description provided for @directoryAddMode.
   ///
   /// In en, this message translates to:
-  /// **'When scanning directory'**
+  /// **'When scanning folder'**
   String get directoryAddMode;
 
   /// No description provided for @addModeAppend.
@@ -713,7 +713,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistSeparatorSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'The active symbol generates new filenames; other selected symbols match existing filenames without rewriting them.'**
+  /// **'Tap an unselected symbol to add it as the active generator; tap another selected symbol to promote it to active; tap the active symbol again to deselect it (at least one stays selected). Other selected symbols keep matching existing filenames unchanged.'**
   String get artistSeparatorSubtitle;
 
   /// No description provided for @artistSplitDelimiters.
@@ -941,7 +941,7 @@ abstract class AppLocalizations {
   /// No description provided for @transcodeOutputDirectory.
   ///
   /// In en, this message translates to:
-  /// **'Output directory'**
+  /// **'Output folder'**
   String get transcodeOutputDirectory;
 
   /// No description provided for @transcodeChooseOutputDirectory.
@@ -1493,7 +1493,7 @@ abstract class AppLocalizations {
   /// No description provided for @lyricsSaveTargetHelp.
   ///
   /// In en, this message translates to:
-  /// **'Embedded writes directly to audio tags; sidecar saves a matching .lrc or .ttml file beside the track.'**
+  /// **'Embedded writes directly to audio tags (FLAC/MP3/M4A, etc.); sidecar saves a matching .lrc or .ttml file in the audio folder or a custom folder.'**
   String get lyricsSaveTargetHelp;
 
   /// No description provided for @lyricsSaveTargetEmbedded.
@@ -2131,6 +2131,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a search keyword'**
   String get lyricsSearchKeywordRequired;
+
+  /// No description provided for @generalSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get generalSettings;
+
+  /// No description provided for @fileAddModeSection.
+  ///
+  /// In en, this message translates to:
+  /// **'File import behavior'**
+  String get fileAddModeSection;
+
+  /// No description provided for @fileAddModeScopeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies when adding files or scanning folders across Home, Transcode, and Lyrics pages.'**
+  String get fileAddModeScopeHelp;
+
+  /// No description provided for @lyricsTrackOriginalLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Original track is always included'**
+  String get lyricsTrackOriginalLocked;
+
+  /// No description provided for @lyricsSourcesDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled sources'**
+  String get lyricsSourcesDisabled;
+
+  /// No description provided for @artistSampleA.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist A'**
+  String get artistSampleA;
+
+  /// No description provided for @artistSampleB.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist B'**
+  String get artistSampleB;
+
+  /// No description provided for @artistSampleC.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist C'**
+  String get artistSampleC;
 }
 
 class _AppLocalizationsDelegate

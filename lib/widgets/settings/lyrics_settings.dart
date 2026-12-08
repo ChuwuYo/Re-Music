@@ -336,9 +336,42 @@ class _TrackOrderSelector extends StatelessWidget {
           children: options.map((entry) {
             final isSelected = trackOrder.contains(entry.key);
             final isLocked = entry.key == LyricTrackType.original;
+            if (isLocked) {
+              return Tooltip(
+                message: l10n.lyricsTrackOriginalLocked,
+                child: SelectableCard(
+                  isSelected: true,
+                  isActive: false,
+                  hint: l10n.lyricsTrackOriginalLocked,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spacingMedium,
+                    vertical: AppConstants.spacingSmall,
+                  ),
+                  onTap: null,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.lock_outline,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        entry.value,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             return SelectableCard(
               isSelected: isSelected,
-              isActive: isLocked,
+              isActive: isSelected,
               padding: const EdgeInsets.symmetric(
                 horizontal: AppConstants.spacingMedium,
                 vertical: AppConstants.spacingSmall,
@@ -424,8 +457,155 @@ class _OnlineSourceSelector extends StatelessWidget {
     final disabledSources = AppConstants.availableLyricSources
         .where((s) => !enabledSources.contains(s))
         .toList();
-    final orderedAll = [...enabledSources, ...disabledSources];
     final isSingleEnabled = enabledSources.length <= 1;
+
+    Widget buildSourceRow(LyricSourceId source, int? enabledIndex) {
+      final isEnabled = enabledIndex != null;
+      final isLocked = isEnabled && isSingleEnabled;
+      final canMoveUp = isEnabled && enabledIndex > 0;
+      final canMoveDown = isEnabled && enabledIndex < enabledSources.length - 1;
+      final diagnostic = sourceDiagnostics[source];
+      final health =
+          diagnostic != null &&
+              diagnostic.state != LyricSourceHealthState.unknown
+          ? _sourceHealthPresentation(diagnostic, l10n, scheme)
+          : null;
+
+      return Padding(
+        key: ValueKey(source),
+        padding: const EdgeInsets.only(bottom: AppConstants.spacingSmall),
+        child: AnimatedContainer(
+          duration: AppConstants.fastAnimationDuration,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppConstants.spacingMediumSmall,
+            vertical: AppConstants.spacingExtraSmall,
+          ),
+          decoration: BoxDecoration(
+            color: isEnabled
+                ? scheme.surfaceContainer
+                : scheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(
+              AppConstants.borderRadiusMedium,
+            ),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.45),
+            ),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: isEnabled
+                        ? scheme.primaryContainer
+                        : scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(
+                      AppConstants.borderRadiusSmall,
+                    ),
+                  ),
+                  child: Center(
+                    child: Text(
+                      isEnabled ? '${enabledIndex + 1}' : '–',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: isEnabled
+                            ? scheme.onPrimaryContainer
+                            : scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppConstants.spacingSmall),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        LyricSourceRegistry.labelOf(source, l10n),
+                        style: TextStyle(
+                          color: isEnabled
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
+                          fontWeight: isEnabled
+                              ? FontWeight.w500
+                              : FontWeight.normal,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (health != null) ...[
+                      const SizedBox(width: AppConstants.spacingSmall),
+                      Flexible(
+                        flex: 0,
+                        child: Tooltip(
+                          message: health.detail,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppConstants.spacingSmall,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: health.color.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(
+                                AppConstants.borderRadiusSmall,
+                              ),
+                              border: Border.all(
+                                color: health.color.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              health.label,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: health.color,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (isEnabled) ...[
+                IconButton(
+                  tooltip: l10n.lyricsSourceMoveUp,
+                  icon: const Icon(
+                    Icons.arrow_upward,
+                    size: AppConstants.iconSizeMedium,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: canMoveUp ? () => onMove(source, -1) : null,
+                ),
+                IconButton(
+                  tooltip: l10n.lyricsSourceMoveDown,
+                  icon: const Icon(
+                    Icons.arrow_downward,
+                    size: AppConstants.iconSizeMedium,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: canMoveDown ? () => onMove(source, 1) : null,
+                ),
+              ],
+              Tooltip(
+                message: isLocked ? l10n.lyricsSourceKeepOne : '',
+                child: Switch.adaptive(
+                  value: isEnabled,
+                  onChanged: isLocked ? null : (_) => onToggle(source),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,128 +631,23 @@ class _OnlineSourceSelector extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
-        ...orderedAll.map((source) {
-          final enabledIndex = enabledSources.indexOf(source);
-          final isEnabled = enabledIndex >= 0;
-          final isLocked = isEnabled && isSingleEnabled;
-          final canMoveUp = isEnabled && enabledIndex > 0;
-          final canMoveDown =
-              isEnabled && enabledIndex < enabledSources.length - 1;
-          final diagnostic = sourceDiagnostics[source];
-          final health =
-              diagnostic != null &&
-                  diagnostic.state != LyricSourceHealthState.unknown
-              ? _sourceHealthPresentation(diagnostic, l10n, scheme)
-              : null;
-
-          return Padding(
-            key: ValueKey(source),
-            padding: const EdgeInsets.only(bottom: AppConstants.spacingSmall),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMediumSmall,
-                vertical: AppConstants.spacingExtraSmall,
-              ),
-              decoration: BoxDecoration(
-                color: isEnabled
-                    ? scheme.surfaceContainer
-                    : scheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(
-                  AppConstants.borderRadiusMedium,
-                ),
-                border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.45),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            LyricSourceRegistry.labelOf(source, l10n),
-                            style: TextStyle(
-                              color: isEnabled
-                                  ? scheme.onSurface
-                                  : scheme.onSurfaceVariant,
-                              fontWeight: isEnabled
-                                  ? FontWeight.w500
-                                  : FontWeight.normal,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (health != null) ...[
-                          const SizedBox(width: AppConstants.spacingSmall),
-                          Flexible(
-                            flex: 0,
-                            child: Tooltip(
-                              message: health.detail,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppConstants.spacingSmall,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: health.color.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(
-                                    AppConstants.borderRadiusSmall,
-                                  ),
-                                  border: Border.all(
-                                    color: health.color.withValues(alpha: 0.35),
-                                  ),
-                                ),
-                                child: Text(
-                                  health.label,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: health.color,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (isEnabled) ...[
-                    IconButton(
-                      tooltip: l10n.lyricsSourceMoveUp,
-                      icon: const Icon(
-                        Icons.arrow_upward,
-                        size: AppConstants.iconSizeMedium,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: canMoveUp ? () => onMove(source, -1) : null,
-                    ),
-                    IconButton(
-                      tooltip: l10n.lyricsSourceMoveDown,
-                      icon: const Icon(
-                        Icons.arrow_downward,
-                        size: AppConstants.iconSizeMedium,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: canMoveDown ? () => onMove(source, 1) : null,
-                    ),
-                  ],
-                  Tooltip(
-                    message: isLocked ? l10n.lyricsSourceKeepOne : '',
-                    child: Switch.adaptive(
-                      value: isEnabled,
-                      onChanged: isLocked ? null : (_) => onToggle(source),
-                    ),
-                  ),
-                ],
+        for (var i = 0; i < enabledSources.length; i++)
+          buildSourceRow(enabledSources[i], i),
+        if (disabledSources.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(
+              top: AppConstants.spacingExtraSmall,
+              bottom: AppConstants.spacingSmall,
+            ),
+            child: Text(
+              l10n.lyricsSourcesDisabled,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
-          );
-        }),
+          ),
+          for (final source in disabledSources) buildSourceRow(source, null),
+        ],
         const SizedBox(height: AppConstants.spacingSmall),
         SettingItemHeader(
           title: l10n.lyricsSourceDisclaimerTitle,

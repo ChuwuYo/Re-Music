@@ -18,8 +18,6 @@ class RenameSettings extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _FileAddModeSelector(),
-        const SizedBox(height: AppConstants.spacingLarge),
         _ArtistSplitDelimiterSelector(
           draftController: delimiterDraftController,
         ),
@@ -27,122 +25,6 @@ class RenameSettings extends StatelessWidget {
         const _ArtistSeparatorSelector(),
         const SizedBox(height: AppConstants.spacingLarge),
         const _MaxArtistsSelector(),
-      ],
-    );
-  }
-}
-
-class _FileAddModeSelector extends StatelessWidget {
-  const _FileAddModeSelector();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final singleFileAddMode = context.select<AudioProvider, FileAddMode>(
-      (provider) => provider.singleFileAddMode,
-    );
-    final directoryAddMode = context.select<AudioProvider, FileAddMode>(
-      (provider) => provider.directoryAddMode,
-    );
-    final setSingleFileAddMode = context
-        .read<AudioProvider>()
-        .setSingleFileAddMode;
-    final setDirectoryAddMode = context
-        .read<AudioProvider>()
-        .setDirectoryAddMode;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isNarrow =
-            constraints.maxWidth < AppConstants.renameSettingsNarrowWidth;
-
-        return Wrap(
-          spacing: AppConstants.spacingMedium,
-          runSpacing: AppConstants.spacingMedium,
-          alignment: WrapAlignment.start,
-          children: [
-            SizedBox(
-              width: isNarrow
-                  ? double.infinity
-                  : (constraints.maxWidth - AppConstants.spacingMedium) / 2,
-              child: _AddModeColumn(
-                title: l10n.singleFileAddMode,
-                currentMode: singleFileAddMode,
-                onModeChanged: setSingleFileAddMode,
-                l10n: l10n,
-              ),
-            ),
-            SizedBox(
-              width: isNarrow
-                  ? double.infinity
-                  : (constraints.maxWidth - AppConstants.spacingMedium) / 2,
-              child: _AddModeColumn(
-                title: l10n.directoryAddMode,
-                currentMode: directoryAddMode,
-                onModeChanged: setDirectoryAddMode,
-                l10n: l10n,
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _AddModeColumn extends StatelessWidget {
-  final String title;
-  final FileAddMode currentMode;
-  final void Function(FileAddMode) onModeChanged;
-  final AppLocalizations l10n;
-
-  const _AddModeColumn({
-    required this.title,
-    required this.currentMode,
-    required this.onModeChanged,
-    required this.l10n,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final options = <MapEntry<FileAddMode, String>>[
-      MapEntry(FileAddMode.append, l10n.addModeAppend),
-      MapEntry(FileAddMode.replace, l10n.addModeReplace),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: AppConstants.spacingMediumSmall),
-        Wrap(
-          spacing: AppConstants.spacingSmall,
-          runSpacing: AppConstants.spacingSmall,
-          children: options.map((option) {
-            final mode = option.key;
-            final label = option.value;
-            final isSelected = currentMode == mode;
-
-            return SelectableCard(
-              isSelected: isSelected,
-              onTap: () => onModeChanged(mode),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? scheme.primary : scheme.onSurface,
-                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
-                ),
-              ),
-            );
-          }).toList(),
-        ),
       ],
     );
   }
@@ -412,7 +294,7 @@ class _MaxArtistsSelector extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     final preview = ArtistNameService.formatArtistsForFileName(
-      const ['Artist A', 'Artist B', 'Artist C'],
+      [l10n.artistSampleA, l10n.artistSampleB, l10n.artistSampleC],
       separator: activeSeparator,
       maxArtists: maxArtists,
       overflowSuffix: overflowSuffix,

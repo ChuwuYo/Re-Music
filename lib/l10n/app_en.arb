@@ -137,13 +137,13 @@
   "navSettings": "Settings",
   "appearance": "Appearance",
   "themeMode": "Theme mode",
-  "renameSettings": "Rename settings",
+  "renameSettings": "Tags & rename",
   "singleFileAddMode": "When adding single file",
-  "directoryAddMode": "When scanning directory",
+  "directoryAddMode": "When scanning folder",
   "addModeAppend": "Append to list",
   "addModeReplace": "Replace existing list",
   "artistSeparator": "Artist separator",
-  "artistSeparatorSubtitle": "The active symbol generates new filenames; other selected symbols match existing filenames without rewriting them.",
+  "artistSeparatorSubtitle": "Tap an unselected symbol to add it as the active generator; tap another selected symbol to promote it to active; tap the active symbol again to deselect it (at least one stays selected). Other selected symbols keep matching existing filenames unchanged.",
   "artistSplitDelimiters": "Artist recognition delimiters",
   "artistSplitDelimitersSubtitle": "Splits multiple artists in audio tags by these symbols; leave empty to split native multi-value tags only.",
   "artistSplitDelimiterHint": "Enter custom delimiter (e.g. , or feat.)",
@@ -216,7 +216,7 @@
   "transcodeConcurrencyLabel": "Concurrency ({from}-{to})",
   "transcodeKeepOriginal": "Keep original",
   "transcodeReplaceOriginal": "Replace original",
-  "transcodeOutputDirectory": "Output directory",
+  "transcodeOutputDirectory": "Output folder",
   "transcodeChooseOutputDirectory": "Choose output folder",
   "transcodeOutputDirectoryRequired": "Choose an output folder first",
   "transcodeFormatFlac": "FLAC",
@@ -345,7 +345,7 @@
     }
   },
   "lyricsSaveTarget": "Save target",
-  "lyricsSaveTargetHelp": "Embedded writes directly to audio tags; sidecar saves a matching .lrc or .ttml file beside the track.",
+  "lyricsSaveTargetHelp": "Embedded writes directly to audio tags (FLAC/MP3/M4A, etc.); sidecar saves a matching .lrc or .ttml file in the audio folder or a custom folder.",
   "lyricsSaveTargetEmbedded": "Embedded tag",
   "lyricsSaveTargetSidecar": "Sidecar file",
   "lyricsSaveTargetBoth": "Embedded + Sidecar",
@@ -572,6 +572,14 @@
       }
     }
   },
-  "lyricsSearchKeywordRequired": "Enter a search keyword"
+  "lyricsSearchKeywordRequired": "Enter a search keyword",
+  "generalSettings": "General",
+  "fileAddModeSection": "File import behavior",
+  "fileAddModeScopeHelp": "Applies when adding files or scanning folders across Home, Transcode, and Lyrics pages.",
+  "lyricsTrackOriginalLocked": "Original track is always included",
+  "lyricsSourcesDisabled": "Disabled sources",
+  "artistSampleA": "Artist A",
+  "artistSampleB": "Artist B",
+  "artistSampleC": "Artist C"
 }
 

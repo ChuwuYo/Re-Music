@@ -6,15 +6,18 @@ import 'package:provider/provider.dart';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/providers/locale_provider.dart';
 import 'package:bragimint/providers/lyrics_provider.dart';
 import 'package:bragimint/providers/theme_provider.dart';
 import 'package:bragimint/providers/transcode_provider.dart';
 import 'package:bragimint/screens/settings_page.dart';
 import 'package:bragimint/widgets/common/category_tab_bar.dart';
+import 'package:bragimint/widgets/common/selectable_card.dart';
 import 'package:bragimint/widgets/common/setting_item_header.dart';
 
 Widget _buildTestApp({
   required AudioProvider audioProvider,
+  required LocaleController localeController,
   required ThemeController themeController,
   required TranscodeProvider transcodeProvider,
   required LyricsProvider lyricsProvider,
@@ -22,6 +25,7 @@ Widget _buildTestApp({
   return MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: audioProvider),
+      ChangeNotifierProvider.value(value: localeController),
       ChangeNotifierProvider.value(value: themeController),
       ChangeNotifierProvider.value(value: transcodeProvider),
       ChangeNotifierProvider.value(value: lyricsProvider),
@@ -36,130 +40,211 @@ Widget _buildTestApp({
 }
 
 void main() {
-  testWidgets(
-    'SettingsPage switches categories and edits custom artist settings',
-    (tester) async {
-      final audioProvider = AudioProvider();
-      final themeController = ThemeController();
-      final transcodeProvider = TranscodeProvider();
-      final lyricsProvider = LyricsProvider();
+  testWidgets('SettingsPage switches categories and edits custom artist settings', (
+    tester,
+  ) async {
+    final audioProvider = AudioProvider();
+    final localeController = LocaleController();
+    final themeController = ThemeController();
+    final transcodeProvider = TranscodeProvider();
+    final lyricsProvider = LyricsProvider();
 
-      await tester.pumpWidget(
-        _buildTestApp(
-          audioProvider: audioProvider,
-          themeController: themeController,
-          transcodeProvider: transcodeProvider,
-          lyricsProvider: lyricsProvider,
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      _buildTestApp(
+        audioProvider: audioProvider,
+        localeController: localeController,
+        themeController: themeController,
+        transcodeProvider: transcodeProvider,
+        lyricsProvider: lyricsProvider,
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // Starts on Appearance category.
-      expect(find.text('主题模式'), findsOneWidget);
-      expect(find.text('艺术家识别分隔符'), findsNothing);
+    // Starts on General category with language selector & unified file import mode.
+    expect(find.text('语言'), findsOneWidget);
+    expect(find.text('文件导入方式'), findsOneWidget);
+    expect(find.text('主题模式'), findsNothing);
 
-      // Switch to Rename settings category.
-      await tester.tap(find.text('重命名设置'));
-      await tester.pumpAndSettle();
-      expect(find.text('艺术家识别分隔符'), findsOneWidget);
-      expect(find.text('文件名艺术家上限'), findsOneWidget);
-      expect(find.text('主题模式'), findsNothing);
+    // Language selector updates LocaleController and uses active styling.
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(localeController.locale, const Locale('en'));
 
-      // Add a custom delimiter.
-      await tester.enterText(find.byType(TextField), 'feat.');
-      await tester.tap(find.text('添加'));
-      await tester.pumpAndSettle();
+    // File add mode cards pass isActive: isSelected.
+    final appendCard = tester.widget<SelectableCard>(
+      find
+          .ancestor(
+            of: find.text('追加到列表').first,
+            matching: find.byType(SelectableCard),
+          )
+          .first,
+    );
+    expect(appendCard.isSelected, isTrue);
+    expect(appendCard.isActive, isTrue);
 
-      expect(audioProvider.artistSplitDelimiters, contains('feat.'));
-      expect(find.text('feat.'), findsOneWidget);
-      expect(find.text('恢复默认'), findsOneWidget);
+    // Switch to Appearance category and verify ThemeMode isActive + live hue slider sync while focused.
+    await tester.tap(find.text('外观'));
+    await tester.pumpAndSettle();
+    expect(find.text('主题模式'), findsOneWidget);
+    final systemCard = tester.widget<SelectableCard>(
+      find
+          .ancestor(of: find.text('自动'), matching: find.byType(SelectableCard))
+          .first,
+    );
+    expect(systemCard.isSelected, isTrue);
+    expect(systemCard.isActive, isTrue);
 
-      // Reset back to defaults.
-      await tester.tap(find.text('恢复默认'));
-      await tester.pumpAndSettle();
-      expect(audioProvider.artistSplitDelimiters, isNot(contains('feat.')));
+    // Focus hue TextField then drag slider — numeric input must update live.
+    final hueField = find.byType(TextField);
+    await tester.tap(hueField);
+    await tester.pump();
+    final slider = find.byType(Slider);
+    final sliderCenter = tester.getCenter(slider);
+    final gesture = await tester.startGesture(sliderCenter);
+    await gesture.moveBy(const Offset(80, 0));
+    await tester.pump();
+    final liveText = tester.widget<TextField>(hueField).controller?.text;
+    expect(liveText, isNot('80'));
+    await gesture.up();
+    await tester.pumpAndSettle();
 
-      // Unsaved delimiter draft survives switching categories and returning.
-      await tester.enterText(find.byType(TextField), ' & ');
-      await tester.ensureVisible(find.text('外观'));
-      await tester.tap(find.text('外观'));
-      await tester.pumpAndSettle();
-      expect(find.text('主题模式'), findsOneWidget);
+    // Switch to Tags & Rename settings category.
+    await tester.tap(find.text('标签与重命名'));
+    await tester.pumpAndSettle();
+    expect(find.text('艺术家识别分隔符'), findsOneWidget);
+    expect(find.text('文件名艺术家上限'), findsOneWidget);
+    expect(find.text('主题模式'), findsNothing);
 
-      await tester.tap(find.text('重命名设置'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller?.text,
-        ' & ',
-      );
+    // Add a custom delimiter.
+    await tester.enterText(find.byType(TextField), 'feat.');
+    await tester.tap(find.text('添加'));
+    await tester.pumpAndSettle();
 
-      // Verify default max artists preview and switch overflow suffix.
-      expect(find.text('示例：Artist A_Artist B…'), findsOneWidget);
-      await tester.ensureVisible(find.text('等'));
-      await tester.tap(find.text('等'));
-      await tester.pumpAndSettle();
-      expect(audioProvider.artistOverflowSuffix, '等');
-      expect(find.text('示例：Artist A_Artist B等'), findsOneWidget);
+    expect(audioProvider.artistSplitDelimiters, contains('feat.'));
+    expect(find.text('feat.'), findsOneWidget);
+    expect(find.text('恢复默认'), findsOneWidget);
 
-      // Switch to unlimited hides overflow suffix choices and updates preview.
-      await tester.ensureVisible(find.text('不限制'));
-      await tester.tap(find.text('不限制'));
-      await tester.pumpAndSettle();
-      expect(audioProvider.maxArtistsInFileName, 0);
-      expect(find.text('超出时的替代符号'), findsNothing);
-      expect(find.text('示例：Artist A_Artist B_Artist C'), findsOneWidget);
+    // Reset back to defaults.
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    expect(audioProvider.artistSplitDelimiters, isNot(contains('feat.')));
 
-      // Switch to Transcode settings category.
-      await tester.ensureVisible(find.text('转码设置'));
-      await tester.tap(find.text('转码设置'));
-      await tester.pumpAndSettle();
-      expect(find.text('启用三角概率密度抖动'), findsOneWidget);
-      expect(find.byType(SettingItemHeader), findsNWidgets(2));
+    // Unsaved delimiter draft survives switching categories and returning.
+    await tester.enterText(find.byType(TextField), ' & ');
+    await tester.ensureVisible(find.text('外观'));
+    await tester.tap(find.text('外观'));
+    await tester.pumpAndSettle();
+    expect(find.text('主题模式'), findsOneWidget);
 
-      // Switch to Lyrics settings category.
-      await tester.ensureVisible(find.text('歌词设置'));
-      await tester.tap(find.text('歌词设置'));
-      await tester.pumpAndSettle();
-      expect(find.text('保存方式'), findsOneWidget);
-      expect(find.text('外挂歌词保存路径'), findsOneWidget);
-      expect(find.text('导出格式'), findsOneWidget);
-      expect(find.text('翻译排版'), findsOneWidget);
-      expect(find.text('在线歌词源'), findsOneWidget);
-      expect(find.text('免责声明与开源致谢'), findsOneWidget);
+    await tester.tap(find.text('标签与重命名'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      ' & ',
+    );
 
-      await tester.ensureVisible(find.text('免责声明与开源致谢'));
-      final disclaimerRow = find.ancestor(
-        of: find.text('免责声明与开源致谢'),
-        matching: find.byType(SettingItemHeader),
-      );
-      await tester.tap(
-        find.descendant(
-          of: disclaimerRow,
-          matching: find.byIcon(Icons.info_outline),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('AMLL-TTML-DB'), findsAtLeastNWidgets(1));
-      expect(find.textContaining('LRCLIB'), findsAtLeastNWidgets(1));
-      expect(find.textContaining('LDDC'), findsOneWidget);
+    // Verify localized max artists preview and switch overflow suffix.
+    expect(find.text('示例：艺术家A_艺术家B…'), findsOneWidget);
+    await tester.ensureVisible(find.text('等'));
+    await tester.tap(find.text('等'));
+    await tester.pumpAndSettle();
+    expect(audioProvider.artistOverflowSuffix, '等');
+    expect(find.text('示例：艺术家A_艺术家B等'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('外挂文件'));
-      await tester.tap(find.text('外挂文件'));
-      await tester.pumpAndSettle();
-      expect(lyricsProvider.saveTarget, LyricSaveTarget.sidecar);
-      expect(find.text('外挂歌词保存路径'), findsOneWidget);
-      expect(find.text('与音频同目录'), findsOneWidget);
-      expect(find.text('自定义目录'), findsOneWidget);
+    // Switch to unlimited hides overflow suffix choices and updates preview.
+    await tester.ensureVisible(find.text('不限制'));
+    await tester.tap(find.text('不限制'));
+    await tester.pumpAndSettle();
+    expect(audioProvider.maxArtistsInFileName, 0);
+    expect(find.text('超出时的替代符号'), findsNothing);
+    expect(find.text('示例：艺术家A_艺术家B_艺术家C'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('同行 / 分隔'));
-      await tester.tap(find.text('同行 / 分隔'));
-      await tester.pumpAndSettle();
-      expect(
-        lyricsProvider.translationLayout,
-        LyricTranslationLayout.slashInline,
-      );
-    },
-  );
+    // Switch to Transcode settings category.
+    await tester.ensureVisible(find.text('转码设置'));
+    await tester.tap(find.text('转码设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('启用三角概率密度抖动'), findsOneWidget);
+    expect(find.byType(SettingItemHeader), findsNWidgets(2));
+
+    // Switch to Lyrics settings category.
+    await tester.ensureVisible(find.text('歌词设置'));
+    await tester.tap(find.text('歌词设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存方式'), findsOneWidget);
+    expect(find.text('外挂歌词保存路径'), findsOneWidget);
+    expect(find.text('导出格式'), findsOneWidget);
+    expect(find.text('翻译排版'), findsOneWidget);
+    expect(find.text('在线歌词源'), findsOneWidget);
+    expect(find.text('免责声明与开源致谢'), findsOneWidget);
+
+    // Original lyric track card is locked (onTap == null, isActive == false).
+    final originalTrackCard = tester.widget<SelectableCard>(
+      find
+          .ancestor(of: find.text('原文'), matching: find.byType(SelectableCard))
+          .first,
+    );
+    expect(originalTrackCard.onTap, isNull);
+    expect(originalTrackCard.isActive, isFalse);
+
+    // Enabled optional track (Translation) has isActive == true.
+    final translationTrackCard = tester.widget<SelectableCard>(
+      find
+          .ancestor(of: find.text('译文'), matching: find.byType(SelectableCard))
+          .first,
+    );
+    expect(translationTrackCard.onTap, isNotNull);
+    expect(translationTrackCard.isActive, isTrue);
+
+    // CategoryTabBar remains pinned at top when scrolling down lyrics settings.
+    final tabTopBefore = tester.getTopLeft(
+      find.byType(CategoryTabBar<SettingsCategory>),
+    );
+    await tester.ensureVisible(find.text('免责声明与开源致谢'));
+    final tabTopAfter = tester.getTopLeft(
+      find.byType(CategoryTabBar<SettingsCategory>),
+    );
+    expect(tabTopAfter, tabTopBefore);
+
+    // Disabling a source shows the disabled section label and priority rank badges.
+    expect(find.text('1'), findsAtLeastNWidgets(1));
+    final switches = find.byType(Switch);
+    await tester.ensureVisible(switches.last);
+    await tester.tap(switches.last);
+    await tester.pumpAndSettle();
+    expect(find.text('已停用音源'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('免责声明与开源致谢'));
+    final disclaimerRow = find.ancestor(
+      of: find.text('免责声明与开源致谢'),
+      matching: find.byType(SettingItemHeader),
+    );
+    await tester.tap(
+      find.descendant(
+        of: disclaimerRow,
+        matching: find.byIcon(Icons.info_outline),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('AMLL-TTML-DB'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('LRCLIB'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('LDDC'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('外挂文件'));
+    await tester.tap(find.text('外挂文件'));
+    await tester.pumpAndSettle();
+    expect(lyricsProvider.saveTarget, LyricSaveTarget.sidecar);
+    expect(find.text('外挂歌词保存路径'), findsOneWidget);
+    expect(find.text('与音频同文件夹'), findsOneWidget);
+    expect(find.text('自定义文件夹'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('同行 / 分隔'));
+    await tester.tap(find.text('同行 / 分隔'));
+    await tester.pumpAndSettle();
+    expect(
+      lyricsProvider.translationLayout,
+      LyricTranslationLayout.slashInline,
+    );
+  });
 
   testWidgets(
     'CategoryTabBar shows scroll arrows and supports wheel scroll on overflow',

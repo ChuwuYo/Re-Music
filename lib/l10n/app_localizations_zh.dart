@@ -42,7 +42,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addFiles => '添加文件';
 
   @override
-  String get scanDirectory => '扫描目录';
+  String get scanDirectory => '扫描文件夹';
 
   @override
   String get namingMode => '命名模式';
@@ -309,16 +309,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeMode => '主题模式';
 
   @override
-  String get renameSettings => '重命名设置';
+  String get renameSettings => '标签与重命名';
 
   @override
   String get singleFileAddMode => '添加单文件时';
 
   @override
-  String get directoryAddMode => '扫描目录时';
+  String get directoryAddMode => '扫描文件夹时';
 
   @override
-  String get addModeAppend => '叠加到列表';
+  String get addModeAppend => '追加到列表';
 
   @override
   String get addModeReplace => '替换现有列表';
@@ -327,7 +327,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get artistSeparator => '艺术家分隔符';
 
   @override
-  String get artistSeparatorSubtitle => '当前选中项用于生成文件名，其余选中项用于识别已有文件名并保持不变。';
+  String get artistSeparatorSubtitle =>
+      '点击未选符号会加入并设为当前生成分隔符；点击其他已选符号可将其切换为当前；再次点击当前符号可取消（至少保留一个）。其余已选符号用于兼容已有文件名，避免误判需要重命名。';
 
   @override
   String get artistSplitDelimiters => '艺术家识别分隔符';
@@ -453,13 +454,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transcodeReplaceOriginal => '替换原文件';
 
   @override
-  String get transcodeOutputDirectory => '输出到目录';
+  String get transcodeOutputDirectory => '输出到文件夹';
 
   @override
-  String get transcodeChooseOutputDirectory => '选择输出目录';
+  String get transcodeChooseOutputDirectory => '选择输出文件夹';
 
   @override
-  String get transcodeOutputDirectoryRequired => '请先选择输出目录';
+  String get transcodeOutputDirectoryRequired => '请先选择输出文件夹';
 
   @override
   String get transcodeFormatFlac => 'FLAC';
@@ -528,7 +529,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transcodeSkipUnsupportedSourceFormat => '该源格式暂不支持转码';
 
   @override
-  String get transcodeSkipNoOutputDirectory => '当前输出模式必须先选择输出目录';
+  String get transcodeSkipNoOutputDirectory => '当前输出模式必须先选择输出文件夹';
 
   @override
   String get transcodeSkipBinaryMissing => '缺少 FFmpeg 二进制文件';
@@ -609,7 +610,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricsEmptyTitle => '添加音频文件以检查或获取歌词';
 
   @override
-  String get lyricsEmptySubtitle => '自动识别内嵌及同目录歌词状态，支持批量匹配与单曲手动检索';
+  String get lyricsEmptySubtitle => '自动识别内嵌及外挂歌词状态，支持批量匹配与单曲手动检索';
 
   @override
   String get lyricsNoMatchTitle => '没有符合当前筛选的曲目';
@@ -713,7 +714,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricsSearchDialogTitle => '手动匹配歌词';
 
   @override
-  String get lyricsSearchKeywordHint => '输入歌名或歌手关键词';
+  String get lyricsSearchKeywordHint => '输入标题或艺术家关键词';
 
   @override
   String get lyricsSearchAction => '搜索';
@@ -743,7 +744,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsSaveTargetHelp =>
-      '内嵌方式直接写入音频标签（FLAC/MP3/M4A 等），外挂方式保存在同目录同名 .lrc / .ttml 文件中。';
+      '内嵌方式直接写入音频标签（FLAC/MP3/M4A 等）；外挂方式保存为 .lrc / .ttml 文件（默认与音频同文件夹，也可自定义外挂文件夹）。';
 
   @override
   String get lyricsSaveTargetEmbedded => '内嵌标签';
@@ -823,7 +824,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsIncludeMetadataHeadersHelp =>
-      '在歌词顶部写入歌名、歌手、专辑、来源及 BragiMint 版本等标准头标签，主流播放器会自动忽略不显示。';
+      '在歌词顶部写入标题、艺术家、专辑、来源及 BragiMint 版本等标准头标签，主流播放器会自动忽略不显示。';
 
   @override
   String get lyricsSources => '在线歌词源';
@@ -993,19 +994,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsSidecarDirectoryHelp =>
-      '设置外挂 .lrc / .ttml 文件的保存与扫描目录；默认与音频文件同目录，也可统一存放到指定文件夹。';
+      '设置外挂 .lrc / .ttml 文件的保存与扫描文件夹；默认与音频同文件夹，也可统一存放到指定文件夹。';
 
   @override
-  String get lyricsSidecarSameFolder => '与音频同目录';
+  String get lyricsSidecarSameFolder => '与音频同文件夹';
 
   @override
-  String get lyricsSidecarCustomFolder => '自定义目录';
+  String get lyricsSidecarCustomFolder => '自定义文件夹';
 
   @override
   String get lyricsSidecarChangeFolder => '更改';
 
   @override
-  String get lyricsSidecarResetFolder => '恢复同目录';
+  String get lyricsSidecarResetFolder => '恢复同文件夹';
 
   @override
   String get lyricsSourceDisclaimerTitle => '免责声明与开源致谢';
@@ -1099,4 +1100,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsSearchKeywordRequired => '请输入搜索关键词';
+
+  @override
+  String get generalSettings => '通用';
+
+  @override
+  String get fileAddModeSection => '文件导入方式';
+
+  @override
+  String get fileAddModeScopeHelp => '同时作用于主页重命名、音频转码与歌词获取三个页面的文件与文件夹导入。';
+
+  @override
+  String get lyricsTrackOriginalLocked => '原文轨道为必选项，不可取消';
+
+  @override
+  String get lyricsSourcesDisabled => '已停用音源';
+
+  @override
+  String get artistSampleA => '艺术家A';
+
+  @override
+  String get artistSampleB => '艺术家B';
+
+  @override
+  String get artistSampleC => '艺术家C';
 }

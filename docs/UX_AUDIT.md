@@ -143,10 +143,10 @@
   - **位置**：`lib/widgets/home/file_list_item.dart`、`lib/widgets/transcode/transcode_item_card.dart`
   - **现象**：仅歌词页支持每张卡片右上角/尾部移除单曲，首页重命名和转码页误导入文件后只能清空全列表重选。
 
-- [ ] **「添加方式（追加 / 替换）」设置作用域混乱**
+- [x] **「添加方式（追加 / 替换）」设置作用域混乱**
   - **位置**：`lib/widgets/settings/rename_settings.dart:21, 35-91`、`lib/widgets/lyrics/lyrics_control_panel.dart:32, 45`、`lib/widgets/transcode/transcode_control_panel.dart:31, 42`
   - **现象**：该选项位于「重命名设置」下，但实际同时影响歌词页，转码页又完全忽略它。
-  - **方向**：统一三页行为并将其归类到通用/导入区域，或明确仅作用于重命名页。（三页导入行为已统一；设置页归类调整将在下一阶段完成）
+  - **方向**：统一三页行为并将其归类到通用/导入区域，或明确仅作用于重命名页。
 
 - [x] **底层英文异常与完整命令行直接暴露到 UI，扫描受限目录崩溃无反馈**
   - **位置**：`lib/services/file_service.dart:72-84`、`lib/providers/transcode_provider.dart:331`、`lib/services/transcode_task_queue.dart:109-373`、`lib/providers/lyrics_provider.dart:333, 555, 1045`、`lib/providers/audio_provider.dart:400, 462`
@@ -173,7 +173,7 @@
 
 ### 3. 设置页体验与文案一致性
 
-- [ ] **设置页导航与控件顺手度**
+- [x] **设置页导航与控件顺手度**
   - **位置**：`lib/screens/settings_page.dart:70-87, 138-145, 276`、`lib/widgets/settings/theme_color_selector.dart:60-61, 256-270`、`lib/widgets/settings/lyrics_settings.dart:333-352, 424-512`
   - **现象**：
     1. 顶部 `CategoryTabBar` 会随内容滚走，滚动歌词设置后切换分类要滚回顶部。
@@ -182,7 +182,7 @@
     4. 歌词轨道「原文」锁定项看着可点、且视觉强调反而高于已选中的译文/罗马音；在线源关闭后瞬间跳到底部且缺少优先级序号提示。
     5. 主题模式与文件添加方式的 `SelectableCard` 选中态未传 `isActive: isSelected`，视觉权重弱于其他设置卡片。
 
-- [ ] **文案过期与术语统一**
+- [x] **文案过期与术语统一**
   - **位置**：`lib/l10n/app_zh.arb`、`lib/l10n/app_en.arb`、`lib/widgets/settings/rename_settings.dart:415`
   - **现象**：
     1. `lyricsSaveTargetHelp` 与 `lyricsEmptySubtitle` 仍写“同目录”，未体现新增的自定义外挂目录。

@@ -593,7 +593,7 @@ enum ProcessingStatus { pending, success, error }
 enum AppPage { home, transcode, lyrics, settings }
 
 /// 设置页分类枚举
-enum SettingsCategory { appearance, rename, transcode, lyrics }
+enum SettingsCategory { general, appearance, rename, transcode, lyrics }
 
 /// 列表内容状态
 enum ListState { empty, noMatch, ready }

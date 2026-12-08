@@ -309,13 +309,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeMode => 'Theme mode';
 
   @override
-  String get renameSettings => 'Rename settings';
+  String get renameSettings => 'Tags & rename';
 
   @override
   String get singleFileAddMode => 'When adding single file';
 
   @override
-  String get directoryAddMode => 'When scanning directory';
+  String get directoryAddMode => 'When scanning folder';
 
   @override
   String get addModeAppend => 'Append to list';
@@ -328,7 +328,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistSeparatorSubtitle =>
-      'The active symbol generates new filenames; other selected symbols match existing filenames without rewriting them.';
+      'Tap an unselected symbol to add it as the active generator; tap another selected symbol to promote it to active; tap the active symbol again to deselect it (at least one stays selected). Other selected symbols keep matching existing filenames unchanged.';
 
   @override
   String get artistSplitDelimiters => 'Artist recognition delimiters';
@@ -464,7 +464,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transcodeReplaceOriginal => 'Replace original';
 
   @override
-  String get transcodeOutputDirectory => 'Output directory';
+  String get transcodeOutputDirectory => 'Output folder';
 
   @override
   String get transcodeChooseOutputDirectory => 'Choose output folder';
@@ -764,7 +764,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lyricsSaveTargetHelp =>
-      'Embedded writes directly to audio tags; sidecar saves a matching .lrc or .ttml file beside the track.';
+      'Embedded writes directly to audio tags (FLAC/MP3/M4A, etc.); sidecar saves a matching .lrc or .ttml file in the audio folder or a custom folder.';
 
   @override
   String get lyricsSaveTargetEmbedded => 'Embedded tag';
@@ -1138,4 +1138,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lyricsSearchKeywordRequired => 'Enter a search keyword';
+
+  @override
+  String get generalSettings => 'General';
+
+  @override
+  String get fileAddModeSection => 'File import behavior';
+
+  @override
+  String get fileAddModeScopeHelp =>
+      'Applies when adding files or scanning folders across Home, Transcode, and Lyrics pages.';
+
+  @override
+  String get lyricsTrackOriginalLocked => 'Original track is always included';
+
+  @override
+  String get lyricsSourcesDisabled => 'Disabled sources';
+
+  @override
+  String get artistSampleA => 'Artist A';
+
+  @override
+  String get artistSampleB => 'Artist B';
+
+  @override
+  String get artistSampleC => 'Artist C';
 }
