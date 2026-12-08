@@ -1919,7 +1919,7 @@ abstract class AppLocalizations {
   /// No description provided for @lyricsSourceDisclaimerBody.
   ///
   /// In en, this message translates to:
-  /// **'Online source protocols and decoders follow upstream open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.'**
+  /// **'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.'**
   String get lyricsSourceDisclaimerBody;
 }
 

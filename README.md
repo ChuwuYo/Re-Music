@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <b>A modern audio file management tool with batch renaming, tag editing, and audio resampling</b>
+  <b>A Windows desktop audio management tool for batch renaming, tag editing, lyrics workflows, and audio transcoding</b>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ## Introduction
 
-**BragiMint** is a native desktop audio file management tool built with Flutter. It supports batch renaming based on audio metadata, music tag editing, online metadata retrieval (WIP), and audio resampling with format conversion.
+**BragiMint** is a Windows desktop audio file management tool built with Flutter. It brings together metadata-based batch renaming, track tag editing, multi-source lyrics retrieval and editing (with verbatim and translation support), and FFmpeg-powered audio downsampling/transcoding in one clean Material 3 interface.
 
 ## Preview
 
@@ -29,13 +29,13 @@
 
 ## Key Features
 
-*   **Batch Renaming**: Supports reading audio metadata and provides flexible renaming rule configuration, including `{artist}` and `{albumArtist}` placeholders
-*   **Music Tag Editing**: Supports separate editing of track artist and album artist, with batch modification and saving capabilities
-*   **Online Metadata Retrieval (WIP)**: Fetch song tags and cover art from online sources
-*   **Audio Resampling**: Audio resampling with format conversion, including lossless profile targets and MP3 output options
-*   **File Management**: Supports drag-and-drop import of folders or files, file list filtering, and sorting
-*   **Personalization**: Built-in light and dark modes, hue slider theme tuning (MD3), and support for Chinese and English
-*   **Responsive Layout**: Left sidebar that auto-collapses when the window is narrow
+*   **Batch Renaming**: Reads audio metadata with customizable naming templates (`{artist}`, `{albumArtist}`, `{title}`, `{album}`, `{track}`, `{index}`), multi-artist splitting, preferred separators, and artist count limits
+*   **Music Tag Editing**: Edits track metadata per file, including separate Track Artist and Album Artist fields, album, track/disc numbers, year, genre, and BPM
+*   **Lyrics Workbench**: Concurrent multi-source matching and manual search/download (NetEase Cloud Music, QQ Music, Kugou Music, AMLL-TTML-DB, LRCLIB), verbatim/Enhanced/line LRC and TTML export, translation/romanization layouts, embedded or custom-folder sidecar saving, offline editing with offset shifting, and batch Embedded ↔ Sidecar conversion
+*   **Audio Transcoding**: FFprobe/FFmpeg-based downsampling and conversion to FLAC, WAV, ALAC (`.m4a`), or MP3 (`128–320 kbps`) with lossless presets (`48kHz/24bit`, `44.1kHz/24bit`, `44.1kHz/16bit`), smart skip rules, optional triangular dither, artwork/metadata preservation, and concurrent queues
+*   **File Management**: Supports single-file picking and recursive folder scanning (append or replace mode), plus list filtering and sorting
+*   **Personalization**: Built-in light, dark, and system themes with Material 3 hue tuning and English/Chinese localization
+*   **Responsive Layout**: Left sidebar that auto-collapses on narrow windows
 
 ## Constants Management
 
@@ -47,24 +47,13 @@ All constants used in the application are centrally managed in `lib/constants.da
 
 *   **MP3** (`.mp3`)
 *   **FLAC** (`.flac`)
+*   **WAV** (`.wav`, transcode input & output)
 *   **M4A / AAC** (`.m4a`, `.aac`)
 *   **OGG / Opus** (`.ogg`, `.opus`)
 *   **WMA** (`.wma`)
 *   **WavPack** (`.wv`)
 *   **DSD** (`.dsf`, `.dff`)
-
-## Naming Patterns
-
-The app uses pattern-based file renaming with placeholders:
-
-*   `{artist}`: Track artist (fallback: performers -> album artist -> unknown artist)
-*   `{albumArtist}`: Album artist
-*   `{title}`: Track title
-*   `{album}`: Album name
-*   `{track}`: Track number
-*   `{index}`: Sequential index
-
-Example: `{albumArtist} - {track} - {title}` -> `Album Artist - 01 - Track Title.mp3`
+*   **Lyrics** (`.lrc`, `.ttml` sidecar & import)
 
 ## Tech Stack
 
@@ -145,7 +134,7 @@ This project provides a PowerShell script that automatically increments the buil
 flutter build windows --release
 ```
 
-The build artifacts are located in the `build/windows/runner/Release/` directory
+The build artifacts are located in the `build/windows/x64/runner/Release/` directory
 Distribute this folder directly as a zip file
 
 #### 3. Installer
@@ -157,9 +146,9 @@ To generate an installer like `.exe`, you need to use third-party tools (such as
 *   **Community Databases & Upstream References**: Online community lyric datasets and protocol/format compatibility conventions rely on or reference these open-source projects:
     *   **[AMLL-TTML-DB](https://github.com/amll-dev/amll-ttml-db)** — Open-source community TTML synced lyric repository
     *   **[LRCLIB](https://lrclib.net/)** ([tranxuanthang/lrclib](https://github.com/tranxuanthang/lrclib)) — Open community synced lyric database and public API
-    *   **[LDDC](https://github.com/chenmozhijin/LDDC)** — Reference for QRC 3DES decryption bit layout, multi-source matching, and verbatim lyric workflow
+    *   **[LDDC](https://github.com/chenmozhijin/LDDC)** — Reference for QRC 3DES decryption bit layout
     *   **[WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder)** — Reference for QRC decryption tables and key schedule details
-    *   **[163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)** & **[MusicPlayer2](https://github.com/zhongyang219/MusicPlayer2)** — Reference for online lyric API behavior and translation line formatting conventions
+    *   **[163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)** & **[MusicPlayer2](https://github.com/zhongyang219/MusicPlayer2)** — Reference for translation line formatting conventions
 *   **Third-Party Platforms & Copyright**: Third-party music platforms (NetEase Cloud Music, QQ Music, Kugou Music) and all lyric, translation, and metadata copyrights belong strictly to their respective authors, rights holders, and service providers. BragiMint has no official affiliation with any of these platforms.
 *   **No Hosting & Intended Use**: BragiMint acts solely as a local client querying public endpoints on demand. It does not host, store, mirror, or redistribute any copyrighted lyrics. All online features are intended strictly for personal learning and managing audio files you locally own—commercial use, bulk scraping, or redistribution is prohibited.
 *   **Warranty & Takedown**: Provided "AS IS" without any warranty regarding third-party API availability or accuracy. If any rights holder or upstream maintainer believes an integration infringes on their rights, please open an issue on GitHub and it will be addressed or removed promptly.
@@ -169,3 +158,7 @@ To generate an installer like `.exe`, you need to use third-party tools (such as
 MIT LICENSE
 
 Copyright © 2026 ChuwuYo. All rights reserved.
+
+---
+
+<p><sub>Note: BragiMint was built for personal audio library workflows. Once planned features are complete, the project will enter a feature-frozen state with no ongoing feature updates or long-term maintenance, aside from occasional critical fixes as time permits.</sub></p>

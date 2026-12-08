@@ -979,5 +979,5 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsSourceDisclaimerBody =>
-      '在线歌词源协议与解码方案参考自开源项目：LDDC、WXRIW/QQMusicDecoder、163MusicLyrics 与 MusicPlayer2；社区歌词数据来自开源库 AMLL-TTML-DB (amll-dev/amll-ttml-db) 与开放歌词库 LRCLIB (lrclib.net)。\n\n第三方平台接口（网易云音乐、QQ 音乐、酷狗音乐）及词曲著作权均归原版权方与对应平台所有；本软件与上述项目及平台无官方关联，不托管、不存储亦不分发任何歌词内容，仅限个人学习与整理本地自有音频使用。';
+      '部分解码方案与翻译排版规范参考自开源项目：LDDC、WXRIW/QQMusicDecoder、163MusicLyrics 与 MusicPlayer2；社区歌词数据来自开源库 AMLL-TTML-DB (amll-dev/amll-ttml-db) 与开放歌词库 LRCLIB (lrclib.net)。\n\n第三方平台接口（网易云音乐、QQ 音乐、酷狗音乐）及词曲著作权均归原版权方与对应平台所有；本软件与上述项目及平台无官方关联，不托管、不存储亦不分发任何歌词内容，仅限个人学习与整理本地自有音频使用。';
 }
