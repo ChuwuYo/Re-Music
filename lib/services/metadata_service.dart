@@ -561,13 +561,19 @@ class MetadataService {
         }
       }
 
-      baseName = baseName.trim();
-      if (baseName.isEmpty) {
-        baseName = cleanTitle.isNotEmpty
+      final windowsReserved = RegExp(
+        r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$',
+        caseSensitive: false,
+      );
+      bool isSafeStem(String s) =>
+          s.isNotEmpty && s != '.' && s != '..' && !windowsReserved.hasMatch(s);
+      baseName = cleanValue(baseName);
+      if (!isSafeStem(baseName)) {
+        baseName = isSafeStem(cleanTitle)
             ? cleanTitle
-            : (cleanArtist.isNotEmpty
+            : (isSafeStem(cleanArtist)
                   ? cleanArtist
-                  : (cleanAlbumArtist.isNotEmpty
+                  : (isSafeStem(cleanAlbumArtist)
                         ? cleanAlbumArtist
                         : untitledTrack));
       }

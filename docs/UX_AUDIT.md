@@ -59,27 +59,27 @@
 
 ### 4. 首页（重命名）
 
-- [ ] **自定义命名模板允许 Windows 非法字符与 `/`、`\`，预览与重命名结果不一致**
+- [x] **自定义命名模板允许 Windows 非法字符与 `/`、`\`，预览与重命名结果不一致**
   - **位置**：`lib/services/metadata_service.dart:538-575`、`lib/providers/audio_provider.dart:509`、`lib/widgets/home/rename_control_panel.dart:42-47`
   - **现象**：输入 `{artist}/{title}` 预览正常，点开始后 `/` 前部分被 `p.basename` 静默截断；输入 `{track}: {title}` 预览正常，点开始全部报错失败。
   - **方向**：在 `formatNewFileName` 中对替换完成后的最终文件名统一执行 `AppConstants.invalidFilenameChars` 清洗（或给出非法字符校验提示），保证预览与实际磁盘文件名严格一致。
 
-- [ ] **重命名/扫描期间未锁定操作控件，且 `AudioProvider` 缺少 `try/finally` 状态兜底**
+- [x] **重命名/扫描期间未锁定操作控件，且 `AudioProvider` 缺少 `try/finally` 状态兜底**
   - **位置**：`lib/widgets/home/rename_control_panel.dart:83-144`、`lib/widgets/home/file_list_item.dart:44-57`、`lib/providers/audio_provider.dart:406-436, 481-547`
   - **现象**：扫描或批量重命名期间仍可添加文件、修改命名模板、打开元数据弹窗；若中途出现未捕获 I/O 异常，底部进度面板会永久卡死在 `正在处理... X%`。
   - **方向**：为 `addFiles` / `renameAll` 补齐重入保护与 `try/finally { _isProcessing = false; }`；处理中禁用导入按钮、模板选择器、编辑标签与清空列表。
 
-- [ ] **侧边栏「清空列表」在设置页会误清首页列表，且不拦进行中的首页/转码任务**
+- [x] **侧边栏「清空列表」在设置页会误清首页列表，且不拦进行中的首页/转码任务**
   - **位置**：`lib/widgets/common/left_sidebar.dart:216-243`、`lib/providers/audio_provider.dart:476-479`
   - **现象**：在设置页点击「清空列表」会静默清空首页列表；首页处理中点击会清空正在遍历的 `_files`；转码进行中按钮仍呈可点击态。
   - **方向**：`AppPage.settings` 下禁用清空列表；`canClear` 增加 `!audioProvider.isProcessing` 与 `!transcodeProvider.isBusy`，并在 `AudioProvider.clearFiles()` 内加保护。
 
-- [ ] **首页空状态文案承诺“拖入文件”，但实际未实现拖放**
+- [x] **首页空状态文案承诺“拖入文件”，但实际未实现拖放**
   - **位置**：`lib/widgets/home/list_states.dart:16`、`lib/l10n/app_zh.arb:33`、`lib/l10n/app_en.arb:33`
   - **现象**：空页面写着「拖入文件或点击添加」，实际从资源管理器拖入文件显示禁止光标。
   - **方向**：二选一——修改文案与转码/歌词页对齐，或接入桌面端拖放能力。
 
-- [ ] **首页导入不去重、失败项在筛选下消失且被锁死「编辑标签」**
+- [x] **首页导入不去重、失败项在筛选下消失且被锁死「编辑标签」**
   - **位置**：`lib/providers/audio_provider.dart:24-43, 397-403, 411-428`、`lib/widgets/home/file_list_item.dart:44-57, 76-81`
   - **现象**：
     1. 追加模式下重复添加相同文件会产生重复行，批量重命名后第二行报假错误。
@@ -89,14 +89,14 @@
 
 ### 5. 音频转码
 
-- [ ] **`NumberSettingField` 不按回车静默丢改动，且 MP3 码率应改为下拉选择**
+- [x] **`NumberSettingField` 不按回车静默丢改动，且 MP3 码率应改为下拉选择**
   - **位置**：`lib/widgets/common/number_setting_field.dart:33-53, 77`、`lib/widgets/transcode/transcode_control_panel.dart:317-329, 358-370`、`lib/providers/transcode_provider.dart:166-174`
   - **现象**：
     1. 修改并发数或 MP3 码率后若未按回车直接点「开始转码」，框内显示新数字但实际仍按旧值执行。
     2. MP3 码率实际仅接受 `[128, 192, 256, 320]`，但界面做成自由输入框，输入 `160` 等常见值只提示模糊的“请输入有效数值”。
   - **方向**：将 MP3 码率改为 `AppDropdownMenu<int>`；为 `NumberSettingField` 增加 `FocusNode` 失焦自动提交/校验与 `didUpdateWidget` 值同步。
 
-- [ ] **转码批量完成不报告失败数、失败项无法重试、长时间任务无法取消**
+- [x] **转码批量完成不报告失败数、失败项无法重试、长时间任务无法取消**
   - **位置**：`lib/widgets/transcode/transcode_bottom_panel.dart:13-56`、`lib/providers/transcode_provider.dart:283-322`、`lib/models/transcode_item.dart:34-35`、`lib/services/transcode_task_queue.dart:58-97`
   - **现象**：任务失败时完成提示仅显示成功数（如“已处理 0 个文件”）；失败卡片不能直接再次点击开始重试；批量转码耗时长却缺少取消按钮。
   - **方向**：返回成功/失败汇总并在 Toast 展示；允许 `error` 项在可转码时重试；为任务队列增加取消信号与 FFmpeg 子进程终止清理，接入 `FloatingProgressPanel(onCancel: ...)`。

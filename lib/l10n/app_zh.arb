@@ -30,7 +30,7 @@
   "sortByTitle": "按标题",
   "sortBySize": "按大小",
   "sortByModifiedTime": "按修改时间",
-  "emptyTitle": "拖入文件或点击添加",
+  "emptyTitle": "添加音频文件开始整理",
   "emptySubtitle": "支持 MP3、FLAC、M4A 等常见音频格式",
   "noMatchTitle": "没有符合当前筛选的文件",
   "noMatchSubtitle": "请调整筛选条件后再查看",
@@ -523,6 +523,30 @@
         "type": "String"
       }
     }
-  }
+  },
+  "metadataWriteFailed": "标签写入失败",
+  "transcodeCompletedWithFailures": "转码完成：成功 {succeeded} 个，失败 {failed} 个",
+  "@transcodeCompletedWithFailures": {
+    "placeholders": {
+      "succeeded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "transcodeCancelled": "转码已取消：成功 {succeeded} 个，失败 {failed} 个",
+  "@transcodeCancelled": {
+    "placeholders": {
+      "succeeded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "transcodeCancelling": "正在取消..."
 }
 

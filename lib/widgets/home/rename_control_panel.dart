@@ -73,6 +73,9 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isProcessing = context.select<AudioProvider, bool>(
+      (p) => p.isProcessing,
+    );
     return ControlPanelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,6 +84,7 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
             children: [
               Expanded(
                 child: FileImportButtonGroup(
+                  enabled: !isProcessing,
                   onAddFiles: () async {
                     final provider = context.read<AudioProvider>();
                     final paths = await FileService.pickFiles();
@@ -112,6 +116,7 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
               return AppDropdownMenu<String>(
                 width: dropWidth,
                 controller: _patternController,
+                enabled: !isProcessing,
                 label: Text(l10n.namingMode),
                 hintText: l10n.namingModeHint('{artist}', '{title}'),
                 leadingIcon: const Icon(Icons.edit_note),

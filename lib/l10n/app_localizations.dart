@@ -281,7 +281,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'Drop files here or click Add'**
+  /// **'Add audio files to get started'**
   String get emptyTitle;
 
   /// No description provided for @emptySubtitle.
@@ -2017,6 +2017,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save ({target})'**
   String lyricsEditorSaveToTarget(String target);
+
+  /// No description provided for @metadataWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to write tags'**
+  String get metadataWriteFailed;
+
+  /// No description provided for @transcodeCompletedWithFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed: {succeeded} succeeded, {failed} failed'**
+  String transcodeCompletedWithFailures(int succeeded, int failed);
+
+  /// No description provided for @transcodeCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled: {succeeded} succeeded, {failed} failed'**
+  String transcodeCancelled(int succeeded, int failed);
+
+  /// No description provided for @transcodeCancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling...'**
+  String get transcodeCancelling;
 }
 
 class _AppLocalizationsDelegate

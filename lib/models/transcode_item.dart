@@ -32,5 +32,7 @@ class TranscodeItem {
   String get fileName => p.basename(inputPath);
 
   bool get canRun =>
-      decision?.shouldTranscode == true && status == TranscodeItemStatus.ready;
+      decision?.shouldTranscode == true &&
+      (status == TranscodeItemStatus.ready ||
+          status == TranscodeItemStatus.error);
 }

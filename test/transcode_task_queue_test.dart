@@ -623,14 +623,19 @@ class _FakeProcessHandle implements TranscodeProcessHandle {
   final Stream<List<int>> _stdout;
   final Stream<List<int>> _stderr;
   final Future<int> _exitCode;
+  final void Function()? _onKill;
+  bool killed = false;
 
   _FakeProcessHandle({
     Stream<List<int>>? stdout,
     required Stream<List<int>> stderr,
-    required int exitCode,
+    int? exitCode,
+    Future<int>? exitCodeFuture,
+    void Function()? onKill,
   }) : _stdout = stdout ?? Stream<List<int>>.empty(),
        _stderr = stderr,
-       _exitCode = Future<int>.value(exitCode);
+       _exitCode = exitCodeFuture ?? Future<int>.value(exitCode ?? 0),
+       _onKill = onKill;
 
   @override
   Stream<List<int>> get stdout => _stdout;
@@ -640,6 +645,13 @@ class _FakeProcessHandle implements TranscodeProcessHandle {
 
   @override
   Future<int> get exitCode => _exitCode;
+
+  @override
+  bool kill() {
+    killed = true;
+    _onKill?.call();
+    return true;
+  }
 }
 
 AudioProbeInfo _inputProbe({

@@ -215,12 +215,15 @@ class _LeftSidebarState extends State<LeftSidebar> {
                         ) {
                           final canClear = switch (currentPage) {
                             AppPage.transcode =>
-                              transcodeProvider.totalFilesCount > 0,
+                              transcodeProvider.totalFilesCount > 0 &&
+                                  !transcodeProvider.isBusy,
                             AppPage.lyrics =>
                               lyricsProvider.totalFilesCount > 0 &&
                                   !lyricsProvider.isBusy,
-                            AppPage.home || AppPage.settings =>
-                              audioProvider.totalFilesCount > 0,
+                            AppPage.home =>
+                              audioProvider.totalFilesCount > 0 &&
+                                  !audioProvider.isProcessing,
+                            AppPage.settings => false,
                           };
                           return _SidebarItem(
                             icon: Icons.delete_sweep_outlined,
@@ -234,8 +237,10 @@ class _LeftSidebarState extends State<LeftSidebar> {
                                         await transcodeProvider.clearItems();
                                       case AppPage.lyrics:
                                         lyricsProvider.clearItems();
-                                      case AppPage.home || AppPage.settings:
-                                        audioProvider.clearFiles();
+                                      case AppPage.home:
+                                        await audioProvider.clearFiles();
+                                      case AppPage.settings:
+                                        break;
                                     }
                                   },
                           );

@@ -101,7 +101,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sortByModifiedTime => 'By modified time';
 
   @override
-  String get emptyTitle => 'Drop files here or click Add';
+  String get emptyTitle => 'Add audio files to get started';
 
   @override
   String get emptySubtitle => 'Supports MP3, FLAC, M4A and more';
@@ -1068,4 +1068,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String lyricsEditorSaveToTarget(String target) {
     return 'Save ($target)';
   }
+
+  @override
+  String get metadataWriteFailed => 'Failed to write tags';
+
+  @override
+  String transcodeCompletedWithFailures(int succeeded, int failed) {
+    return 'Completed: $succeeded succeeded, $failed failed';
+  }
+
+  @override
+  String transcodeCancelled(int succeeded, int failed) {
+    return 'Cancelled: $succeeded succeeded, $failed failed';
+  }
+
+  @override
+  String get transcodeCancelling => 'Cancelling...';
 }

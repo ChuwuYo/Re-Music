@@ -101,7 +101,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sortByModifiedTime => '按修改时间';
 
   @override
-  String get emptyTitle => '拖入文件或点击添加';
+  String get emptyTitle => '添加音频文件开始整理';
 
   @override
   String get emptySubtitle => '支持 MP3、FLAC、M4A 等常见音频格式';
@@ -1036,4 +1036,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String lyricsEditorSaveToTarget(String target) {
     return '保存（$target）';
   }
+
+  @override
+  String get metadataWriteFailed => '标签写入失败';
+
+  @override
+  String transcodeCompletedWithFailures(int succeeded, int failed) {
+    return '转码完成：成功 $succeeded 个，失败 $failed 个';
+  }
+
+  @override
+  String transcodeCancelled(int succeeded, int failed) {
+    return '转码已取消：成功 $succeeded 个，失败 $failed 个';
+  }
+
+  @override
+  String get transcodeCancelling => '正在取消...';
 }

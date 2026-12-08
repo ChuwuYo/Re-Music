@@ -14,13 +14,22 @@ class TranscodeBottomPanel extends StatelessWidget {
     BuildContext context,
     TranscodeProvider provider,
   ) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     try {
-      final count = await provider.startTranscoding();
+      final summary = await provider.startTranscoding();
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context)!;
+      final message = summary.cancelled
+          ? l10n.transcodeCancelled(summary.succeeded, summary.failed)
+          : summary.failed > 0
+          ? l10n.transcodeCompletedWithFailures(
+              summary.succeeded,
+              summary.failed,
+            )
+          : l10n.transcodeCompleted(summary.succeeded);
       BragiMintSnackBar.showFloating(
         context,
-        message: l10n.transcodeCompleted(count),
+        message: message,
         adaptiveHorizontalMargin: true,
       );
     } catch (error) {
@@ -40,8 +49,12 @@ class TranscodeBottomPanel extends StatelessWidget {
       builder: (context, provider, child) {
         if (provider.isBusy) {
           return FloatingProgressPanel(
-            label: l10n.transcodeProgress((provider.progress * 100).round()),
+            label: provider.isCancelling
+                ? l10n.transcodeCancelling
+                : l10n.transcodeProgress((provider.progress * 100).round()),
             progress: provider.progress <= 0 ? null : provider.progress,
+            onCancel: provider.canCancel ? provider.cancelTranscode : null,
+            cancelTooltip: l10n.cancel,
           );
         }
 

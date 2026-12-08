@@ -30,10 +30,20 @@ class AudioProvider extends ChangeNotifier {
     return newName != null && file.originalFileName != newName;
   }
 
+  String _pathKey(String path) {
+    final normalized = p.normalize(path);
+    return (Platform.isWindows || Platform.isMacOS)
+        ? normalized.toLowerCase()
+        : normalized;
+  }
+
   List<AudioFile> get files {
     if (_filter == FileFilter.all) return _files;
 
     return _files.where((f) {
+      if (f.status == ProcessingStatus.error) {
+        return _filter == FileFilter.invalid;
+      }
       if (f.status != ProcessingStatus.success || f.newFileName == null) {
         return false;
       }
@@ -233,10 +243,10 @@ class AudioProvider extends ChangeNotifier {
   }
 
   Future<void> addFilesWithMode(List<String> paths, FileAddMode mode) async {
+    if (_isProcessing || paths.isEmpty) return;
     if (mode == FileAddMode.replace) {
       await clearFiles();
     }
-    if (paths.isEmpty) return;
     await addFiles(paths);
   }
 
@@ -251,7 +261,9 @@ class AudioProvider extends ChangeNotifier {
   void _updateNewFileNames() {
     for (int i = 0; i < _files.length; i++) {
       final file = _files[i];
-      if (file.status == ProcessingStatus.success && file.metadata != null) {
+      if ((file.status == ProcessingStatus.success ||
+              file.errorMessage == 'renameFailed') &&
+          file.metadata != null) {
         file.newFileName = MetadataService.formatNewFileName(
           artist: file.namingArtist,
           artistPartsOverride: file.namingArtistParts,
@@ -397,42 +409,51 @@ class AudioProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error writing metadata: $e');
       file.status = ProcessingStatus.error;
-      file.errorMessage = e.toString();
+      file.errorMessage = 'metadataWriteFailed:$e';
       notifyListeners();
       rethrow;
     }
   }
 
   Future<void> addFiles(List<String> paths) async {
+    if (_isProcessing || paths.isEmpty) return;
     _isProcessing = true;
     _progress = 0;
     notifyListeners();
 
-    final newFiles = <AudioFile>[];
-    for (final path in paths) {
-      final file = File(path);
-      if (await file.exists()) {
-        final stat = await file.stat();
-        newFiles.add(
-          AudioFile(
-            path: path,
-            extension: p.extension(path),
-            size: stat.size,
-            modified: stat.modified,
-            artistSplitDelimiters: _artistSplitDelimiters,
-          ),
-        );
+    try {
+      final existingKeys = _files.map((f) => _pathKey(f.path)).toSet();
+      final newFiles = <AudioFile>[];
+      for (final path in paths) {
+        final key = _pathKey(path);
+        if (!existingKeys.add(key)) continue;
+        final file = File(path);
+        if (await file.exists()) {
+          final stat = await file.stat();
+          newFiles.add(
+            AudioFile(
+              path: path,
+              extension: p.extension(path),
+              size: stat.size,
+              modified: stat.modified,
+              artistSplitDelimiters: _artistSplitDelimiters,
+            ),
+          );
+        }
       }
+
+      if (newFiles.isEmpty) return;
+
+      _files.addAll(newFiles);
+      _sortFiles(_sortCriteria);
+      notifyListeners();
+
+      await _fetchMetadata(newFiles);
+    } finally {
+      _isProcessing = false;
+      _progress = 0;
+      notifyListeners();
     }
-
-    _files.addAll(newFiles);
-    _sortFiles(_sortCriteria);
-    notifyListeners();
-
-    await _fetchMetadata(newFiles);
-
-    _isProcessing = false;
-    notifyListeners();
   }
 
   Future<void> _fetchMetadata(List<AudioFile> filesToProcess) async {
@@ -474,76 +495,82 @@ class AudioProvider extends ChangeNotifier {
   }
 
   Future<void> clearFiles() async {
+    if (_isProcessing) return;
     _files = [];
     notifyListeners();
   }
 
   Future<({int renamed, int failed})> renameAll() async {
+    if (_isProcessing) return (renamed: 0, failed: 0);
     _isProcessing = true;
     _progress = 0;
     notifyListeners();
 
-    final filesToRename = _files.where(_isRenameCandidate).toList();
+    try {
+      final filesToRename = _files.where(_isRenameCandidate).toList();
 
-    if (filesToRename.isEmpty) {
-      await clearFiles();
-      _isProcessing = false;
-      notifyListeners();
-      return (renamed: 0, failed: 0);
-    }
-
-    // Windows and macOS compare paths case-insensitively by default.
-    final caseInsensitive = Platform.isWindows || Platform.isMacOS;
-    String claimKey(String path) => caseInsensitive ? path.toLowerCase() : path;
-    final renameSet = filesToRename.toSet();
-    final occupied = <String>{
-      for (final f in _files)
-        if (!renameSet.contains(f)) claimKey(f.path),
-    };
-
-    var successCount = 0;
-    final renamed = <AudioFile>[];
-    final stopwatch = Stopwatch()..start();
-    for (var i = 0; i < filesToRename.length; i++) {
-      final file = filesToRename[i];
-      final newName = p.basename(file.newFileName!);
-      final targetPath = p.join(p.dirname(file.path), newName);
-      final targetKey = claimKey(targetPath);
-
-      var success = false;
-      if (!occupied.contains(targetKey)) {
-        occupied.add(targetKey);
-        success = await FileService.renameFile(file.path, newName);
-        if (!success) occupied.remove(targetKey);
+      if (filesToRename.isEmpty) {
+        _files.removeWhere((f) => f.status == ProcessingStatus.success);
+        return (renamed: 0, failed: 0);
       }
 
-      if (success) {
-        successCount++;
-        renamed.add(file);
-        file.status = ProcessingStatus.success;
-        file.errorMessage = null;
+      final renameSet = filesToRename.toSet();
+      final occupied = <String>{
+        for (final f in _files)
+          if (!renameSet.contains(f)) _pathKey(f.path),
+      };
+
+      var successCount = 0;
+      final renamed = <AudioFile>[];
+      final stopwatch = Stopwatch()..start();
+      for (var i = 0; i < filesToRename.length; i++) {
+        final file = filesToRename[i];
+        final newName = p.basename(file.newFileName!);
+        final targetPath = p.join(p.dirname(file.path), newName);
+        final targetKey = _pathKey(targetPath);
+
+        var success = false;
+        if (!occupied.contains(targetKey)) {
+          occupied.add(targetKey);
+          success = await FileService.renameFile(file.path, newName);
+          if (!success) occupied.remove(targetKey);
+        }
+
+        if (success) {
+          successCount++;
+          renamed.add(file);
+          file.status = ProcessingStatus.success;
+          file.errorMessage = null;
+        } else {
+          file.status = ProcessingStatus.error;
+          file.errorMessage = 'renameFailed';
+        }
+        _progress = (i + 1) / filesToRename.length;
+
+        // Throttle UI updates to ~60fps (16ms) or update on the last item
+        if (stopwatch.elapsedMilliseconds > 16 ||
+            i == filesToRename.length - 1) {
+          notifyListeners();
+          stopwatch.reset();
+        }
+      }
+
+      if (renamed.length == filesToRename.length) {
+        _files.removeWhere(
+          (f) => renamed.contains(f) || f.status == ProcessingStatus.success,
+        );
       } else {
-        file.status = ProcessingStatus.error;
-        file.errorMessage = 'renameFailed';
+        _files.removeWhere(renamed.contains);
       }
-      _progress = (i + 1) / filesToRename.length;
-
-      // Throttle UI updates to ~60fps (16ms) or update on the last item
-      if (stopwatch.elapsedMilliseconds > 16 || i == filesToRename.length - 1) {
-        notifyListeners();
-        stopwatch.reset();
-      }
+      return (
+        renamed: successCount,
+        failed: filesToRename.length - successCount,
+      );
+    } finally {
+      _isProcessing = false;
+      _progress = 0;
+      notifyListeners();
     }
-
-    if (renamed.length == filesToRename.length) {
-      await clearFiles();
-    } else {
-      _files.removeWhere(renamed.contains);
-    }
-    _isProcessing = false;
-    _progress = 0;
-    notifyListeners();
-    return (renamed: successCount, failed: filesToRename.length - successCount);
   }
 
   void _sortFiles(String criteria) {

@@ -9,6 +9,18 @@ import '../services/transcode_command_builder.dart';
 import '../services/transcode_rule_engine.dart';
 import '../services/transcode_task_queue.dart';
 
+class TranscodeBatchSummary {
+  const TranscodeBatchSummary({
+    required this.succeeded,
+    required this.failed,
+    this.cancelled = false,
+  });
+
+  final int succeeded;
+  final int failed;
+  final bool cancelled;
+}
+
 class TranscodeProvider extends ChangeNotifier {
   final FfmpegBinaryService _binaryService;
   final TranscodeRuleEngine _ruleEngine;
@@ -229,9 +241,10 @@ class TranscodeProvider extends ChangeNotifier {
   }
 
   Future<void> addFiles(List<String> paths) async {
+    if (_isBusy || _disposed) return;
     refreshBinaryStatus();
     if (_probeService == null) {
-      notifyListeners();
+      _safeNotifyListeners();
       return;
     }
 
@@ -276,48 +289,91 @@ class TranscodeProvider extends ChangeNotifier {
     } finally {
       _isBusy = false;
       _progress = 0.0;
+      _safeNotifyListeners();
+    }
+  }
+
+  TranscodeTaskQueue? _activeQueue;
+  bool _cancelRequested = false;
+  bool _disposed = false;
+
+  void _safeNotifyListeners() {
+    if (!_disposed) {
       notifyListeners();
     }
   }
 
-  Future<int> startTranscoding() async {
-    if (_isBusy) return 0;
+  @override
+  void dispose() {
+    _disposed = true;
+    _activeQueue?.cancel();
+    super.dispose();
+  }
+
+  bool get canCancel => _isBusy && _activeQueue != null && !_cancelRequested;
+  bool get isCancelling => _cancelRequested;
+
+  void cancelTranscode() {
+    if (!canCancel || _disposed) return;
+    _cancelRequested = true;
+    _activeQueue?.cancel();
+    _safeNotifyListeners();
+  }
+
+  Future<TranscodeBatchSummary> startTranscoding() async {
+    if (_isBusy || _disposed) {
+      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
+    }
 
     refreshBinaryStatus();
     if (_binaryPaths == null || _probeService == null) {
-      return 0;
+      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
     }
 
     final runnable = _items
         .where((item) => item.canRun)
         .toList(growable: false);
-    if (runnable.isEmpty) return 0;
+    if (runnable.isEmpty) {
+      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
+    }
 
     TranscodeTaskQueue.resetTranscodeErrorLog();
 
+    final queue = TranscodeTaskQueue(
+      ffmpegExecutablePath: _binaryPaths!.ffmpegPath,
+      probeService: _probeService!,
+      commandBuilder: _commandBuilder,
+    );
+    _activeQueue = queue;
+    _cancelRequested = false;
     _isBusy = true;
     _progress = 0.0;
-    notifyListeners();
+    _safeNotifyListeners();
     try {
-      final queue = TranscodeTaskQueue(
-        ffmpegExecutablePath: _binaryPaths!.ffmpegPath,
-        probeService: _probeService!,
-        commandBuilder: _commandBuilder,
-      );
       final results = await queue.run(
         items: _items,
         request: currentRequest,
         onItemUpdated: (item) {
           _progress = _calculateExecutionProgress(runnable);
-          notifyListeners();
+          _safeNotifyListeners();
         },
       );
 
-      _progress = 1.0;
-      return results.where((result) => result.isSuccess).length;
+      _progress = queue.isCancelled ? 0.0 : 1.0;
+      final succeeded = results.where((result) => result.isSuccess).length;
+      final failed = results
+          .where((result) => result.status == TranscodeItemStatus.error)
+          .length;
+      return TranscodeBatchSummary(
+        succeeded: succeeded,
+        failed: failed,
+        cancelled: queue.isCancelled,
+      );
     } finally {
+      _activeQueue = null;
+      _cancelRequested = false;
       _isBusy = false;
-      notifyListeners();
+      _safeNotifyListeners();
     }
   }
 

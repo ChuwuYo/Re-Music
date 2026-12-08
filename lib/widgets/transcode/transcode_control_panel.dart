@@ -315,17 +315,26 @@ class TranscodeControlPanel extends StatelessWidget {
                 },
               ),
               if (provider.outputFormat == TranscodeOutputFormat.mp3)
-                NumberSettingField(
-                  key: ValueKey(provider.mp3BitRateKbps),
-                  label: l10n.transcodeMp3Bitrate,
-                  value: provider.mp3BitRateKbps,
-                  errorText: l10n.transcodeInvalidNumber,
+                AppDropdownMenu<int>(
+                  width: AppConstants.transcodeSettingFieldWidth,
+                  label: Text(l10n.transcodeMp3Bitrate),
+                  initialSelection: provider.mp3BitRateKbps,
                   enabled: !controlsLocked,
-                  maxDigits: 4,
-                  suffixText: 'kbps',
-                  onSubmit: (text) => context
-                      .read<TranscodeProvider>()
-                      .trySetMp3BitRateKbps(text),
+                  entries: [
+                    for (final bitrate
+                        in AppConstants.transcodeMp3BitRateOptions)
+                      DropdownMenuEntry<int>(
+                        value: bitrate,
+                        label: '$bitrate kbps',
+                      ),
+                  ],
+                  onSelected: (value) {
+                    if (value != null) {
+                      context.read<TranscodeProvider>().setMp3BitRateKbps(
+                        value,
+                      );
+                    }
+                  },
                 )
               else
                 AppDropdownMenu<TranscodeLosslessPreset>(
@@ -356,7 +365,6 @@ class TranscodeControlPanel extends StatelessWidget {
                   },
                 ),
               NumberSettingField(
-                key: ValueKey(provider.concurrency),
                 label: l10n.transcodeConcurrencyLabel(
                   AppConstants.transcodeConcurrencyMin,
                   AppConstants.transcodeConcurrencyMax,

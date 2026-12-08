@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/audio_file.dart';
+import '../../providers/audio_provider.dart';
 import '../metadata/metadata_edit_dialog.dart';
 
 class FileListItem extends StatelessWidget {
@@ -41,7 +43,12 @@ class FileListItem extends StatelessWidget {
     AppLocalizations l10n,
     ColorScheme colorScheme,
   ) {
-    final canEdit = file.status == ProcessingStatus.success;
+    final isProcessing = context.select<AudioProvider, bool>(
+      (p) => p.isProcessing,
+    );
+    final canEdit =
+        !isProcessing &&
+        (file.status == ProcessingStatus.success || file.metadata != null);
     final editButton = IconButton(
       tooltip: l10n.editTags,
       onPressed: canEdit
@@ -77,6 +84,12 @@ class FileListItem extends StatelessWidget {
     final key = file.errorMessage;
     if (key == 'metadataReadFailed') return l10n.metadataReadFailed;
     if (key == 'renameFailed') return l10n.renameFailed;
+    if (key != null && key.startsWith('metadataWriteFailed:')) {
+      final detail = key.substring('metadataWriteFailed:'.length).trim();
+      return detail.isEmpty
+          ? l10n.metadataWriteFailed
+          : '${l10n.metadataWriteFailed}: $detail';
+    }
     return key ?? l10n.unknownError;
   }
 
@@ -125,12 +138,13 @@ class FileListItem extends StatelessWidget {
     }
 
     if (file.status == ProcessingStatus.error) {
-      return Text(
-        file.errorMessage == 'renameFailed'
-            ? l10n.renameFailed
-            : l10n.readFailed,
-        style: TextStyle(color: colorScheme.error),
-      );
+      final key = file.errorMessage;
+      final subtitle = key == 'renameFailed'
+          ? l10n.renameFailed
+          : (key != null && key.startsWith('metadataWriteFailed:'))
+          ? l10n.metadataWriteFailed
+          : l10n.readFailed;
+      return Text(subtitle, style: TextStyle(color: colorScheme.error));
     }
 
     if (file.originalFileName == file.newFileName) {

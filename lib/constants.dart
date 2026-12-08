@@ -200,8 +200,8 @@ class AppConstants {
   /// 零宽字符（拆分前会被移除，不能作为有效分隔符保存）
   static final RegExp zeroWidthChars = RegExp(r'[\u200B-\u200D\uFEFF]');
 
-  /// 文件名非法字符正则表达式
-  static final RegExp invalidFilenameChars = RegExp(r'[\\/:*?"<>|]');
+  /// 文件名非法字符正则表达式（含 ASCII 控制字符）
+  static final RegExp invalidFilenameChars = RegExp(r'[\\/:*?"<>|\x00-\x1F]');
 
   /// 文件名非法字符替换字符
   static const String invalidFilenameReplacement = '_';
