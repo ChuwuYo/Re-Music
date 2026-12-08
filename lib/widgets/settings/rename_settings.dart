@@ -25,6 +25,8 @@ class RenameSettings extends StatelessWidget {
         const _ArtistSeparatorSelector(),
         const SizedBox(height: AppConstants.spacingLarge),
         const _MaxArtistsSelector(),
+        const SizedBox(height: AppConstants.spacingLarge),
+        const _CoverCompressionSelector(),
       ],
     );
   }
@@ -260,6 +262,94 @@ class _ArtistSeparatorSelector extends StatelessWidget {
             color: scheme.primary,
             fontWeight: FontWeight.w500,
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CoverCompressionSelector extends StatelessWidget {
+  const _CoverCompressionSelector();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final provider = context.read<AudioProvider>();
+    final quality = context.select<AudioProvider, int>(
+      (provider) => provider.coverCompressionQuality,
+    );
+    final maxDimension = context.select<AudioProvider, int>(
+      (provider) => provider.coverCompressionMaxDimension,
+    );
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget options({
+      required Iterable<int> values,
+      required int selected,
+      required String Function(int) label,
+      required ValueChanged<int> onChanged,
+    }) {
+      return Wrap(
+        spacing: AppConstants.spacingSmall,
+        runSpacing: AppConstants.spacingSmall,
+        children: values.map((value) {
+          final isSelected = value == selected;
+          return SelectableCard(
+            isSelected: isSelected,
+            isActive: isSelected,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMedium,
+              vertical: AppConstants.spacingSmall,
+            ),
+            onTap: () => onChanged(value),
+            child: Text(
+              label(value),
+              style: TextStyle(
+                color: isSelected ? scheme.primary : scheme.onSurface,
+                fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
+              ),
+            ),
+          );
+        }).toList(),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SettingItemHeader(
+          title: l10n.coverCompressionSettingsTitle,
+          helpText: l10n.coverCompressionSettingsHelp,
+        ),
+        const SizedBox(height: AppConstants.spacingMediumSmall),
+        Text(
+          l10n.coverCompressionQuality,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        options(
+          values: AppConstants.coverCompressionQualityOptions,
+          selected: quality,
+          label: (value) => '$value%',
+          onChanged: provider.setCoverCompressionQuality,
+        ),
+        const SizedBox(height: AppConstants.spacingMedium),
+        Text(
+          l10n.coverCompressionMaxDimension,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        options(
+          values: AppConstants.coverCompressionMaxDimensionOptions,
+          selected: maxDimension,
+          label: (value) =>
+              value == 0 ? l10n.coverCompressionUnlimited : '${value}px',
+          onChanged: provider.setCoverCompressionMaxDimension,
         ),
       ],
     );

@@ -580,6 +580,66 @@
   "lyricsSourcesDisabled": "Disabled sources",
   "artistSampleA": "Artist A",
   "artistSampleB": "Artist B",
-  "artistSampleC": "Artist C"
+  "artistSampleC": "Artist C",
+  "metadataTabTags": "Tags",
+  "metadataTabCover": "Cover",
+  "coverEmptyTitle": "No embedded cover",
+  "coverEmptySubtitle": "Click Replace to choose a local image as the cover",
+  "coverLoading": "Loading cover...",
+  "coverStatusOriginal": "Embedded cover",
+  "coverStatusReplaced": "Replaced (pending save)",
+  "coverStatusCompressed": "Compressed (pending save)",
+  "coverStatusPendingRemoval": "Marked for removal (pending save)",
+  "coverInfoFormat": "Format",
+  "coverInfoDimensions": "Dimensions",
+  "coverInfoSize": "Size",
+  "coverDimensionsUnknown": "Unknown",
+  "coverCompressedSummary": "{before} → {after} (-{percent}%)",
+  "@coverCompressedSummary": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "coverCompressedResizedOnly": "Resized to {dimensions} ({after})",
+  "@coverCompressedResizedOnly": {
+    "placeholders": {
+      "dimensions": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "coverActionReplace": "Replace",
+  "coverActionExport": "Export",
+  "coverActionCompress": "Compress",
+  "coverActionRemove": "Remove",
+  "coverActionRestore": "Restore original",
+  "coverPickDialogTitle": "Choose cover image",
+  "coverExportDialogTitle": "Export cover image",
+  "coverExportSuccess": "Cover exported: {fileName}",
+  "@coverExportSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverAlreadyOptimal": "Cover is already compact; no further reduction needed",
+  "coverCompressing": "Compressing...",
+  "coverCompressionSettingsTitle": "Cover quick compression",
+  "coverCompressionSettingsHelp": "Default JPEG re-encoding settings used when quick-compressing covers in the metadata editor. Aspect ratio and audio streams remain untouched.",
+  "coverCompressionQuality": "JPEG quality",
+  "coverCompressionMaxDimension": "Max dimension",
+  "coverCompressionUnlimited": "Original"
 }
 

@@ -490,4 +490,55 @@ void main() {
       expect(AppConfigs.fromJson(json), config);
     });
   });
+
+  group('AppConfigs cover compression settings', () {
+    test('falls back to defaults when missing or invalid', () {
+      final missing = AppConfigs.fromJson({});
+      expect(
+        missing.coverCompressionQuality,
+        AppConstants.defaultCoverCompressionQuality,
+      );
+      expect(
+        missing.coverCompressionMaxDimension,
+        AppConstants.defaultCoverCompressionMaxDimension,
+      );
+
+      final invalid = AppConfigs.fromJson({
+        'coverCompressionQuality': 42,
+        'coverCompressionMaxDimension': -100,
+      });
+      expect(
+        invalid.coverCompressionQuality,
+        AppConstants.defaultCoverCompressionQuality,
+      );
+      expect(
+        invalid.coverCompressionMaxDimension,
+        AppConstants.defaultCoverCompressionMaxDimension,
+      );
+    });
+
+    test(
+      'reads, serializes, and round-trips valid cover compression values',
+      () {
+        final config = AppConfigs.fromJson({
+          'coverCompressionQuality': 90,
+          'coverCompressionMaxDimension': 600,
+        });
+        expect(config.coverCompressionQuality, 90);
+        expect(config.coverCompressionMaxDimension, 600);
+
+        final json = config.toJson();
+        expect(json['coverCompressionQuality'], 90);
+        expect(json['coverCompressionMaxDimension'], 600);
+        expect(AppConfigs.fromJson(json), config);
+
+        final unlimited = AppConfigs.fromJson({
+          'coverCompressionQuality': '75',
+          'coverCompressionMaxDimension': 0,
+        });
+        expect(unlimited.coverCompressionQuality, 75);
+        expect(unlimited.coverCompressionMaxDimension, 0);
+      },
+    );
+  });
 }

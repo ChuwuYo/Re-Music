@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/models/audio_file.dart';
 import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/widgets/metadata/metadata_edit_dialog.dart';
 import 'package:bragimint/widgets/metadata/overflow_text_field.dart';
 
@@ -419,6 +420,8 @@ class _TestAudioProvider extends AudioProvider {
     String? lyricist,
     String? publisher,
     Map<String, String>? customTags,
+    bool updateCover = false,
+    CoverImageData? cover,
   }) async {
     if (throwError != null) {
       throw throwError!;
@@ -443,6 +446,8 @@ class _TestAudioProvider extends AudioProvider {
       'lyricist': lyricist,
       'publisher': publisher,
       'customTags': customTags,
+      'updateCover': updateCover,
+      'cover': cover,
     };
   }
 }

@@ -526,6 +526,30 @@ class AppConstants {
   /// 对话框会自动响应式收缩适应视口；在较宽窗口下最大限制为 860px 以保证双栏排版最佳阅读体验。
   static const double metadataDialogMaxWidth = 860.0;
   static const double metadataDialogMaxHeight = 700.0;
+
+  static const List<String> supportedCoverImageExtensions = [
+    'jpg',
+    'jpeg',
+    'png',
+    'bmp',
+    'gif',
+    'webp',
+  ];
+  static const int coverMaxSourceBytes = 32 * 1024 * 1024;
+  static const List<int> coverCompressionQualityOptions = [75, 85, 90, 95];
+  static const int defaultCoverCompressionQuality = 85;
+  static const List<int> coverCompressionMaxDimensionOptions = [
+    0,
+    600,
+    1000,
+    1400,
+  ];
+  static const int defaultCoverCompressionMaxDimension = 1000;
+  static const double coverPreviewSize = 240.0;
+  static bool isValidCoverCompressionQuality(int value) =>
+      coverCompressionQualityOptions.contains(value);
+  static bool isValidCoverCompressionMaxDimension(int value) =>
+      coverCompressionMaxDimensionOptions.contains(value);
   static const double dialogPadding = 20.0;
   static const double dialogHorizontalPadding = 24.0;
   static const double dialogVerticalPadding = 24.0;

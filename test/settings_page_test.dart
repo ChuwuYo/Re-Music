@@ -159,6 +159,17 @@ void main() {
     expect(find.text('超出时的替代符号'), findsNothing);
     expect(find.text('示例：艺术家A_艺术家B_艺术家C'), findsOneWidget);
 
+    // Edit cover quick-compression defaults under Tags & rename.
+    await tester.ensureVisible(find.text('90%'));
+    await tester.tap(find.text('90%'));
+    await tester.pumpAndSettle();
+    expect(audioProvider.coverCompressionQuality, 90);
+
+    await tester.ensureVisible(find.text('原尺寸'));
+    await tester.tap(find.text('原尺寸'));
+    await tester.pumpAndSettle();
+    expect(audioProvider.coverCompressionMaxDimension, 0);
+
     // Switch to Transcode settings category.
     await tester.ensureVisible(find.text('转码设置'));
     await tester.tap(find.text('转码设置'));

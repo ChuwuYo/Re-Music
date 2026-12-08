@@ -7,6 +7,7 @@ import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/models/lyric_task_item.dart';
 import 'package:bragimint/providers/audio_provider.dart';
 import 'package:bragimint/providers/lyrics_provider.dart';
+import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -87,6 +88,8 @@ class _FakeAudioProvider extends AudioProvider {
     String? language,
     String? lyrics,
     Map<String, String>? customTags,
+    bool updateCover = false,
+    CoverImageData? cover,
   }) async {
     if (completer != null) {
       await completer!.future;

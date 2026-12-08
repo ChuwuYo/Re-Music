@@ -580,6 +580,66 @@
   "lyricsSourcesDisabled": "已停用音源",
   "artistSampleA": "艺术家A",
   "artistSampleB": "艺术家B",
-  "artistSampleC": "艺术家C"
+  "artistSampleC": "艺术家C",
+  "metadataTabTags": "基本标签",
+  "metadataTabCover": "封面",
+  "coverEmptyTitle": "暂无内嵌封面",
+  "coverEmptySubtitle": "点击「更换」从本地选择一张图片作为封面",
+  "coverLoading": "正在读取封面...",
+  "coverStatusOriginal": "当前内嵌封面",
+  "coverStatusReplaced": "已更换（保存后生效）",
+  "coverStatusCompressed": "已压缩（保存后生效）",
+  "coverStatusPendingRemoval": "将移除封面（保存后生效）",
+  "coverInfoFormat": "格式",
+  "coverInfoDimensions": "分辨率",
+  "coverInfoSize": "体积",
+  "coverDimensionsUnknown": "未知",
+  "coverCompressedSummary": "{before} → {after}（减少 {percent}%）",
+  "@coverCompressedSummary": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "coverCompressedResizedOnly": "已缩放至 {dimensions}（{after}）",
+  "@coverCompressedResizedOnly": {
+    "placeholders": {
+      "dimensions": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "coverActionReplace": "更换",
+  "coverActionExport": "导出",
+  "coverActionCompress": "压缩",
+  "coverActionRemove": "移除",
+  "coverActionRestore": "恢复原封面",
+  "coverPickDialogTitle": "选择封面图片",
+  "coverExportDialogTitle": "导出封面图片",
+  "coverExportSuccess": "已导出封面：{fileName}",
+  "@coverExportSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverAlreadyOptimal": "当前封面已足够精简，无需进一步压缩",
+  "coverCompressing": "压缩中...",
+  "coverCompressionSettingsTitle": "封面快速压缩",
+  "coverCompressionSettingsHelp": "在编辑标签的「封面」页执行快速压缩时默认重编码为 JPEG，保持宽高比且不改动音频数据。",
+  "coverCompressionQuality": "JPEG 质量",
+  "coverCompressionMaxDimension": "最大边长",
+  "coverCompressionUnlimited": "原尺寸"
 }
 

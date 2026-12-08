@@ -1163,4 +1163,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistSampleC => 'Artist C';
+
+  @override
+  String get metadataTabTags => 'Tags';
+
+  @override
+  String get metadataTabCover => 'Cover';
+
+  @override
+  String get coverEmptyTitle => 'No embedded cover';
+
+  @override
+  String get coverEmptySubtitle =>
+      'Click Replace to choose a local image as the cover';
+
+  @override
+  String get coverLoading => 'Loading cover...';
+
+  @override
+  String get coverStatusOriginal => 'Embedded cover';
+
+  @override
+  String get coverStatusReplaced => 'Replaced (pending save)';
+
+  @override
+  String get coverStatusCompressed => 'Compressed (pending save)';
+
+  @override
+  String get coverStatusPendingRemoval => 'Marked for removal (pending save)';
+
+  @override
+  String get coverInfoFormat => 'Format';
+
+  @override
+  String get coverInfoDimensions => 'Dimensions';
+
+  @override
+  String get coverInfoSize => 'Size';
+
+  @override
+  String get coverDimensionsUnknown => 'Unknown';
+
+  @override
+  String coverCompressedSummary(String before, String after, int percent) {
+    return '$before → $after (-$percent%)';
+  }
+
+  @override
+  String coverCompressedResizedOnly(String dimensions, String after) {
+    return 'Resized to $dimensions ($after)';
+  }
+
+  @override
+  String get coverActionReplace => 'Replace';
+
+  @override
+  String get coverActionExport => 'Export';
+
+  @override
+  String get coverActionCompress => 'Compress';
+
+  @override
+  String get coverActionRemove => 'Remove';
+
+  @override
+  String get coverActionRestore => 'Restore original';
+
+  @override
+  String get coverPickDialogTitle => 'Choose cover image';
+
+  @override
+  String get coverExportDialogTitle => 'Export cover image';
+
+  @override
+  String coverExportSuccess(String fileName) {
+    return 'Cover exported: $fileName';
+  }
+
+  @override
+  String get coverAlreadyOptimal =>
+      'Cover is already compact; no further reduction needed';
+
+  @override
+  String get coverCompressing => 'Compressing...';
+
+  @override
+  String get coverCompressionSettingsTitle => 'Cover quick compression';
+
+  @override
+  String get coverCompressionSettingsHelp =>
+      'Default JPEG re-encoding settings used when quick-compressing covers in the metadata editor. Aspect ratio and audio streams remain untouched.';
+
+  @override
+  String get coverCompressionQuality => 'JPEG quality';
+
+  @override
+  String get coverCompressionMaxDimension => 'Max dimension';
+
+  @override
+  String get coverCompressionUnlimited => 'Original';
 }

@@ -1124,4 +1124,101 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get artistSampleC => '艺术家C';
+
+  @override
+  String get metadataTabTags => '基本标签';
+
+  @override
+  String get metadataTabCover => '封面';
+
+  @override
+  String get coverEmptyTitle => '暂无内嵌封面';
+
+  @override
+  String get coverEmptySubtitle => '点击「更换」从本地选择一张图片作为封面';
+
+  @override
+  String get coverLoading => '正在读取封面...';
+
+  @override
+  String get coverStatusOriginal => '当前内嵌封面';
+
+  @override
+  String get coverStatusReplaced => '已更换（保存后生效）';
+
+  @override
+  String get coverStatusCompressed => '已压缩（保存后生效）';
+
+  @override
+  String get coverStatusPendingRemoval => '将移除封面（保存后生效）';
+
+  @override
+  String get coverInfoFormat => '格式';
+
+  @override
+  String get coverInfoDimensions => '分辨率';
+
+  @override
+  String get coverInfoSize => '体积';
+
+  @override
+  String get coverDimensionsUnknown => '未知';
+
+  @override
+  String coverCompressedSummary(String before, String after, int percent) {
+    return '$before → $after（减少 $percent%）';
+  }
+
+  @override
+  String coverCompressedResizedOnly(String dimensions, String after) {
+    return '已缩放至 $dimensions（$after）';
+  }
+
+  @override
+  String get coverActionReplace => '更换';
+
+  @override
+  String get coverActionExport => '导出';
+
+  @override
+  String get coverActionCompress => '压缩';
+
+  @override
+  String get coverActionRemove => '移除';
+
+  @override
+  String get coverActionRestore => '恢复原封面';
+
+  @override
+  String get coverPickDialogTitle => '选择封面图片';
+
+  @override
+  String get coverExportDialogTitle => '导出封面图片';
+
+  @override
+  String coverExportSuccess(String fileName) {
+    return '已导出封面：$fileName';
+  }
+
+  @override
+  String get coverAlreadyOptimal => '当前封面已足够精简，无需进一步压缩';
+
+  @override
+  String get coverCompressing => '压缩中...';
+
+  @override
+  String get coverCompressionSettingsTitle => '封面快速压缩';
+
+  @override
+  String get coverCompressionSettingsHelp =>
+      '在编辑标签的「封面」页执行快速压缩时默认重编码为 JPEG，保持宽高比且不改动音频数据。';
+
+  @override
+  String get coverCompressionQuality => 'JPEG 质量';
+
+  @override
+  String get coverCompressionMaxDimension => '最大边长';
+
+  @override
+  String get coverCompressionUnlimited => '原尺寸';
 }

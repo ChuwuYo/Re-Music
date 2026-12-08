@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:audiotags/audiotags.dart' as at;
 import '../models/audio_file.dart';
+import '../services/cover_image_service.dart';
 import '../services/file_service.dart';
 import '../services/metadata_service.dart';
 import 'package:path/path.dart' as p;
@@ -95,6 +96,9 @@ class AudioProvider extends ChangeNotifier {
   );
   int _maxArtistsInFileName = AppConstants.defaultMaxArtistsInFileName;
   String _artistOverflowSuffix = AppConstants.defaultArtistOverflowSuffix;
+  int _coverCompressionQuality = AppConstants.defaultCoverCompressionQuality;
+  int _coverCompressionMaxDimension =
+      AppConstants.defaultCoverCompressionMaxDimension;
   FileAddMode _singleFileAddMode = AppConstants.defaultSingleFileAddMode;
   FileAddMode _directoryAddMode = AppConstants.defaultDirectoryAddMode;
 
@@ -134,6 +138,10 @@ class AudioProvider extends ChangeNotifier {
   int get maxArtistsInFileName => _maxArtistsInFileName;
 
   String get artistOverflowSuffix => _artistOverflowSuffix;
+
+  int get coverCompressionQuality => _coverCompressionQuality;
+
+  int get coverCompressionMaxDimension => _coverCompressionMaxDimension;
 
   FileAddMode get singleFileAddMode => _singleFileAddMode;
   FileAddMode get directoryAddMode => _directoryAddMode;
@@ -183,6 +191,97 @@ class AudioProvider extends ChangeNotifier {
     _artistOverflowSuffix = suffix;
     _updateNewFileNames();
     notifyListeners();
+  }
+
+  void setCoverCompressionQuality(int quality) {
+    if (!AppConstants.isValidCoverCompressionQuality(quality)) return;
+    if (_coverCompressionQuality == quality) return;
+    _coverCompressionQuality = quality;
+    notifyListeners();
+  }
+
+  void setCoverCompressionMaxDimension(int maxDimension) {
+    if (!AppConstants.isValidCoverCompressionMaxDimension(maxDimension)) return;
+    if (_coverCompressionMaxDimension == maxDimension) return;
+    _coverCompressionMaxDimension = maxDimension;
+    notifyListeners();
+  }
+
+  Future<CoverImageData?> loadEmbeddedCover(AudioFile file) {
+    return CoverImageService.readEmbeddedCover(file.path);
+  }
+
+  Future<CoverImageData?> pickReplacementCover({String? dialogTitle}) async {
+    final path = await FileService.pickImageFile(dialogTitle: dialogTitle);
+    if (path == null) return null;
+    return CoverImageService.loadCoverFromFile(path);
+  }
+
+  Future<CoverCompressionResult> compressCover(
+    CoverImageData cover, {
+    int? quality,
+    int? maxDimension,
+  }) {
+    return CoverImageService.compressToJpeg(
+      cover.bytes,
+      quality: quality ?? _coverCompressionQuality,
+      maxDimension: maxDimension ?? _coverCompressionMaxDimension,
+    );
+  }
+
+  Future<String?> exportCover(
+    AudioFile file,
+    CoverImageData cover, {
+    String? dialogTitle,
+  }) {
+    return FileService.saveBinaryFile(
+      fileName: CoverImageService.buildExportFileName(file.path, cover),
+      bytes: cover.bytes,
+      mimeType: cover.mimeString,
+      dialogTitle: dialogTitle,
+      initialDirectory: p.dirname(file.path),
+      allowedExtensions: [cover.fileExtension],
+    );
+  }
+
+  @visibleForTesting
+  static List<at.Picture> resolvePicturesForWrite(
+    List<at.Picture> existing, {
+    required bool updateCover,
+    CoverImageData? cover,
+  }) {
+    if (!updateCover) {
+      return existing;
+    }
+    if (cover == null) {
+      return const <at.Picture>[];
+    }
+    final replacement = at.Picture(
+      pictureType: at.PictureType.coverFront,
+      mimeType: cover.mimeType,
+      bytes: cover.bytes,
+    );
+    final hasFront = existing.any(
+      (pic) => pic.pictureType == at.PictureType.coverFront,
+    );
+    if (hasFront) {
+      return [
+        replacement,
+        for (final pic in existing)
+          if (pic.pictureType != at.PictureType.coverFront) pic,
+      ];
+    }
+    final firstNonEmptyIndex = existing.indexWhere(
+      (pic) => pic.bytes.isNotEmpty,
+    );
+    if (firstNonEmptyIndex >= 0) {
+      return [
+        replacement,
+        for (var i = 0; i < existing.length; i++)
+          if (i != firstNonEmptyIndex) existing[i],
+      ];
+    }
+    return [replacement];
   }
 
   void setAllowedArtistSeparators(Iterable<String> separators) {
@@ -321,6 +420,8 @@ class AudioProvider extends ChangeNotifier {
     String? lyricist,
     String? publisher,
     Map<String, String>? customTags,
+    bool updateCover = false,
+    CoverImageData? cover,
   }) async {
     try {
       final normalizedTrackArtist = _normalizeText(trackArtist);
@@ -346,7 +447,11 @@ class AudioProvider extends ChangeNotifier {
             : existingTags?.lyrics,
         year: _parseInt(year),
         genre: _normalizeText(genre),
-        pictures: existingTags?.pictures ?? [],
+        pictures: resolvePicturesForWrite(
+          existingTags?.pictures ?? const [],
+          updateCover: updateCover,
+          cover: cover,
+        ),
       );
 
       await MetadataService.writeTag(file.path, tags);

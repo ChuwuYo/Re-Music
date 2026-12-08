@@ -26,6 +26,10 @@ class FfmpegBinaryService {
     return FfmpegBinaryPaths(ffmpegPath: ffmpeg, ffprobePath: ffprobe);
   }
 
+  /// Resolves only the `ffmpeg` binary (without requiring `ffprobe`),
+  /// used for single-image cover conversion fallbacks.
+  String? resolveFfmpeg() => _resolveBinary(AppConstants.ffmpegExecutableName);
+
   String windowsBinaryFolderPath() {
     final exeDir = File(Platform.resolvedExecutable).parent.path;
     return p.join(

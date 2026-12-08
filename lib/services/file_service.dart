@@ -25,11 +25,27 @@ class FileService {
     return FilePicker.getDirectoryPath();
   }
 
-  /// Opens a native Save As dialog and writes UTF-8 [content] to the chosen
+  /// Opens a native file picker for selecting a single cover image.
+  static Future<String?> pickImageFile({
+    String? dialogTitle,
+    String? initialDirectory,
+  }) async {
+    final file = await FilePicker.pickFile(
+      dialogTitle: dialogTitle,
+      initialDirectory: initialDirectory,
+      type: FileType.custom,
+      allowedExtensions: AppConstants.supportedCoverImageExtensions,
+    );
+    final path = file?.path;
+    return (path != null && path.isNotEmpty) ? path : null;
+  }
+
+  /// Opens a native Save As dialog and writes raw [bytes] to the chosen
   /// file path. Returns the saved file path, or `null` when canceled.
-  static Future<String?> saveTextFile({
+  static Future<String?> saveBinaryFile({
     required String fileName,
-    required String content,
+    required Uint8List bytes,
+    String mimeType = 'application/octet-stream',
     String? dialogTitle,
     String? initialDirectory,
     List<String>? allowedExtensions,
@@ -43,8 +59,8 @@ class FileService {
     }
     final uri = await FilePicker.saveFile(
       fileName: fileName,
-      bytes: Uint8List.fromList(utf8.encode(content)),
-      mimeType: 'text/plain; charset=utf-8',
+      bytes: bytes,
+      mimeType: mimeType,
       dialogTitle: dialogTitle,
       initialDirectory: validInitialDir,
       type: allowedExtensions != null && allowedExtensions.isNotEmpty
@@ -54,6 +70,25 @@ class FileService {
     );
     if (uri == null) return null;
     return uri.scheme == 'file' ? uri.toFilePath() : uri.path;
+  }
+
+  /// Opens a native Save As dialog and writes UTF-8 [content] to the chosen
+  /// file path. Returns the saved file path, or `null` when canceled.
+  static Future<String?> saveTextFile({
+    required String fileName,
+    required String content,
+    String? dialogTitle,
+    String? initialDirectory,
+    List<String>? allowedExtensions,
+  }) {
+    return saveBinaryFile(
+      fileName: fileName,
+      bytes: Uint8List.fromList(utf8.encode(content)),
+      mimeType: 'text/plain; charset=utf-8',
+      dialogTitle: dialogTitle,
+      initialDirectory: initialDirectory,
+      allowedExtensions: allowedExtensions,
+    );
   }
 
   static Future<bool> isDirectory(String path) async {

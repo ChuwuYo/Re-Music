@@ -41,6 +41,10 @@ void main() async {
     audioProvider.setArtistSplitDelimiters(settings.artistSplitDelimiters);
     audioProvider.setMaxArtistsInFileName(settings.maxArtistsInFileName);
     audioProvider.setArtistOverflowSuffix(settings.artistOverflowSuffix);
+    audioProvider.setCoverCompressionQuality(settings.coverCompressionQuality);
+    audioProvider.setCoverCompressionMaxDimension(
+      settings.coverCompressionMaxDimension,
+    );
     audioProvider.setSingleFileAddMode(settings.singleFileAddMode);
     audioProvider.setDirectoryAddMode(settings.directoryAddMode);
     navigationController.setSidebarExpanded(settings.sidebarExpanded);
@@ -87,6 +91,8 @@ void main() async {
       artistSplitDelimiters: audioProvider.artistSplitDelimiters,
       maxArtistsInFileName: audioProvider.maxArtistsInFileName,
       artistOverflowSuffix: audioProvider.artistOverflowSuffix,
+      coverCompressionQuality: audioProvider.coverCompressionQuality,
+      coverCompressionMaxDimension: audioProvider.coverCompressionMaxDimension,
       singleFileAddMode: audioProvider.singleFileAddMode,
       directoryAddMode: audioProvider.directoryAddMode,
       sidebarExpanded: navigationController.sidebarExpanded,

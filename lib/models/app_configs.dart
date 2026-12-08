@@ -16,6 +16,8 @@ class AppConfigs {
   final List<String> artistSplitDelimiters;
   final int maxArtistsInFileName;
   final String artistOverflowSuffix;
+  final int coverCompressionQuality;
+  final int coverCompressionMaxDimension;
   final FileAddMode singleFileAddMode;
   final FileAddMode directoryAddMode;
   final bool sidebarExpanded;
@@ -56,6 +58,9 @@ class AppConfigs {
     required this.artistSplitDelimiters,
     required this.maxArtistsInFileName,
     required this.artistOverflowSuffix,
+    this.coverCompressionQuality = AppConstants.defaultCoverCompressionQuality,
+    this.coverCompressionMaxDimension =
+        AppConstants.defaultCoverCompressionMaxDimension,
     required this.singleFileAddMode,
     required this.directoryAddMode,
     required this.sidebarExpanded,
@@ -99,6 +104,9 @@ class AppConfigs {
       artistSplitDelimiters: AppConstants.defaultArtistSplitDelimiters,
       maxArtistsInFileName: AppConstants.defaultMaxArtistsInFileName,
       artistOverflowSuffix: AppConstants.defaultArtistOverflowSuffix,
+      coverCompressionQuality: AppConstants.defaultCoverCompressionQuality,
+      coverCompressionMaxDimension:
+          AppConstants.defaultCoverCompressionMaxDimension,
       singleFileAddMode: AppConstants.defaultSingleFileAddMode,
       directoryAddMode: AppConstants.defaultDirectoryAddMode,
       sidebarExpanded: AppConstants.defaultSidebarExpanded,
@@ -153,6 +161,12 @@ class AppConfigs {
     final artistOverflowSuffix = _parseArtistOverflowSuffix(
       json['artistOverflowSuffix'],
     );
+    final coverCompressionQuality = _parseCoverCompressionQuality(
+      json['coverCompressionQuality'],
+    );
+    final coverCompressionMaxDimension = _parseCoverCompressionMaxDimension(
+      json['coverCompressionMaxDimension'],
+    );
     final singleFileAddModeRaw = json['singleFileAddMode'];
     final directoryAddModeRaw = json['directoryAddMode'];
     final sidebarExpandedRaw = json['sidebarExpanded'];
@@ -185,6 +199,8 @@ class AppConfigs {
       artistSplitDelimiters: artistSplitDelimiters,
       maxArtistsInFileName: maxArtistsInFileName,
       artistOverflowSuffix: artistOverflowSuffix,
+      coverCompressionQuality: coverCompressionQuality,
+      coverCompressionMaxDimension: coverCompressionMaxDimension,
       singleFileAddMode: _parseFileAddMode(
         singleFileAddModeRaw,
         AppConstants.defaultSingleFileAddMode,
@@ -269,6 +285,8 @@ class AppConfigs {
       'artistSplitDelimiters': artistSplitDelimiters,
       'maxArtistsInFileName': maxArtistsInFileName,
       'artistOverflowSuffix': artistOverflowSuffix,
+      'coverCompressionQuality': coverCompressionQuality,
+      'coverCompressionMaxDimension': coverCompressionMaxDimension,
       'singleFileAddMode': singleFileAddMode.name,
       'directoryAddMode': directoryAddMode.name,
       'sidebarExpanded': sidebarExpanded,
@@ -424,6 +442,33 @@ class AppConfigs {
       return raw;
     }
     return AppConstants.defaultArtistOverflowSuffix;
+  }
+
+  static int _parseCoverCompressionQuality(Object? raw) {
+    final parsed = switch (raw) {
+      int value => value,
+      num value => value.round(),
+      String value => int.tryParse(value),
+      _ => null,
+    };
+    if (parsed != null && AppConstants.isValidCoverCompressionQuality(parsed)) {
+      return parsed;
+    }
+    return AppConstants.defaultCoverCompressionQuality;
+  }
+
+  static int _parseCoverCompressionMaxDimension(Object? raw) {
+    final parsed = switch (raw) {
+      int value => value,
+      num value => value.round(),
+      String value => int.tryParse(value),
+      _ => null,
+    };
+    if (parsed != null &&
+        AppConstants.isValidCoverCompressionMaxDimension(parsed)) {
+      return parsed;
+    }
+    return AppConstants.defaultCoverCompressionMaxDimension;
   }
 
   static TranscodeOutputFormat _parseTranscodeOutputFormat(Object? raw) {
@@ -636,6 +681,8 @@ class AppConfigs {
         listEquals(other.artistSplitDelimiters, artistSplitDelimiters) &&
         other.maxArtistsInFileName == maxArtistsInFileName &&
         other.artistOverflowSuffix == artistOverflowSuffix &&
+        other.coverCompressionQuality == coverCompressionQuality &&
+        other.coverCompressionMaxDimension == coverCompressionMaxDimension &&
         other.singleFileAddMode == singleFileAddMode &&
         other.directoryAddMode == directoryAddMode &&
         other.sidebarExpanded == sidebarExpanded &&
@@ -678,6 +725,8 @@ class AppConfigs {
     Object.hashAll(artistSplitDelimiters),
     maxArtistsInFileName,
     artistOverflowSuffix,
+    coverCompressionQuality,
+    coverCompressionMaxDimension,
     singleFileAddMode,
     directoryAddMode,
     sidebarExpanded,

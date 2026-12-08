@@ -2179,6 +2179,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Artist C'**
   String get artistSampleC;
+
+  /// No description provided for @metadataTabTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get metadataTabTags;
+
+  /// No description provided for @metadataTabCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get metadataTabCover;
+
+  /// No description provided for @coverEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No embedded cover'**
+  String get coverEmptyTitle;
+
+  /// No description provided for @coverEmptySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Click Replace to choose a local image as the cover'**
+  String get coverEmptySubtitle;
+
+  /// No description provided for @coverLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading cover...'**
+  String get coverLoading;
+
+  /// No description provided for @coverStatusOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded cover'**
+  String get coverStatusOriginal;
+
+  /// No description provided for @coverStatusReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced (pending save)'**
+  String get coverStatusReplaced;
+
+  /// No description provided for @coverStatusCompressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Compressed (pending save)'**
+  String get coverStatusCompressed;
+
+  /// No description provided for @coverStatusPendingRemoval.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked for removal (pending save)'**
+  String get coverStatusPendingRemoval;
+
+  /// No description provided for @coverInfoFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get coverInfoFormat;
+
+  /// No description provided for @coverInfoDimensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Dimensions'**
+  String get coverInfoDimensions;
+
+  /// No description provided for @coverInfoSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get coverInfoSize;
+
+  /// No description provided for @coverDimensionsUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get coverDimensionsUnknown;
+
+  /// No description provided for @coverCompressedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{before} → {after} (-{percent}%)'**
+  String coverCompressedSummary(String before, String after, int percent);
+
+  /// No description provided for @coverCompressedResizedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Resized to {dimensions} ({after})'**
+  String coverCompressedResizedOnly(String dimensions, String after);
+
+  /// No description provided for @coverActionReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get coverActionReplace;
+
+  /// No description provided for @coverActionExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get coverActionExport;
+
+  /// No description provided for @coverActionCompress.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress'**
+  String get coverActionCompress;
+
+  /// No description provided for @coverActionRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get coverActionRemove;
+
+  /// No description provided for @coverActionRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore original'**
+  String get coverActionRestore;
+
+  /// No description provided for @coverPickDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose cover image'**
+  String get coverPickDialogTitle;
+
+  /// No description provided for @coverExportDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export cover image'**
+  String get coverExportDialogTitle;
+
+  /// No description provided for @coverExportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover exported: {fileName}'**
+  String coverExportSuccess(String fileName);
+
+  /// No description provided for @coverAlreadyOptimal.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover is already compact; no further reduction needed'**
+  String get coverAlreadyOptimal;
+
+  /// No description provided for @coverCompressing.
+  ///
+  /// In en, this message translates to:
+  /// **'Compressing...'**
+  String get coverCompressing;
+
+  /// No description provided for @coverCompressionSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover quick compression'**
+  String get coverCompressionSettingsTitle;
+
+  /// No description provided for @coverCompressionSettingsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Default JPEG re-encoding settings used when quick-compressing covers in the metadata editor. Aspect ratio and audio streams remain untouched.'**
+  String get coverCompressionSettingsHelp;
+
+  /// No description provided for @coverCompressionQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG quality'**
+  String get coverCompressionQuality;
+
+  /// No description provided for @coverCompressionMaxDimension.
+  ///
+  /// In en, this message translates to:
+  /// **'Max dimension'**
+  String get coverCompressionMaxDimension;
+
+  /// No description provided for @coverCompressionUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get coverCompressionUnlimited;
 }
 
 class _AppLocalizationsDelegate
