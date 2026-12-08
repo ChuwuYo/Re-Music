@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../providers/transcode_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../common/floating_panel_surface.dart';
 import '../common/floating_progress_panel.dart';
 import '../common/bragimint_snack_bar.dart';
@@ -19,7 +20,9 @@ class TranscodeBottomPanel extends StatelessWidget {
       final summary = await provider.startTranscoding();
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context)!;
-      final message = summary.cancelled
+      final message = summary.outputDirectoryMissing
+          ? l10n.transcodeOutputDirectoryMissing
+          : summary.cancelled
           ? l10n.transcodeCancelled(summary.succeeded, summary.failed)
           : summary.failed > 0
           ? l10n.transcodeCompletedWithFailures(
@@ -34,9 +37,10 @@ class TranscodeBottomPanel extends StatelessWidget {
       );
     } catch (error) {
       if (!context.mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }

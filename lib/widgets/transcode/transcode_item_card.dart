@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/transcode_item.dart';
 import '../../providers/transcode_provider.dart';
+import '../../services/error_message_mapper.dart';
 
 class TranscodeItemCard extends StatelessWidget {
   final TranscodeItem item;
@@ -18,9 +19,15 @@ class TranscodeItemCard extends StatelessWidget {
     final outputDirectory = context.select<TranscodeProvider, String?>(
       (provider) => provider.outputDirectory,
     );
+    final isBusy = context.select<TranscodeProvider, bool>((p) => p.isBusy);
     final statusLabel = _statusLabel(l10n, item.status);
     final statusColor = _statusColor(scheme, item.status);
     final message = _localizedMessage(l10n, item.message);
+    final outputText =
+        item.actualOutputPath ??
+        item.plannedOutputPath ??
+        outputDirectory ??
+        l10n.transcodeTaskUnknownOutput;
 
     return Card(
       margin: const EdgeInsets.symmetric(
@@ -51,9 +58,14 @@ class TranscodeItemCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.fileName,
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Tooltip(
+                        message: item.fileName,
+                        child: Text(
+                          item.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
                       const SizedBox(height: AppConstants.spacingExtraSmall),
                       Text(
@@ -64,31 +76,79 @@ class TranscodeItemCard extends StatelessWidget {
                       Text(
                         '${l10n.transcodeTaskTarget}: ${item.decision?.targetSummary ?? '—'}',
                       ),
-                      const SizedBox(height: AppConstants.spacingExtraSmall),
-                      Text(
-                        '${l10n.transcodeTaskOutput}: ${item.actualOutputPath ?? item.plannedOutputPath ?? outputDirectory ?? l10n.transcodeTaskUnknownOutput}',
-                      ),
+                      if (item.status != TranscodeItemStatus.skipped) ...[
+                        const SizedBox(height: AppConstants.spacingExtraSmall),
+                        Tooltip(
+                          message: outputText,
+                          child: Text(
+                            '${l10n.transcodeTaskOutput}: $outputText',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppConstants.spacingSmall,
-                    vertical: AppConstants.spacingExtraSmall,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(
-                      AppConstants.borderRadiusMedium,
+                const SizedBox(width: AppConstants.spacingMediumSmall),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppConstants.spacingSmall,
+                        vertical: AppConstants.spacingExtraSmall,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.borderRadiusMedium,
+                        ),
+                      ),
+                      child: item.status == TranscodeItemStatus.probing
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: statusColor,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  statusLabel,
+                                  style: TextStyle(
+                                    color: statusColor,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              statusLabel,
+                              style: TextStyle(
+                                color: statusColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                     ),
-                  ),
-                  child: Text(
-                    statusLabel,
-                    style: TextStyle(
-                      color: statusColor,
-                      fontWeight: FontWeight.w600,
+                    IconButton(
+                      tooltip: l10n.removeItem,
+                      icon: const Icon(
+                        Icons.close,
+                        size: AppConstants.iconSizeMedium,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: isBusy
+                          ? null
+                          : () => context.read<TranscodeProvider>().removeItem(
+                              item.inputPath,
+                            ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -140,20 +200,12 @@ class TranscodeItemCard extends StatelessWidget {
 
   String? _localizedMessage(AppLocalizations l10n, String? message) {
     if (message == null || message.isEmpty) return null;
-    return switch (message) {
-      AppConstants.transcodeSkipLossyToLossless =>
-        l10n.transcodeSkipLossyToLossless,
-      AppConstants.transcodeSkipAlreadyCompliantLossless =>
-        l10n.transcodeSkipAlreadyCompliantLossless,
-      AppConstants.transcodeSkipAlreadyCompliantMp3 =>
-        l10n.transcodeSkipAlreadyCompliantMp3,
-      AppConstants.transcodeSkipUnsupportedSourceFormat =>
-        l10n.transcodeSkipUnsupportedSourceFormat,
-      AppConstants.transcodeSkipNoOutputDirectory =>
-        l10n.transcodeSkipNoOutputDirectory,
-      AppConstants.transcodeSkipBinaryMissing =>
-        l10n.transcodeSkipBinaryMissing,
-      _ => message,
-    };
+    return ErrorMessageMapper.formatMessage(
+      message,
+      l10n,
+      fallback: item.status == TranscodeItemStatus.error
+          ? l10n.errorAudioProcessFailed
+          : null,
+    );
   }
 }

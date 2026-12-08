@@ -38,7 +38,15 @@ class LyricsControlPanel extends StatelessWidget {
       final path = await FileService.pickDirectory();
       if (!context.mounted || path == null) return;
       final files = await FileService.scanDirectory(path);
-      if (!context.mounted || files.isEmpty) return;
+      if (!context.mounted) return;
+      if (files.isEmpty) {
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.scanDirectoryEmpty,
+          adaptiveHorizontalMargin: true,
+        );
+        return;
+      }
       final audio = context.read<AudioProvider>();
       await context.read<LyricsProvider>().addFiles(
         files,

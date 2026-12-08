@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../constants.dart';
+import '../../l10n/app_localizations.dart';
 
 class BragiMintTitleBar extends StatefulWidget {
   const BragiMintTitleBar({super.key, required this.title});
@@ -71,6 +72,7 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final textStyle = Theme.of(context).textTheme.titleSmall;
     final canUseWindowControls = Platform.isWindows;
@@ -127,6 +129,7 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
                 ),
               ),
               IconButton(
+                tooltip: l10n?.windowMinimize,
                 onPressed: canUseWindowControls
                     ? () => windowManager.minimize()
                     : null,
@@ -136,6 +139,9 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
                 ),
               ),
               IconButton(
+                tooltip: _isMaximized
+                    ? l10n?.windowRestore
+                    : l10n?.windowMaximize,
                 onPressed: canUseWindowControls ? _toggleMaximize : null,
                 icon: Icon(
                   _isMaximized ? Icons.filter_none : Icons.crop_square,
@@ -143,9 +149,31 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
                 ),
               ),
               IconButton(
+                tooltip: l10n?.close,
                 onPressed: canUseWindowControls
                     ? () => windowManager.close()
                     : null,
+                style: ButtonStyle(
+                  shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+                  backgroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.disabled)) return null;
+                    if (states.contains(WidgetState.pressed)) {
+                      return AppConstants.titleBarClosePressedColor;
+                    }
+                    if (states.contains(WidgetState.hovered)) {
+                      return AppConstants.titleBarCloseHoverColor;
+                    }
+                    return null;
+                  }),
+                  foregroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.disabled)) return null;
+                    if (states.contains(WidgetState.hovered) ||
+                        states.contains(WidgetState.pressed)) {
+                      return Colors.white;
+                    }
+                    return null;
+                  }),
+                ),
                 icon: const Icon(
                   Icons.close,
                   size: AppConstants.iconSizeMedium,

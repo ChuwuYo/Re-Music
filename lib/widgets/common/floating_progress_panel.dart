@@ -28,6 +28,7 @@ class FloatingProgressPanel extends StatelessWidget {
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(
+            minWidth: AppConstants.progressPanelMinWidth,
             maxWidth: AppConstants.progressPanelMaxWidth,
           ),
           child: Column(
@@ -35,9 +36,8 @@ class FloatingProgressPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Flexible(
+                  Expanded(
                     child: Text(
                       label,
                       style: Theme.of(context).textTheme.labelMedium,

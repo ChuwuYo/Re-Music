@@ -107,68 +107,68 @@
 
 ### 1. 通用组件与布局细节
 
-- [ ] **`AppDropdownMenu` 与 `NumberSettingField` 水平 `contentPadding` 为 0**
+- [x] **`AppDropdownMenu` 与 `NumberSettingField` 水平 `contentPadding` 为 0**
   - **位置**：`lib/widgets/common/app_dropdown_menu.dart:36, 46-49`、`lib/widgets/common/number_setting_field.dart:72-78`
   - **现象**：无前导图标的下拉框及数字输入框文字与 `kbps` 紧贴左右边缘；`AppDropdownMenu` 每次切换用 `ValueKey(initialSelection)` 重建会打断键盘焦点，且转发外部 `key` 存在冲突风险。
   - **方向**：补回水平内边距（如 `horizontal: 12.0`），优化重建 key 策略。
 
-- [ ] **`FloatingProgressPanel` 取消按钮未右对齐**
+- [x] **`FloatingProgressPanel` 取消按钮未右对齐**
   - **位置**：`lib/widgets/common/floating_progress_panel.dart:29-65`
   - **现象**：顶部 `Row` 为 `MainAxisSize.min`，取消 `×` 按钮悬在进度条中间而非右上角。
   - **方向**：头部改为 `MainAxisSize.max` + `Expanded` 文本，并给面板合理最小宽度。
 
-- [ ] **侧边栏收起态缺 Tooltip、展开动画闪烁溢出、窄窗强制收起时误改用户偏好**
+- [x] **侧边栏收起态缺 Tooltip、展开动画闪烁溢出、窄窗强制收起时误改用户偏好**
   - **位置**：`lib/widgets/common/left_sidebar.dart:39-95, 296-333, 374-410`
   - **现象**：收起时所有导航与底部图标无悬停提示；展开首帧偶发水平 RenderFlex 溢出；窗口宽度 `< 1000px` 强制收起时点击顶部按钮展不开，却会持久化写入 `sidebarExpanded = false`。
   - **方向**：为所有收起态 `IconButton` 补充 `tooltip: label`；优化展开宽度过渡裁剪；`forcedCollapsed` 时禁用点击切换避免覆盖偏好。
 
-- [ ] **标题栏窗口按钮缺少悬停 Tooltip（及关闭按钮标准红色悬停态）**
+- [x] **标题栏窗口按钮缺少悬停 Tooltip（及关闭按钮标准红色悬停态）**
   - **位置**：`lib/widgets/common/title_bar.dart:129-153`
 
 - [x] **窄窗下 `BragiMintSnackBar` 与右下角悬浮按钮重叠，且居中未扣除侧边栏宽度**
   - **位置**：`lib/widgets/common/bragimint_snack_bar.dart:16, 56, 87`、`lib/widgets/common/list_state.dart:138-142`
 
-- [ ] **`SmartMenuAnchor` 宽度估算偏小且忽略系统字体缩放**
+- [x] **`SmartMenuAnchor` 宽度估算偏小且忽略系统字体缩放**
   - **位置**：`lib/widgets/common/smart_menu_anchor.dart:76-83, 150-177`、`lib/constants.dart:480`
   - **现象**：长菜单项或系统缩放 >100% 时菜单文字容易折行。
   - **方向**：传入 `MediaQuery.textScalerOf(context)` 并适当放宽 `menuPaddingAndIconSpace` / `maximumSize`。
 
-- [ ] **空状态在最小窗口高度（760px）下禁止滚动导致裁切/重叠**
+- [x] **空状态在最小窗口高度（760px）下禁止滚动导致裁切/重叠**
   - **位置**：`lib/widgets/common/list_state.dart:123-143`
   - **方向**：移除空状态下的 `NeverScrollableScrollPhysics()`，并为空状态底部留出悬浮面板安全间距。
 
 ### 2. 跨页操作一致性与异常体验
 
-- [ ] **单曲移除操作三页不统一**
+- [x] **单曲移除操作三页不统一**
   - **位置**：`lib/widgets/home/file_list_item.dart`、`lib/widgets/transcode/transcode_item_card.dart`
   - **现象**：仅歌词页支持每张卡片右上角/尾部移除单曲，首页重命名和转码页误导入文件后只能清空全列表重选。
 
 - [ ] **「添加方式（追加 / 替换）」设置作用域混乱**
   - **位置**：`lib/widgets/settings/rename_settings.dart:21, 35-91`、`lib/widgets/lyrics/lyrics_control_panel.dart:32, 45`、`lib/widgets/transcode/transcode_control_panel.dart:31, 42`
   - **现象**：该选项位于「重命名设置」下，但实际同时影响歌词页，转码页又完全忽略它。
-  - **方向**：统一三页行为并将其归类到通用/导入区域，或明确仅作用于重命名页。
+  - **方向**：统一三页行为并将其归类到通用/导入区域，或明确仅作用于重命名页。（三页导入行为已统一；设置页归类调整将在下一阶段完成）
 
-- [ ] **底层英文异常与完整命令行直接暴露到 UI，扫描受限目录崩溃无反馈**
+- [x] **底层英文异常与完整命令行直接暴露到 UI，扫描受限目录崩溃无反馈**
   - **位置**：`lib/services/file_service.dart:72-84`、`lib/providers/transcode_provider.dart:331`、`lib/services/transcode_task_queue.dart:109-373`、`lib/providers/lyrics_provider.dart:333, 555, 1045`、`lib/providers/audio_provider.dart:400, 462`
   - **现象**：
     1. 权限不足、断网、解析失败时，中文界面直接弹出 `PathAccessException`、`SocketException` 甚至完整 `ffprobe.exe`/`ffmpeg.exe` 参数串。
     2. 扫描包含无权限子目录（如 `System Volume Information`）会抛异常中断；扫描空目录无任何反馈，且首页替换模式下会静默清空现有列表。
   - **方向**：目录遍历跳过无权限子项；空扫描给出提示且不误清列表；增加统一的本地化错误映射函数（详细堆栈保留在日志中）。
 
-- [ ] **歌词批量匹配与手动搜索边界体验**
+- [x] **歌词批量匹配与手动搜索边界体验**
   - **位置**：`lib/widgets/lyrics/lyrics_bottom_panel.dart:67-73`、`lib/providers/lyrics_provider.dart:395, 579-591`、`lib/widgets/lyrics/lyrics_search_dialog.dart:121-129`
   - **现象**：
     1. 开启筛选后点击「开始匹配」仍会处理被筛选隐藏的全部曲目，界面无说明。
     2. 手动搜词清空关键词后点击搜索，会静默回退按原曲标签搜索，显得与输入不符。
 
-- [ ] **转码卡片与首页卡片路径/文件名展示细节**
+- [x] **转码卡片与首页卡片路径/文件名展示细节**
   - **位置**：`lib/widgets/transcode/transcode_item_card.dart:47-94`、`lib/widgets/transcode/transcode_control_panel.dart:269-281`、`lib/widgets/home/file_list_item.dart:28-32, 150-166`
   - **现象**：
     1. 转码页已跳过任务仍显示误导性的输出目录；文件名列与状态胶囊间距为 0；长路径无截断与悬浮 Tooltip；已删除的输出目录未前置校验。
     2. 首页长文件名/预览名截断后无悬浮 Tooltip，且 `RichText` 未跟随系统字体缩放（应改为 `Text.rich`）。
     3. 转码完成后切换目标格式不会重新评估已完成项（需清空重导）；`probing` 状态缺加载动画。
 
-- [ ] **首页模板预设切换短暂闪应用本地化文案 & 编辑元数据后未重新排序**
+- [x] **首页模板预设切换短暂闪应用本地化文案 & 编辑元数据后未重新排序**
   - **位置**：`lib/widgets/home/rename_control_panel.dart:32-47, 138-143`、`lib/providers/audio_provider.dart:395-396, 538-542`
 
 ### 3. 设置页体验与文案一致性

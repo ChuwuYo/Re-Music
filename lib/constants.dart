@@ -414,6 +414,8 @@ class AppConstants {
       'transcodeSkipUnsupportedSourceFormat';
   static const String transcodeSkipNoOutputDirectory =
       'transcodeSkipNoOutputDirectory';
+  static const String transcodeSkipOutputDirectoryMissing =
+      'transcodeSkipOutputDirectoryMissing';
   static const String transcodeSkipBinaryMissing = 'transcodeSkipBinaryMissing';
 
   /// 窗口配置
@@ -486,8 +488,8 @@ class AppConstants {
   static const double defaultMenuWidth = 260.0;
   static const double edgeThreshold = 48.0;
   static const double menuMinWidth = 140.0;
-  static const double menuMaxWidth = 320.0;
-  static const double menuPaddingAndIconSpace = 56.0;
+  static const double menuMaxWidth = 420.0;
+  static const double menuPaddingAndIconSpace = 76.0;
   static const double renameSettingsNarrowWidth = 480.0;
   static const double artistSeparatorOptionWidth = 40.0;
 
@@ -529,6 +531,7 @@ class AppConstants {
   static const double dialogVerticalPadding = 24.0;
 
   /// 进度条相关常量
+  static const double progressPanelMinWidth = 220.0;
   static const double progressPanelMaxWidth = 320.0;
   static const double progressBorderRadius = 4.0;
 
@@ -573,6 +576,8 @@ class AppConstants {
   static const double titleBarRightPadding = 8.0;
   static const double titleBarRightMargin = 4.0;
   static const double titleBarIconSpacing = 8.0;
+  static const Color titleBarCloseHoverColor = Color(0xFFE81123);
+  static const Color titleBarClosePressedColor = Color(0xFFB71C1C);
 }
 
 /// 文件过滤器枚举

@@ -278,8 +278,9 @@ void main() {
       // Dialog should NOT be dismissed because save failed
       expect(find.byType(MetadataEditDialog), findsOneWidget);
 
-      // SnackBar with error message should be displayed
-      expect(find.text('Exception: Disk write failed'), findsOneWidget);
+      // SnackBar with localized error message should be displayed (no raw Exception)
+      expect(find.text('操作失败，请查看日志了解详情'), findsOneWidget);
+      expect(find.textContaining('Exception:'), findsNothing);
     },
   );
 

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -69,16 +70,40 @@ class FileService {
         .map((extension) => extension.toLowerCase())
         .toSet();
 
-    if (await dir.exists()) {
-      await for (final entity in dir.list(
-        recursive: true,
-        followLinks: false,
-      )) {
-        if (entity is! File) continue;
-        final ext = p.extension(entity.path).toLowerCase().replaceAll('.', '');
-        if (whitelist.contains(ext)) {
-          files.add(entity.path);
+    try {
+      if (!await dir.exists()) return files;
+    } on FileSystemException catch (e) {
+      debugPrint('Unable to check directory ${dir.path}: $e');
+      return files;
+    }
+
+    final queue = ListQueue<Directory>.of([dir]);
+    while (queue.isNotEmpty) {
+      final current = queue.removeFirst();
+      try {
+        await for (final entity
+            in current.list(recursive: false, followLinks: false).handleError((
+              Object error,
+              StackTrace stackTrace,
+            ) {
+              debugPrint(
+                'Skipping inaccessible entry in ${current.path}: $error',
+              );
+            })) {
+          if (entity is Directory) {
+            queue.add(entity);
+          } else if (entity is File) {
+            final ext = p
+                .extension(entity.path)
+                .toLowerCase()
+                .replaceAll('.', '');
+            if (whitelist.contains(ext)) {
+              files.add(entity.path);
+            }
+          }
         }
+      } on FileSystemException catch (e) {
+        debugPrint('Skipping inaccessible directory ${current.path}: $e');
       }
     }
     return files;

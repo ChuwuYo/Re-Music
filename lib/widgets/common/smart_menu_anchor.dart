@@ -41,6 +41,8 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
   double? _calculatedMenuWidth;
   List<String>? _lastWidthLabels;
   Locale? _lastLocale;
+  TextScaler? _lastTextScaler;
+  double? _lastEffectiveMaxWidth;
 
   @override
   void didUpdateWidget(covariant SmartMenuAnchor oldWidget) {
@@ -52,18 +54,33 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
 
   @override
   Widget build(BuildContext context) {
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final viewportMaxWidth = windowWidth > 0
+        ? math.max(AppConstants.menuMinWidth, windowWidth - 16.0)
+        : AppConstants.menuMaxWidth;
+    final effectiveMaxWidth = math.min(
+      AppConstants.menuMaxWidth,
+      viewportMaxWidth,
+    );
+
     if (widget.widthEstimationLabels != null) {
-      // 仅在标签内容或语言环境变化时重新计算，避免每次 build 都运行 TextPainter
+      // 仅在标签内容、语言环境、字体缩放或视口上限变化时重新计算，避免每次 build 都运行 TextPainter
       final currentLocale = Localizations.localeOf(context);
+      final currentTextScaler = MediaQuery.textScalerOf(context);
       if (_calculatedMenuWidth == null ||
           !listEquals(widget.widthEstimationLabels, _lastWidthLabels) ||
-          currentLocale != _lastLocale) {
+          currentLocale != _lastLocale ||
+          currentTextScaler != _lastTextScaler ||
+          effectiveMaxWidth != _lastEffectiveMaxWidth) {
         _calculatedMenuWidth = _estimateMenuWidthFromLabels(
           context,
           widget.widthEstimationLabels!,
+          maxWidth: effectiveMaxWidth,
         );
         _lastWidthLabels = List.of(widget.widthEstimationLabels!);
         _lastLocale = currentLocale;
+        _lastTextScaler = currentTextScaler;
+        _lastEffectiveMaxWidth = effectiveMaxWidth;
       }
     } else {
       _calculatedMenuWidth = widget.estimatedMenuWidth;
@@ -78,7 +95,13 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
             : null,
         maximumSize: _calculatedMenuWidth != null
             ? WidgetStatePropertyAll(
-                Size(_calculatedMenuWidth!, double.infinity),
+                Size(
+                  math.min(
+                    viewportMaxWidth,
+                    math.max(_calculatedMenuWidth!, effectiveMaxWidth),
+                  ),
+                  double.infinity,
+                ),
               )
             : null,
       ),
@@ -157,12 +180,14 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
         Theme.of(context).textTheme.labelLarge ??
         DefaultTextStyle.of(context).style;
     final direction = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
     double maxLabelWidth = 0;
     for (final label in labels) {
       final painter = TextPainter(
         text: TextSpan(text: label, style: style),
         maxLines: 1,
         textDirection: direction,
+        textScaler: textScaler,
       )..layout();
       if (painter.width > maxLabelWidth) {
         maxLabelWidth = painter.width;

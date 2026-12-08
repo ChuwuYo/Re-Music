@@ -7,6 +7,7 @@ import '../../l10n/app_localizations.dart';
 import '../../models/lyric_document.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../../services/file_service.dart';
 import '../../services/lyrics/lyric_source_registry.dart';
 import '../../services/lyrics/lyrics_source.dart';
@@ -50,6 +51,8 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   int _previewSeq = 0;
   bool _hasUserModifiedSelection = false;
   bool _lastDirty = false;
+  bool _isKeywordEmpty = false;
+  bool _showEmptyKeywordError = false;
 
   bool get _hasUnsavedChanges =>
       !_isSaving &&
@@ -75,13 +78,22 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     ].where((s) => s.isNotEmpty).join(' ');
     _keywordController = TextEditingController(text: _initialKeyword)
       ..addListener(_onKeywordChanged);
+    _isKeywordEmpty = _initialKeyword.isEmpty;
   }
 
   void _onKeywordChanged() {
     if (!mounted) return;
     final nextDirty = _hasUnsavedChanges;
-    if (nextDirty != _lastDirty) {
-      setState(() => _lastDirty = nextDirty);
+    final nextEmpty = _keywordController.text.trim().isEmpty;
+    final clearError = !nextEmpty && _showEmptyKeywordError;
+    if (nextDirty != _lastDirty || nextEmpty != _isKeywordEmpty || clearError) {
+      setState(() {
+        _lastDirty = nextDirty;
+        _isKeywordEmpty = nextEmpty;
+        if (clearError) {
+          _showEmptyKeywordError = false;
+        }
+      });
     }
   }
 
@@ -129,16 +141,21 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
 
   Future<void> _runSearch({bool useStructuredMetadata = false}) async {
     if (_isSaving) return;
+    final trimmed = _keywordController.text.trim();
+    if (!useStructuredMetadata && trimmed.isEmpty) {
+      setState(() => _showEmptyKeywordError = true);
+      return;
+    }
     final requestSeq = ++_searchSeq;
     _previewSeq++;
     setState(() {
+      _showEmptyKeywordError = false;
       _isSearching = true;
       _selected = null;
       _previewDocument = null;
       _isLoadingPreview = false;
     });
     final provider = context.read<LyricsProvider>();
-    final trimmed = _keywordController.text.trim();
     final customKeyword = useStructuredMetadata || trimmed == _initialKeyword
         ? null
         : trimmed;
@@ -158,13 +175,14 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       }
     } catch (error) {
       if (!mounted || requestSeq != _searchSeq) return;
+      final l10n = AppLocalizations.of(context)!;
       setState(() {
         _candidates = const [];
         _isSearching = false;
       });
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }
@@ -226,7 +244,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       setState(() => _isSaving = false);
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }
@@ -266,7 +284,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       setState(() => _isSaving = false);
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }
@@ -351,6 +369,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                 ),
                 const SizedBox(height: AppConstants.spacingMediumSmall),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: TextField(
@@ -359,6 +378,9 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                         decoration: InputDecoration(
                           isDense: true,
                           hintText: l10n.lyricsSearchKeywordHint,
+                          errorText: _showEmptyKeywordError
+                              ? l10n.lyricsSearchKeywordRequired
+                              : null,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
                               AppConstants.borderRadiusMedium,
@@ -374,7 +396,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                     ),
                     const SizedBox(width: AppConstants.spacingSmall),
                     FilledButton.tonalIcon(
-                      onPressed: (_isSearching || _isSaving)
+                      onPressed: (_isSearching || _isSaving || _isKeywordEmpty)
                           ? null
                           : () => _runSearch(),
                       icon: const Icon(Icons.search),

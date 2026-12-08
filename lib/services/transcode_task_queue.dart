@@ -290,6 +290,10 @@ class TranscodeTaskQueue {
             inputPath: item.inputPath,
             outputPath: plan.finalOutputPath,
           );
+          if (TranscodeCommandBuilder.normalizePath(plan.finalOutputPath) ==
+              TranscodeCommandBuilder.normalizePath(item.inputPath)) {
+            item.probeInfo = outputProbe;
+          }
         }
 
         item.actualOutputPath = plan.finalOutputPath;

@@ -2041,6 +2041,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancelling...'**
   String get transcodeCancelling;
+
+  /// No description provided for @windowMinimize.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get windowMinimize;
+
+  /// No description provided for @windowMaximize.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximize'**
+  String get windowMaximize;
+
+  /// No description provided for @windowRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get windowRestore;
+
+  /// No description provided for @removeItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from list'**
+  String get removeItem;
+
+  /// No description provided for @scanDirectoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported audio files found in the selected folder'**
+  String get scanDirectoryEmpty;
+
+  /// No description provided for @errorPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission denied. Check file or folder access permissions.'**
+  String get errorPermissionDenied;
+
+  /// No description provided for @errorFileNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'File or folder not found. It may have been moved or deleted.'**
+  String get errorFileNotFound;
+
+  /// No description provided for @errorNetworkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Network request failed. Check your connection and try again.'**
+  String get errorNetworkFailed;
+
+  /// No description provided for @errorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Operation timed out. Please try again.'**
+  String get errorTimeout;
+
+  /// No description provided for @errorAudioProcessFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio processing failed. Check the file format or logs for details.'**
+  String get errorAudioProcessFailed;
+
+  /// No description provided for @errorInvalidFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported or corrupted file format.'**
+  String get errorInvalidFormat;
+
+  /// No description provided for @errorOperationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Operation failed. Check logs for details.'**
+  String get errorOperationFailed;
+
+  /// No description provided for @transcodeOutputDirectoryMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected output folder no longer exists'**
+  String get transcodeOutputDirectoryMissing;
+
+  /// No description provided for @lyricsFilteredFilesSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {visible} / {total} tracks (matches all)'**
+  String lyricsFilteredFilesSummary(int visible, int total);
+
+  /// No description provided for @lyricsSearchKeywordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a search keyword'**
+  String get lyricsSearchKeywordRequired;
 }
 
 class _AppLocalizationsDelegate

@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../../services/lyrics/lyric_source_registry.dart';
 import 'lyrics_editor_dialog.dart';
 import 'lyrics_search_dialog.dart';
@@ -54,10 +55,13 @@ class LyricsItemCard extends StatelessWidget {
     final syncType = item.effectiveSyncType;
     final syncColor = _syncColor(scheme, syncType);
     final statusLabel = _statusLabel(l10n);
-    final resolvedError =
-        item.errorMessage == AppConstants.errorLyricDecodingWarning
-        ? l10n.lyricsSidecarDecodingError
-        : item.errorMessage;
+    final resolvedError = ErrorMessageMapper.formatMessage(
+      item.errorMessage,
+      l10n,
+      fallback: item.status == LyricItemStatus.error
+          ? l10n.errorOperationFailed
+          : null,
+    );
     final isError =
         item.status == LyricItemStatus.error ||
         item.status == LyricItemStatus.notFound;

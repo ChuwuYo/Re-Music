@@ -76,11 +76,17 @@ class ListStateSliver extends StatelessWidget {
     return switch (state) {
       ListState.empty => SliverFillRemaining(
         hasScrollBody: false,
-        child: empty,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          child: empty,
+        ),
       ),
       ListState.noMatch => SliverFillRemaining(
         hasScrollBody: false,
-        child: noMatch,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          child: noMatch,
+        ),
       ),
       ListState.ready => SliverPadding(
         padding: EdgeInsets.only(bottom: bottomPadding),
@@ -121,9 +127,6 @@ class ListPageScaffold extends StatelessWidget {
     return Stack(
       children: [
         CustomScrollView(
-          physics: listState == ListState.empty
-              ? const NeverScrollableScrollPhysics()
-              : null,
           slivers: [
             SliverToBoxAdapter(child: controlPanel),
             ListStateSliver(
@@ -136,9 +139,15 @@ class ListPageScaffold extends StatelessWidget {
           ],
         ),
         Positioned(
+          left: AppConstants.spacingMedium,
           right: AppConstants.spacingMedium,
           bottom: AppConstants.spacingMedium,
-          child: SafeArea(child: floatingPanel),
+          child: SafeArea(
+            child: Align(
+              alignment: AlignmentDirectional.bottomEnd,
+              child: floatingPanel,
+            ),
+          ),
         ),
       ],
     );

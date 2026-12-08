@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/audio_file.dart';
 import '../../providers/audio_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../metadata/metadata_edit_dialog.dart';
 
 class FileListItem extends StatelessWidget {
@@ -27,10 +28,13 @@ class FileListItem extends StatelessWidget {
       ),
       child: ListTile(
         leading: _buildLeading(colorScheme),
-        title: Text(
-          file.originalFileName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: Tooltip(
+          message: file.originalFileName,
+          child: Text(
+            file.originalFileName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         subtitle: _buildSubtitle(context, colorScheme),
         trailing: _buildTrailing(context, l10n, colorScheme),
@@ -62,6 +66,13 @@ class FileListItem extends StatelessWidget {
           : null,
       icon: const Icon(Icons.edit_note_outlined),
     );
+    final removeButton = IconButton(
+      tooltip: l10n.removeItem,
+      onPressed: isProcessing
+          ? null
+          : () => context.read<AudioProvider>().removeFile(file),
+      icon: const Icon(Icons.close),
+    );
 
     if (file.status == ProcessingStatus.error) {
       return Row(
@@ -73,24 +84,24 @@ class FileListItem extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           editButton,
+          removeButton,
         ],
       );
     }
 
-    return editButton;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [editButton, removeButton],
+    );
   }
 
   String _errorText(AppLocalizations l10n) {
-    final key = file.errorMessage;
-    if (key == 'metadataReadFailed') return l10n.metadataReadFailed;
-    if (key == 'renameFailed') return l10n.renameFailed;
-    if (key != null && key.startsWith('metadataWriteFailed:')) {
-      final detail = key.substring('metadataWriteFailed:'.length).trim();
-      return detail.isEmpty
-          ? l10n.metadataWriteFailed
-          : '${l10n.metadataWriteFailed}: $detail';
-    }
-    return key ?? l10n.unknownError;
+    return ErrorMessageMapper.formatMessage(
+          file.errorMessage,
+          l10n,
+          fallback: l10n.errorOperationFailed,
+        ) ??
+        l10n.unknownError;
   }
 
   Color _getCardColor(ColorScheme colorScheme) {
@@ -161,21 +172,24 @@ class FileListItem extends StatelessWidget {
       );
     }
 
-    return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        style: Theme.of(context).textTheme.bodyMedium,
-        children: [
-          TextSpan(text: l10n.renameToPrefix),
-          TextSpan(
-            text: file.newFileName ?? '',
-            style: TextStyle(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.bold,
+    return Tooltip(
+      message: '${l10n.renameToPrefix}${file.newFileName ?? ''}',
+      child: Text.rich(
+        TextSpan(
+          style: Theme.of(context).textTheme.bodyMedium,
+          children: [
+            TextSpan(text: l10n.renameToPrefix),
+            TextSpan(
+              text: file.newFileName ?? '',
+              style: TextStyle(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

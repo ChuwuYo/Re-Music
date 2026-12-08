@@ -1084,4 +1084,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transcodeCancelling => 'Cancelling...';
+
+  @override
+  String get windowMinimize => 'Minimize';
+
+  @override
+  String get windowMaximize => 'Maximize';
+
+  @override
+  String get windowRestore => 'Restore';
+
+  @override
+  String get removeItem => 'Remove from list';
+
+  @override
+  String get scanDirectoryEmpty =>
+      'No supported audio files found in the selected folder';
+
+  @override
+  String get errorPermissionDenied =>
+      'Permission denied. Check file or folder access permissions.';
+
+  @override
+  String get errorFileNotFound =>
+      'File or folder not found. It may have been moved or deleted.';
+
+  @override
+  String get errorNetworkFailed =>
+      'Network request failed. Check your connection and try again.';
+
+  @override
+  String get errorTimeout => 'Operation timed out. Please try again.';
+
+  @override
+  String get errorAudioProcessFailed =>
+      'Audio processing failed. Check the file format or logs for details.';
+
+  @override
+  String get errorInvalidFormat => 'Unsupported or corrupted file format.';
+
+  @override
+  String get errorOperationFailed =>
+      'Operation failed. Check logs for details.';
+
+  @override
+  String get transcodeOutputDirectoryMissing =>
+      'Selected output folder no longer exists';
+
+  @override
+  String lyricsFilteredFilesSummary(int visible, int total) {
+    return 'Showing $visible / $total tracks (matches all)';
+  }
+
+  @override
+  String get lyricsSearchKeywordRequired => 'Enter a search keyword';
 }

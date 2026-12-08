@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/audio_file.dart';
 import '../../providers/audio_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../common/bragimint_snack_bar.dart';
 import 'metadata_extended_section.dart';
 import 'metadata_primary_section.dart';
@@ -151,7 +152,11 @@ class _MetadataEditDialogState extends State<MetadataEditDialog> {
       setState(() {
         _isSubmitting = false;
       });
-      BragiMintSnackBar.showFloating(context, message: e.toString());
+      BragiMintSnackBar.showFloating(
+        context,
+        message: ErrorMessageMapper.format(e, l10n),
+        adaptiveHorizontalMargin: true,
+      );
     }
   }
 

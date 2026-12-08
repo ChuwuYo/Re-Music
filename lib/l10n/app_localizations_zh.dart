@@ -1052,4 +1052,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get transcodeCancelling => '正在取消...';
+
+  @override
+  String get windowMinimize => '最小化';
+
+  @override
+  String get windowMaximize => '最大化';
+
+  @override
+  String get windowRestore => '还原';
+
+  @override
+  String get removeItem => '从列表移除';
+
+  @override
+  String get scanDirectoryEmpty => '所选文件夹中未找到支持的音频文件';
+
+  @override
+  String get errorPermissionDenied => '权限不足，请检查文件或文件夹的访问权限';
+
+  @override
+  String get errorFileNotFound => '找不到文件或文件夹，可能已被移动或删除';
+
+  @override
+  String get errorNetworkFailed => '网络请求失败，请检查网络连接后重试';
+
+  @override
+  String get errorTimeout => '操作超时，请稍后重试';
+
+  @override
+  String get errorAudioProcessFailed => '音频处理失败，请检查文件格式或查看日志';
+
+  @override
+  String get errorInvalidFormat => '文件格式不受支持或已损坏';
+
+  @override
+  String get errorOperationFailed => '操作失败，请查看日志了解详情';
+
+  @override
+  String get transcodeOutputDirectoryMissing => '所选输出文件夹不存在或已被删除';
+
+  @override
+  String lyricsFilteredFilesSummary(int visible, int total) {
+    return '当前筛选 $visible / 共 $total 首（匹配全部）';
+  }
+
+  @override
+  String get lyricsSearchKeywordRequired => '请输入搜索关键词';
 }

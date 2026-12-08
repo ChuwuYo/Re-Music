@@ -8,6 +8,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../../services/file_service.dart';
 import '../../services/lyrics/lyrics_io_service.dart';
 import '../common/app_menu_selector.dart';
@@ -287,10 +288,11 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       });
     } catch (error) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       setState(() => _isLoading = false);
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }
@@ -342,9 +344,10 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       });
     } catch (error) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }
@@ -444,7 +447,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       setState(() => _isSaving = false);
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }

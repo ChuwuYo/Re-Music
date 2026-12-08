@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/lyrics_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../common/floating_panel_surface.dart';
 import '../common/floating_progress_panel.dart';
 import '../common/bragimint_snack_bar.dart';
@@ -38,9 +40,10 @@ class LyricsBottomPanel extends StatelessWidget {
       );
     } catch (error) {
       if (!context.mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }
@@ -64,8 +67,14 @@ class LyricsBottomPanel extends StatelessWidget {
           );
         }
 
+        final countLabel = provider.filter == LyricItemFilter.all
+            ? l10n.lyricsTotalFiles(provider.totalFilesCount)
+            : l10n.lyricsFilteredFilesSummary(
+                provider.displayItems.length,
+                provider.totalFilesCount,
+              );
         return FloatingActionPanel(
-          countLabel: l10n.lyricsTotalFiles(provider.totalFilesCount),
+          countLabel: countLabel,
           actionIcon: Icons.lyrics_outlined,
           actionLabel: l10n.lyricsStartMatch,
           onPressed: provider.canStart

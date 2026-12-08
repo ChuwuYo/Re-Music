@@ -33,7 +33,9 @@ class AppDropdownMenu<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DropdownMenu<T>(
-      key: key ?? ValueKey(initialSelection),
+      key: controller == null
+          ? ValueKey(Localizations.maybeLocaleOf(context))
+          : null,
       enabled: enabled,
       width: width,
       controller: controller,
@@ -43,9 +45,14 @@ class AppDropdownMenu<T> extends StatelessWidget {
       leadingIcon: leadingIcon,
       enableFilter: enableFilter,
       requestFocusOnTap: controller != null || enableFilter,
-      inputDecorationTheme: const InputDecorationTheme(
+      inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        contentPadding: EdgeInsets.symmetric(vertical: 5.0),
+        contentPadding: EdgeInsets.fromLTRB(
+          leadingIcon == null ? 12.0 : 0.0,
+          5.0,
+          12.0,
+          5.0,
+        ),
       ),
       dropdownMenuEntries: entries,
       onSelected: enabled ? onSelected : null,

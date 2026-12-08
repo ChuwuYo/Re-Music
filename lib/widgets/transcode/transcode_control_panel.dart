@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
+import '../../providers/audio_provider.dart';
 import '../../providers/transcode_provider.dart';
 import '../../services/file_service.dart';
 import '../common/app_dropdown_menu.dart';
@@ -28,7 +29,11 @@ class TranscodeControlPanel extends StatelessWidget {
         allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
       );
       if (!context.mounted || paths.isEmpty) return;
-      await context.read<TranscodeProvider>().addFiles(paths);
+      final audio = context.read<AudioProvider>();
+      await context.read<TranscodeProvider>().addFiles(
+        paths,
+        replace: audio.singleFileAddMode == FileAddMode.replace,
+      );
     }
 
     Future<void> handleScanDirectory() async {
@@ -38,8 +43,20 @@ class TranscodeControlPanel extends StatelessWidget {
         path,
         allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
       );
-      if (!context.mounted || files.isEmpty) return;
-      await context.read<TranscodeProvider>().addFiles(files);
+      if (!context.mounted) return;
+      if (files.isEmpty) {
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.scanDirectoryEmpty,
+          adaptiveHorizontalMargin: true,
+        );
+        return;
+      }
+      final audio = context.read<AudioProvider>();
+      await context.read<TranscodeProvider>().addFiles(
+        files,
+        replace: audio.directoryAddMode == FileAddMode.replace,
+      );
     }
 
     Future<void> handlePickOutputDirectory() async {
@@ -269,13 +286,25 @@ class TranscodeControlPanel extends StatelessWidget {
           if (outputMode == TranscodeOutputMode.outputDirectory)
             Padding(
               padding: const EdgeInsets.only(top: AppConstants.spacingSmall),
-              child: Text(
-                provider.outputDirectory ??
+              child: Tooltip(
+                message:
+                    provider.outputDirectory ??
                     l10n.transcodeOutputDirectoryRequired,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: provider.outputDirectory == null
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                child: Text(
+                  provider.outputDirectory == null
+                      ? l10n.transcodeOutputDirectoryRequired
+                      : provider.isOutputDirectoryMissing
+                      ? '${l10n.transcodeOutputDirectoryMissing}: ${provider.outputDirectory!}'
+                      : provider.outputDirectory!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color:
+                        provider.outputDirectory == null ||
+                            provider.isOutputDirectoryMissing
+                        ? Theme.of(context).colorScheme.error
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),

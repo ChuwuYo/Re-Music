@@ -547,6 +547,31 @@
       }
     }
   },
-  "transcodeCancelling": "Cancelling..."
+  "transcodeCancelling": "Cancelling...",
+  "windowMinimize": "Minimize",
+  "windowMaximize": "Maximize",
+  "windowRestore": "Restore",
+  "removeItem": "Remove from list",
+  "scanDirectoryEmpty": "No supported audio files found in the selected folder",
+  "errorPermissionDenied": "Permission denied. Check file or folder access permissions.",
+  "errorFileNotFound": "File or folder not found. It may have been moved or deleted.",
+  "errorNetworkFailed": "Network request failed. Check your connection and try again.",
+  "errorTimeout": "Operation timed out. Please try again.",
+  "errorAudioProcessFailed": "Audio processing failed. Check the file format or logs for details.",
+  "errorInvalidFormat": "Unsupported or corrupted file format.",
+  "errorOperationFailed": "Operation failed. Check logs for details.",
+  "transcodeOutputDirectoryMissing": "Selected output folder no longer exists",
+  "lyricsFilteredFilesSummary": "Showing {visible} / {total} tracks (matches all)",
+  "@lyricsFilteredFilesSummary": {
+    "placeholders": {
+      "visible": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSearchKeywordRequired": "Enter a search keyword"
 }
 

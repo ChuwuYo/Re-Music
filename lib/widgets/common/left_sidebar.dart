@@ -21,9 +21,6 @@ class LeftSidebar extends StatefulWidget {
 }
 
 class _LeftSidebarState extends State<LeftSidebar> {
-  static const double _collapsedWidth = 56.0;
-  static const double _expandedWidth = 220.0;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -48,51 +45,44 @@ class _LeftSidebarState extends State<LeftSidebar> {
       );
     }
 
-    return ClipRect(
-      child: AnimatedContainer(
-        duration: AppConstants.defaultAnimationDuration,
-        curve: Curves.easeInOut,
-        width: expanded ? _expandedWidth : _collapsedWidth,
-        child: SizedBox(
-          width: _expandedWidth,
-          child: Material(
-            color: scheme.surfaceContainerLow,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  right: BorderSide(
-                    color: scheme.outlineVariant.withValues(alpha: 0.7),
-                  ),
-                ),
+    final targetWidth = expanded
+        ? AppConstants.sidebarExpandedWidth
+        : AppConstants.sidebarCollapsedWidth;
+
+    return AnimatedContainer(
+      duration: AppConstants.defaultAnimationDuration,
+      curve: Curves.easeInOut,
+      width: targetWidth,
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.7),
               ),
+            ),
+          ),
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: AlignmentDirectional.topStart,
+              minWidth: targetWidth,
+              maxWidth: targetWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // ── 折叠/展开按钮 ──────────────────────────────────
-                  forcedCollapsed
-                      ? Tooltip(
-                          message: l10n.sidebarTooNarrow,
-                          child: _SidebarItem(
-                            icon: expanded ? Icons.menu_open : Icons.menu,
-                            label: expanded
-                                ? l10n.sidebarCollapse
-                                : l10n.sidebarExpand,
-                            expanded: expanded,
-                            showLabel: false,
-                            showBadge: forcedCollapsed,
-                            onPressed: toggleSidebar,
-                          ),
-                        )
-                      : _SidebarItem(
-                          icon: expanded ? Icons.menu_open : Icons.menu,
-                          label: expanded
-                              ? l10n.sidebarCollapse
-                              : l10n.sidebarExpand,
-                          expanded: expanded,
-                          showLabel: false,
-                          showBadge: forcedCollapsed,
-                          onPressed: toggleSidebar,
-                        ),
+                  _SidebarItem(
+                    icon: expanded ? Icons.menu_open : Icons.menu,
+                    label: expanded ? l10n.sidebarCollapse : l10n.sidebarExpand,
+                    expanded: expanded,
+                    showLabel: false,
+                    showBadge: forcedCollapsed,
+                    tooltipOverride: forcedCollapsed
+                        ? l10n.sidebarTooNarrow
+                        : null,
+                    onPressed: forcedCollapsed ? null : toggleSidebar,
+                  ),
 
                   const Divider(height: 1, indent: 8, endIndent: 8),
 
@@ -266,6 +256,7 @@ class _LeftSidebarState extends State<LeftSidebar> {
 class _SidebarItem extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? tooltipOverride;
   final bool expanded;
   final bool showLabel;
   final bool showBadge;
@@ -276,6 +267,7 @@ class _SidebarItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.expanded,
+    this.tooltipOverride,
     required this.onPressed,
     this.showLabel = true,
     this.showBadge = false,
@@ -303,6 +295,7 @@ class _SidebarItem extends StatelessWidget {
         height: 48,
         width: double.infinity,
         child: IconButton(
+          tooltip: tooltipOverride ?? label,
           icon: iconWidget,
           onPressed: onPressed,
           style: IconButton.styleFrom(
@@ -381,6 +374,7 @@ class _SidebarMenuAnchorState extends State<_SidebarMenuAnchor> {
             height: 48,
             width: double.infinity,
             child: IconButton(
+              tooltip: widget.label,
               icon: Icon(widget.icon),
               onPressed: onTap,
               style: IconButton.styleFrom(

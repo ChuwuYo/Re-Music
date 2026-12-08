@@ -329,7 +329,7 @@ class LyricsProvider with ChangeNotifier {
     List<String> artistSplitDelimiters =
         AppConstants.defaultArtistSplitDelimiters,
   }) async {
-    if (_isBusy || _disposed) return;
+    if (_isBusy || _disposed || paths.isEmpty) return;
     _rescanGeneration++;
     final existingKeys = replace
         ? <String>{}
@@ -383,6 +383,7 @@ class LyricsProvider with ChangeNotifier {
                 sidecarDirectory: sidecarDir,
               );
             } catch (error) {
+              debugPrint('Error loading lyric item $path: $error');
               return LyricTaskItem(
                 filePath: path,
                 fileName: p.basename(path),
@@ -608,6 +609,7 @@ class LyricsProvider with ChangeNotifier {
       );
       return LyricItemStatus.saved;
     } catch (error) {
+      debugPrint('Error fetching lyrics for $filePath: $error');
       if (!_disposed) {
         final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
         if (currentIndex >= 0) {
@@ -1101,6 +1103,7 @@ class LyricsProvider with ChangeNotifier {
         return LyricItemStatus.saved;
       }
     } catch (error) {
+      debugPrint('Error transferring lyrics for $filePath: $error');
       if (!_disposed) {
         final currentIndex = _items.indexWhere((e) => e.filePath == filePath);
         if (currentIndex >= 0) {

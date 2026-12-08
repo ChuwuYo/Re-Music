@@ -404,6 +404,7 @@ class AudioProvider extends ChangeNotifier {
         file.status = ProcessingStatus.success;
         file.errorMessage = null;
       }
+      _sortFiles(_sortCriteria);
       _updateNewFileNames();
       notifyListeners();
     } catch (e) {
@@ -479,6 +480,7 @@ class AudioProvider extends ChangeNotifier {
               file.errorMessage = 'metadataReadFailed';
             }
           } catch (e) {
+            debugPrint('Error reading metadata for ${file.path}: $e');
             file.status = ProcessingStatus.error;
             file.errorMessage = e.toString();
           }
@@ -492,6 +494,19 @@ class AudioProvider extends ChangeNotifier {
     _sortFiles(_sortCriteria);
     _updateNewFileNames();
     notifyListeners();
+  }
+
+  void removeFile(AudioFile file) {
+    if (_isProcessing) return;
+    final targetKey = _pathKey(file.path);
+    final before = _files.length;
+    _files.removeWhere(
+      (f) => identical(f, file) || _pathKey(f.path) == targetKey,
+    );
+    if (_files.length != before) {
+      _updateNewFileNames();
+      notifyListeners();
+    }
   }
 
   Future<void> clearFiles() async {

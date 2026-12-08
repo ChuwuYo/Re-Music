@@ -82,7 +82,14 @@ class FloatingActionPanel extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(countLabel, style: Theme.of(context).textTheme.titleMedium),
+            Flexible(
+              child: Text(
+                countLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
             const SizedBox(width: AppConstants.spacingMedium),
             FilledButton.icon(
               onPressed: onPressed,

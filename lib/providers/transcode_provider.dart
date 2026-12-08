@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../constants.dart';
 import '../models/transcode_item.dart';
@@ -14,17 +17,26 @@ class TranscodeBatchSummary {
     required this.succeeded,
     required this.failed,
     this.cancelled = false,
+    this.outputDirectoryMissing = false,
   });
 
   final int succeeded;
   final int failed;
   final bool cancelled;
+  final bool outputDirectoryMissing;
 }
 
 class TranscodeProvider extends ChangeNotifier {
   final FfmpegBinaryService _binaryService;
   final TranscodeRuleEngine _ruleEngine;
   final TranscodeCommandBuilder _commandBuilder;
+  final bool Function(String path) _directoryExists;
+  final bool Function(String path) _fileExists;
+  final ProbeCommandRunner? _probeRunner;
+
+  static bool _defaultDirectoryExists(String path) =>
+      Directory(path).existsSync();
+  static bool _defaultFileExists(String path) => File(path).existsSync();
 
   FfmpegBinaryPaths? _binaryPaths;
   ProbeService? _probeService;
@@ -59,9 +71,15 @@ class TranscodeProvider extends ChangeNotifier {
     FfmpegBinaryService? binaryService,
     TranscodeRuleEngine? ruleEngine,
     TranscodeCommandBuilder? commandBuilder,
+    bool Function(String path)? directoryExists,
+    bool Function(String path)? fileExists,
+    ProbeCommandRunner? probeRunner,
   }) : _binaryService = binaryService ?? const FfmpegBinaryService(),
        _ruleEngine = ruleEngine ?? const TranscodeRuleEngine(),
-       _commandBuilder = commandBuilder ?? const TranscodeCommandBuilder() {
+       _commandBuilder = commandBuilder ?? const TranscodeCommandBuilder(),
+       _directoryExists = directoryExists ?? _defaultDirectoryExists,
+       _fileExists = fileExists ?? _defaultFileExists,
+       _probeRunner = probeRunner {
     refreshBinaryStatus();
   }
 
@@ -107,7 +125,23 @@ class TranscodeProvider extends ChangeNotifier {
     return _cachedDisplayItems = List<TranscodeItem>.unmodifiable(list);
   }
 
-  bool get canStart => !_isBusy && runnableCount > 0 && _binaryPaths != null;
+  bool get canStart =>
+      !_isBusy &&
+      runnableCount > 0 &&
+      _binaryPaths != null &&
+      !isOutputDirectoryMissing;
+
+  bool get isOutputDirectoryMissing =>
+      _outputMode == TranscodeOutputMode.outputDirectory &&
+      _outputDirectory != null &&
+      !_directoryExists(_outputDirectory!);
+
+  String _pathKey(String path) {
+    final normalized = p.normalize(path);
+    return Platform.isWindows || Platform.isMacOS
+        ? normalized.toLowerCase()
+        : normalized;
+  }
 
   TranscodeRequest get currentRequest => TranscodeRequest(
     outputFormat: _outputFormat,
@@ -142,7 +176,10 @@ class TranscodeProvider extends ChangeNotifier {
     _binaryPaths = _binaryService.resolve();
     _probeService = _binaryPaths == null
         ? null
-        : ProbeService(ffprobeExecutablePath: _binaryPaths!.ffprobePath);
+        : ProbeService(
+            ffprobeExecutablePath: _binaryPaths!.ffprobePath,
+            runner: _probeRunner,
+          );
     _binaryError = _binaryPaths == null
         ? AppConstants.transcodeSkipBinaryMissing
         : null;
@@ -160,19 +197,19 @@ class TranscodeProvider extends ChangeNotifier {
   void setOutputFormat(TranscodeOutputFormat format) {
     if (_outputFormat == format) return;
     _outputFormat = format;
-    _refreshDecisions();
+    _refreshDecisions(reevaluateCompleted: true);
   }
 
   void setLosslessPreset(TranscodeLosslessPreset preset) {
     if (_losslessPreset == preset) return;
     _losslessPreset = preset;
-    _refreshDecisions();
+    _refreshDecisions(reevaluateCompleted: true);
   }
 
   void setMp3BitRateKbps(int value) {
     if (_mp3BitRateKbps == value) return;
     _mp3BitRateKbps = value;
-    _refreshDecisions();
+    _refreshDecisions(reevaluateCompleted: true);
   }
 
   bool trySetMp3BitRateKbps(String text) {
@@ -188,7 +225,7 @@ class TranscodeProvider extends ChangeNotifier {
   void setAllowFormatOnlyConversion(bool value) {
     if (_allowFormatOnlyConversion == value) return;
     _allowFormatOnlyConversion = value;
-    _refreshDecisions();
+    _refreshDecisions(reevaluateCompleted: true);
   }
 
   void setEnableDither(bool value) {
@@ -200,14 +237,20 @@ class TranscodeProvider extends ChangeNotifier {
   void setOutputMode(TranscodeOutputMode mode) {
     if (_outputMode == mode) return;
     _outputMode = mode;
-    _refreshDecisions();
+    _refreshDecisions(reevaluateCompleted: true);
   }
 
   void setOutputDirectory(String? path) {
     final normalized = path?.trim();
-    if (_outputDirectory == normalized) return;
-    _outputDirectory = normalized?.isEmpty == true ? null : normalized;
-    _refreshDecisions();
+    final effective = normalized?.isEmpty == true ? null : normalized;
+    final unchanged = _outputDirectory == effective;
+    if (unchanged &&
+        (_outputMode != TranscodeOutputMode.outputDirectory ||
+            effective == null)) {
+      return;
+    }
+    _outputDirectory = effective;
+    _refreshDecisions(reevaluateCompleted: true);
   }
 
   void setConcurrency(int value) {
@@ -240,20 +283,31 @@ class TranscodeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addFiles(List<String> paths) async {
+  void removeItem(String inputPath) {
     if (_isBusy || _disposed) return;
+    final before = _items.length;
+    _items.removeWhere(
+      (item) => _pathKey(item.inputPath) == _pathKey(inputPath),
+    );
+    if (_items.length != before) {
+      _refreshDecisions();
+    }
+  }
+
+  Future<void> addFiles(List<String> paths, {bool replace = false}) async {
+    if (_isBusy || _disposed || paths.isEmpty) return;
     refreshBinaryStatus();
     if (_probeService == null) {
       _safeNotifyListeners();
       return;
     }
 
-    final existingPaths = _items
-        .map((item) => item.inputPath.toLowerCase())
-        .toSet();
+    final existingPaths = replace
+        ? <String>{}
+        : _items.map((item) => _pathKey(item.inputPath)).toSet();
     final newItems = <TranscodeItem>[];
     for (final path in paths) {
-      if (existingPaths.add(path.toLowerCase())) {
+      if (existingPaths.add(_pathKey(path))) {
         newItems.add(
           TranscodeItem(inputPath: path, status: TranscodeItemStatus.probing),
         );
@@ -263,6 +317,9 @@ class TranscodeProvider extends ChangeNotifier {
 
     ProbeService.resetProbeErrorLog();
 
+    if (replace) {
+      _items.clear();
+    }
     _items.addAll(newItems);
     _isBusy = true;
     _progress = 0.0;
@@ -330,6 +387,15 @@ class TranscodeProvider extends ChangeNotifier {
       return const TranscodeBatchSummary(succeeded: 0, failed: 0);
     }
 
+    if (isOutputDirectoryMissing) {
+      _refreshDecisions();
+      return const TranscodeBatchSummary(
+        succeeded: 0,
+        failed: 0,
+        outputDirectoryMissing: true,
+      );
+    }
+
     final runnable = _items
         .where((item) => item.canRun)
         .toList(growable: false);
@@ -383,19 +449,30 @@ class TranscodeProvider extends ChangeNotifier {
       item.probeInfo = probeInfo;
       _applyDecision(item);
     } catch (error) {
+      debugPrint('Error probing ${item.inputPath}: $error');
       item.status = TranscodeItemStatus.error;
       item.message = '$error';
     }
   }
 
-  void _refreshDecisions() {
-    final reservedOutputPaths = _buildReservedOutputPaths();
+  void _refreshDecisions({bool reevaluateCompleted = false}) {
+    final reservedOutputPaths = _buildReservedOutputPaths(
+      includeCompleted: !reevaluateCompleted,
+    );
     for (final item in _items) {
       if (item.probeInfo == null) continue;
       if (item.status == TranscodeItemStatus.running ||
-          item.status == TranscodeItemStatus.queued ||
-          item.status == TranscodeItemStatus.success) {
+          item.status == TranscodeItemStatus.queued) {
         continue;
+      }
+      if (item.status == TranscodeItemStatus.success) {
+        if (!reevaluateCompleted) continue;
+        final replacedOnDisk =
+            item.actualOutputPath != null &&
+            _pathKey(item.actualOutputPath!) != _pathKey(item.inputPath) &&
+            !_fileExists(item.inputPath);
+        if (replacedOnDisk) continue;
+        item.actualOutputPath = null;
       }
       _applyDecision(item, reservedOutputPaths: reservedOutputPaths);
     }
@@ -411,6 +488,14 @@ class TranscodeProvider extends ChangeNotifier {
       request: currentRequest,
     );
     item.decision = decision;
+    if (isOutputDirectoryMissing) {
+      item.plannedOutputPath = null;
+      item.tempOutputPath = null;
+      item.progress = 0.0;
+      item.status = TranscodeItemStatus.skipped;
+      item.message = AppConstants.transcodeSkipOutputDirectoryMissing;
+      return;
+    }
     if (decision.shouldTranscode && _binaryPaths != null) {
       final plan = _commandBuilder.build(
         probeInfo: probeInfo,
@@ -435,12 +520,12 @@ class TranscodeProvider extends ChangeNotifier {
     item.message = decision.skipReasonKey ?? binaryError;
   }
 
-  Set<String> _buildReservedOutputPaths() {
+  Set<String> _buildReservedOutputPaths({bool includeCompleted = true}) {
     final reserved = <String>{};
     for (final item in _items) {
       if (item.status == TranscodeItemStatus.running ||
           item.status == TranscodeItemStatus.queued ||
-          item.status == TranscodeItemStatus.success) {
+          (includeCompleted && item.status == TranscodeItemStatus.success)) {
         final planned = item.plannedOutputPath;
         final temp = item.tempOutputPath;
         if (planned != null && planned.isNotEmpty) {
