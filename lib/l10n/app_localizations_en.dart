@@ -872,6 +872,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lyricsSourceAmll => 'AMLL-TTML-DB';
 
   @override
+  String get lyricsSourceKuwo => 'Kuwo Music';
+
+  @override
+  String get lyricsCheckSources => 'Check availability';
+
+  @override
+  String get lyricsCheckingSources => 'Checking...';
+
+  @override
+  String lyricsSourceHealthOk(int ms) {
+    return 'OK · $ms ms';
+  }
+
+  @override
+  String lyricsSourceHealthEmpty(int ms) {
+    return 'No results · $ms ms';
+  }
+
+  @override
+  String lyricsSourceHealthHttpError(int statusCode) {
+    return 'HTTP $statusCode';
+  }
+
+  @override
+  String get lyricsSourceHealthTimeout => 'Timeout';
+
+  @override
+  String get lyricsSourceHealthNetworkError => 'Network error';
+
+  @override
+  String get lyricsSourceHealthParseError => 'Parse error';
+
+  @override
   String get lyricsSourceMoveUp => 'Move up';
 
   @override
@@ -1009,5 +1042,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lyricsSourceDisclaimerBody =>
-      'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.';
+      'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.';
 }

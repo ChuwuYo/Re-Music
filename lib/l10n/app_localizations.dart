@@ -1694,6 +1694,60 @@ abstract class AppLocalizations {
   /// **'AMLL-TTML-DB'**
   String get lyricsSourceAmll;
 
+  /// No description provided for @lyricsSourceKuwo.
+  ///
+  /// In en, this message translates to:
+  /// **'Kuwo Music'**
+  String get lyricsSourceKuwo;
+
+  /// No description provided for @lyricsCheckSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Check availability'**
+  String get lyricsCheckSources;
+
+  /// No description provided for @lyricsCheckingSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking...'**
+  String get lyricsCheckingSources;
+
+  /// No description provided for @lyricsSourceHealthOk.
+  ///
+  /// In en, this message translates to:
+  /// **'OK · {ms} ms'**
+  String lyricsSourceHealthOk(int ms);
+
+  /// No description provided for @lyricsSourceHealthEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No results · {ms} ms'**
+  String lyricsSourceHealthEmpty(int ms);
+
+  /// No description provided for @lyricsSourceHealthHttpError.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP {statusCode}'**
+  String lyricsSourceHealthHttpError(int statusCode);
+
+  /// No description provided for @lyricsSourceHealthTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeout'**
+  String get lyricsSourceHealthTimeout;
+
+  /// No description provided for @lyricsSourceHealthNetworkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Network error'**
+  String get lyricsSourceHealthNetworkError;
+
+  /// No description provided for @lyricsSourceHealthParseError.
+  ///
+  /// In en, this message translates to:
+  /// **'Parse error'**
+  String get lyricsSourceHealthParseError;
+
   /// No description provided for @lyricsSourceMoveUp.
   ///
   /// In en, this message translates to:
@@ -1919,7 +1973,7 @@ abstract class AppLocalizations {
   /// No description provided for @lyricsSourceDisclaimerBody.
   ///
   /// In en, this message translates to:
-  /// **'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.'**
+  /// **'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.'**
   String get lyricsSourceDisclaimerBody;
 }
 

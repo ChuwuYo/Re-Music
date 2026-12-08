@@ -50,7 +50,8 @@ class NeteaseLyricsSource extends LyricsSource {
         .timeout(_timeout);
 
     if (response.statusCode != 200) {
-      throw http.ClientException(
+      throw LyricSourceHttpException(
+        response.statusCode,
         'NetEase search failed with status ${response.statusCode}',
         _searchUri,
       );

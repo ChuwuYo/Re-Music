@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
+import '../../services/lyrics/lyric_source_registry.dart';
 import 'lyrics_editor_dialog.dart';
 import 'lyrics_search_dialog.dart';
 
@@ -40,16 +41,6 @@ class LyricsItemCard extends StatelessWidget {
       LyricItemStatus.skipped => l10n.lyricsStatusSkipped,
       LyricItemStatus.notFound => l10n.lyricsStatusNotFound,
       LyricItemStatus.error => l10n.lyricsStatusError,
-    };
-  }
-
-  String _sourceLabel(AppLocalizations l10n, LyricSourceId source) {
-    return switch (source) {
-      LyricSourceId.netease => l10n.lyricsSourceNetease,
-      LyricSourceId.qq => l10n.lyricsSourceQq,
-      LyricSourceId.lrclib => l10n.lyricsSourceLrclib,
-      LyricSourceId.kugou => l10n.lyricsSourceKugou,
-      LyricSourceId.amll => l10n.lyricsSourceAmll,
     };
   }
 
@@ -142,7 +133,7 @@ class LyricsItemCard extends StatelessWidget {
                       if (item.displayArtist.isNotEmpty) item.displayArtist,
                       if (item.album.isNotEmpty) item.album,
                       if (item.matchedSource != null)
-                        _sourceLabel(l10n, item.matchedSource!),
+                        LyricSourceRegistry.labelOf(item.matchedSource!, l10n),
                       if (item.matchedScore != null)
                         '${(item.matchedScore! * 100).round()}%',
                     ].join(' · ').ifEmpty(item.fileName),

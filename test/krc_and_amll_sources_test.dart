@@ -628,7 +628,7 @@ void main() {
     );
   });
 
-  test('LyricsRepository registers all five default sources', () {
+  test('LyricsRepository registers all six default sources', () {
     final repository = LyricsRepository(
       client: MockClient((_) async => http.Response('', 500)),
     );
@@ -636,6 +636,7 @@ void main() {
       LyricSourceId.netease,
       LyricSourceId.qq,
       LyricSourceId.kugou,
+      LyricSourceId.kuwo,
       LyricSourceId.amll,
       LyricSourceId.lrclib,
     ]);

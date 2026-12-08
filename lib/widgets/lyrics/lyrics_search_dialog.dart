@@ -8,6 +8,7 @@ import '../../models/lyric_document.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
 import '../../services/file_service.dart';
+import '../../services/lyrics/lyric_source_registry.dart';
 import '../../services/lyrics/lyrics_source.dart';
 import '../common/bragimint_snack_bar.dart';
 
@@ -252,16 +253,6 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     }
   }
 
-  String _sourceLabel(AppLocalizations l10n, LyricSourceId source) {
-    return switch (source) {
-      LyricSourceId.netease => l10n.lyricsSourceNetease,
-      LyricSourceId.qq => l10n.lyricsSourceQq,
-      LyricSourceId.lrclib => l10n.lyricsSourceLrclib,
-      LyricSourceId.kugou => l10n.lyricsSourceKugou,
-      LyricSourceId.amll => l10n.lyricsSourceAmll,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -396,9 +387,9 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                                         [
                                           if (candidate.artists.isNotEmpty)
                                             candidate.artists.join(' / '),
-                                          _sourceLabel(
-                                            l10n,
+                                          LyricSourceRegistry.labelOf(
                                             candidate.sourceId,
+                                            l10n,
                                           ),
                                           '${(match.score * 100).round()}%',
                                         ].join(' · '),

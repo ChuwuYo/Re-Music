@@ -379,6 +379,43 @@ void main() {
       expect(invalid.lyricSortAscending, AppConstants.defaultSortAscending);
     });
 
+    test('persists Kuwo enabled sources and round-trips every source id', () {
+      final kuwoOnly = AppConfigs.fromJson({
+        'lyricEnabledSources': ['kuwo'],
+      });
+      expect(kuwoOnly.lyricEnabledSources, [LyricSourceId.kuwo]);
+      expect(kuwoOnly.toJson()['lyricEnabledSources'], ['kuwo']);
+      expect(AppConfigs.fromJson(kuwoOnly.toJson()), kuwoOnly);
+
+      final allSources = AppConfigs.fromJson({
+        'lyricEnabledSources': [
+          for (final source in LyricSourceId.values) source.name,
+        ],
+      });
+      expect(allSources.lyricEnabledSources, LyricSourceId.values);
+      expect(allSources.toJson()['lyricEnabledSources'], [
+        for (final source in LyricSourceId.values) source.name,
+      ]);
+      expect(AppConfigs.fromJson(allSources.toJson()), allSources);
+    });
+
+    test(
+      'default enabled sources include Kuwo in the persisted default order',
+      () {
+        final config = AppConfigs.fromJson({});
+        expect(
+          AppConstants.defaultLyricSourceOrder,
+          contains(LyricSourceId.kuwo),
+        );
+        expect(config.lyricEnabledSources, contains(LyricSourceId.kuwo));
+        expect(config.toJson()['lyricEnabledSources'], [
+          for (final source in AppConstants.defaultLyricSourceOrder)
+            source.name,
+        ]);
+        expect(AppConfigs.fromJson(config.toJson()), config);
+      },
+    );
+
     test('accepts and preserves Kugou and AMLL enabled sources', () {
       final config = AppConfigs.fromJson({
         'lyricEnabledSources': ['amll', 'kugou', 'amll', 'lrclib'],

@@ -5,6 +5,8 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/lyrics_provider.dart';
 import '../../services/file_service.dart';
+import '../../services/lyrics/lyric_source_registry.dart';
+import '../../services/lyrics/lyrics_source.dart';
 import '../common/selectable_card.dart';
 import '../common/setting_item_header.dart';
 
@@ -117,6 +119,9 @@ class LyricsSettings extends StatelessWidget {
         const SizedBox(height: AppConstants.spacingLarge),
         _OnlineSourceSelector(
           enabledSources: provider.enabledSources,
+          sourceDiagnostics: provider.sourceDiagnostics,
+          isCheckingSources: provider.isCheckingSources,
+          onCheckSources: readProvider.checkSourcesHealth,
           onToggle: readProvider.toggleSource,
           onMove: readProvider.moveSource,
         ),
@@ -399,23 +404,19 @@ class _SkipInstrumentalToggle extends StatelessWidget {
 class _OnlineSourceSelector extends StatelessWidget {
   const _OnlineSourceSelector({
     required this.enabledSources,
+    required this.sourceDiagnostics,
+    required this.isCheckingSources,
+    required this.onCheckSources,
     required this.onToggle,
     required this.onMove,
   });
 
   final List<LyricSourceId> enabledSources;
+  final Map<LyricSourceId, LyricSourceDiagnostic> sourceDiagnostics;
+  final bool isCheckingSources;
+  final Future<void> Function() onCheckSources;
   final ValueChanged<LyricSourceId> onToggle;
   final void Function(LyricSourceId source, int delta) onMove;
-
-  String _sourceLabel(LyricSourceId id, AppLocalizations l10n) {
-    return switch (id) {
-      LyricSourceId.netease => l10n.lyricsSourceNetease,
-      LyricSourceId.qq => l10n.lyricsSourceQq,
-      LyricSourceId.lrclib => l10n.lyricsSourceLrclib,
-      LyricSourceId.kugou => l10n.lyricsSourceKugou,
-      LyricSourceId.amll => l10n.lyricsSourceAmll,
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -435,6 +436,21 @@ class _OnlineSourceSelector extends StatelessWidget {
         SettingItemHeader(
           title: l10n.lyricsSources,
           helpText: l10n.lyricsSourcesHelp,
+          trailing: TextButton.icon(
+            onPressed: isCheckingSources ? null : onCheckSources,
+            icon: isCheckingSources
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.health_and_safety_outlined, size: 18),
+            label: Text(
+              isCheckingSources
+                  ? l10n.lyricsCheckingSources
+                  : l10n.lyricsCheckSources,
+            ),
+          ),
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         ...orderedAll.map((source) {
@@ -444,6 +460,12 @@ class _OnlineSourceSelector extends StatelessWidget {
           final canMoveUp = isEnabled && enabledIndex > 0;
           final canMoveDown =
               isEnabled && enabledIndex < enabledSources.length - 1;
+          final diagnostic = sourceDiagnostics[source];
+          final health =
+              diagnostic != null &&
+                  diagnostic.state != LyricSourceHealthState.unknown
+              ? _sourceHealthPresentation(diagnostic, l10n, scheme)
+              : null;
 
           return Padding(
             key: ValueKey(source),
@@ -467,16 +489,58 @@ class _OnlineSourceSelector extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      _sourceLabel(source, l10n),
-                      style: TextStyle(
-                        color: isEnabled
-                            ? scheme.onSurface
-                            : scheme.onSurfaceVariant,
-                        fontWeight: isEnabled
-                            ? FontWeight.w500
-                            : FontWeight.normal,
-                      ),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            LyricSourceRegistry.labelOf(source, l10n),
+                            style: TextStyle(
+                              color: isEnabled
+                                  ? scheme.onSurface
+                                  : scheme.onSurfaceVariant,
+                              fontWeight: isEnabled
+                                  ? FontWeight.w500
+                                  : FontWeight.normal,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (health != null) ...[
+                          const SizedBox(width: AppConstants.spacingSmall),
+                          Flexible(
+                            flex: 0,
+                            child: Tooltip(
+                              message: health.detail,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppConstants.spacingSmall,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: health.color.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(
+                                    AppConstants.borderRadiusSmall,
+                                  ),
+                                  border: Border.all(
+                                    color: health.color.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Text(
+                                  health.label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: health.color,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   if (isEnabled) ...[
@@ -524,4 +588,74 @@ class _OnlineSourceSelector extends StatelessWidget {
       ],
     );
   }
+
+  _SourceHealthPresentation _sourceHealthPresentation(
+    LyricSourceDiagnostic diagnostic,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) {
+    final (label, color) = switch (diagnostic.state) {
+      LyricSourceHealthState.ok => (
+        l10n.lyricsSourceHealthOk(diagnostic.latencyMs),
+        scheme.primary,
+      ),
+      LyricSourceHealthState.empty => (
+        l10n.lyricsSourceHealthEmpty(diagnostic.latencyMs),
+        scheme.secondary,
+      ),
+      LyricSourceHealthState.httpError => (
+        l10n.lyricsSourceHealthHttpError(diagnostic.statusCode ?? 0),
+        scheme.error,
+      ),
+      LyricSourceHealthState.timeout => (
+        l10n.lyricsSourceHealthTimeout,
+        scheme.error,
+      ),
+      LyricSourceHealthState.networkError => (
+        l10n.lyricsSourceHealthNetworkError,
+        scheme.error,
+      ),
+      LyricSourceHealthState.parseError => (
+        l10n.lyricsSourceHealthParseError,
+        scheme.error,
+      ),
+      LyricSourceHealthState.unknown => ('', scheme.onSurfaceVariant),
+    };
+    final errorMessage = diagnostic.errorMessage?.trim();
+    final labelHasLatency =
+        diagnostic.state == LyricSourceHealthState.ok ||
+        diagnostic.state == LyricSourceHealthState.empty;
+    final labelHasStatus =
+        diagnostic.state == LyricSourceHealthState.httpError &&
+        diagnostic.statusCode != null;
+    final parts = <String>[label];
+    if (!labelHasLatency) {
+      parts.add('${diagnostic.latencyMs} ms');
+    }
+    if (diagnostic.statusCode != null && !labelHasStatus) {
+      parts.add('HTTP ${diagnostic.statusCode}');
+    }
+    if (errorMessage != null &&
+        errorMessage.isNotEmpty &&
+        errorMessage != label) {
+      parts.add(errorMessage);
+    }
+    return _SourceHealthPresentation(
+      label: label,
+      detail: parts.join(' · '),
+      color: color,
+    );
+  }
+}
+
+class _SourceHealthPresentation {
+  const _SourceHealthPresentation({
+    required this.label,
+    required this.detail,
+    required this.color,
+  });
+
+  final String label;
+  final String detail;
+  final Color color;
 }

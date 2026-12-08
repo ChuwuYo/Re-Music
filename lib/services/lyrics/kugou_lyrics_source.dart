@@ -39,11 +39,24 @@ class KugouLyricsSource extends LyricsSource {
     LyricSearchQuery query, {
     int limit = AppConstants.lyricSearchLimit,
   }) async {
+    return (await searchWithDiagnostics(query, limit: limit)).candidates;
+  }
+
+  @override
+  Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
+  searchWithDiagnostics(
+    LyricSearchQuery query, {
+    int limit = AppConstants.lyricSearchLimit,
+  }) async {
     final keyword = query.keyword;
-    if (keyword.isEmpty || limit <= 0) return const [];
+    if (keyword.isEmpty || limit <= 0) {
+      return (candidates: const <LyricCandidate>[], issue: null);
+    }
     try {
       final primary = await _searchSongs(keyword, limit);
-      if (primary.isNotEmpty) return primary;
+      if (primary.isNotEmpty) {
+        return (candidates: primary, issue: null);
+      }
     } on Object {
       // The mobile CDN is occasionally unavailable; fall back below.
     }
@@ -64,9 +77,13 @@ class KugouLyricsSource extends LyricsSource {
           ),
         )
         .timeout(_timeout);
-    if (response.statusCode != 200) return const [];
+    if (response.statusCode != 200) {
+      return const [];
+    }
     final decoded = _tryDecodeJsonMap(response.bodyBytes);
-    if (decoded == null) return const [];
+    if (decoded == null) {
+      return const [];
+    }
     final errcode = decoded['errcode'];
     if (errcode is num && errcode != 0) return const [];
     final status = decoded['status'];
@@ -119,19 +136,35 @@ class KugouLyricsSource extends LyricsSource {
     return candidates;
   }
 
-  Future<List<LyricCandidate>> _searchLyrics(
-    String keyword,
-    int? durationMs,
-    int limit,
-  ) async {
+  Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
+  _searchLyrics(String keyword, int? durationMs, int limit) async {
     final response = await _client
         .get(_buildLyricSearchUri(keyword, durationMs: durationMs))
         .timeout(_timeout);
-    if (response.statusCode != 200) return const [];
+    if (response.statusCode != 200) {
+      return (
+        candidates: const <LyricCandidate>[],
+        issue: LyricSourceIssue(
+          state: LyricSourceHealthState.httpError,
+          statusCode: response.statusCode,
+          message: 'Kugou search HTTP ${response.statusCode}',
+        ),
+      );
+    }
     final decoded = _tryDecodeJsonMap(response.bodyBytes);
-    if (decoded == null) return const [];
+    if (decoded == null) {
+      return (
+        candidates: const <LyricCandidate>[],
+        issue: const LyricSourceIssue(
+          state: LyricSourceHealthState.parseError,
+          message: 'Kugou search returned invalid JSON',
+        ),
+      );
+    }
     final candidates = decoded['candidates'];
-    if (candidates is! List) return const [];
+    if (candidates is! List) {
+      return (candidates: const <LyricCandidate>[], issue: null);
+    }
 
     final results = <LyricCandidate>[];
     for (final item in candidates) {
@@ -160,7 +193,7 @@ class KugouLyricsSource extends LyricsSource {
       );
       if (results.length >= limit) break;
     }
-    return results;
+    return (candidates: results, issue: null);
   }
 
   Uri _buildLyricSearchUri(String keyword, {int? durationMs, String? hash}) {

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show immutable, listEquals, mapEquals;
+import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
 
@@ -188,6 +189,52 @@ class LyricMatchResult {
       'LyricMatchResult(candidate: $candidate, score: $score, document: $document)';
 }
 
+enum LyricSourceHealthState {
+  unknown,
+  ok,
+  empty,
+  httpError,
+  timeout,
+  networkError,
+  parseError,
+}
+
+@immutable
+class LyricSourceIssue {
+  const LyricSourceIssue({required this.state, this.statusCode, this.message});
+
+  final LyricSourceHealthState state;
+  final int? statusCode;
+  final String? message;
+}
+
+@immutable
+class LyricSourceDiagnostic {
+  const LyricSourceDiagnostic({
+    required this.sourceId,
+    required this.state,
+    required this.statusCode,
+    required this.latencyMs,
+    required this.candidateCount,
+    required this.errorMessage,
+    required this.checkedAt,
+  });
+
+  final LyricSourceId sourceId;
+  final LyricSourceHealthState state;
+  final int? statusCode;
+  final int latencyMs;
+  final int candidateCount;
+  final String? errorMessage;
+  final DateTime checkedAt;
+}
+
+class LyricSourceHttpException extends http.ClientException {
+  LyricSourceHttpException(this.statusCode, super.message, [super.uri]);
+
+  final int statusCode;
+}
+
 /// Online lyric provider interface.
 abstract class LyricsSource {
   LyricSourceId get id;
@@ -196,6 +243,17 @@ abstract class LyricsSource {
     LyricSearchQuery query, {
     int limit = AppConstants.lyricSearchLimit,
   });
+
+  /// Runs [search] and returns a per-call diagnostic [issue] without sharing
+  /// mutable error state across concurrent searches.
+  Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
+  searchWithDiagnostics(
+    LyricSearchQuery query, {
+    int limit = AppConstants.lyricSearchLimit,
+  }) async {
+    final candidates = await search(query, limit: limit);
+    return (candidates: candidates, issue: null);
+  }
 
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate);
 

@@ -81,10 +81,17 @@ class QqMusicLyricsSource extends LyricsSource {
         )
         .timeout(_timeout);
 
-    if (response.statusCode != 200) return const [];
-    final decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
-    );
+    if (response.statusCode != 200) {
+      return const [];
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(
+        utf8.decode(response.bodyBytes, allowMalformed: true),
+      );
+    } on FormatException {
+      return const [];
+    }
     if (decoded is! Map<String, dynamic>) return const [];
     final req1 = decoded['req_1'];
     if (req1 is! Map<String, dynamic> || req1['code'] != 0) return const [];
@@ -162,7 +169,8 @@ class QqMusicLyricsSource extends LyricsSource {
         .timeout(_timeout);
 
     if (response.statusCode != 200) {
-      throw http.ClientException(
+      throw LyricSourceHttpException(
+        response.statusCode,
         'QQ Music smartbox search failed with status ${response.statusCode}',
         uri,
       );

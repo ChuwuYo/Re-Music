@@ -379,6 +379,36 @@
   "lyricsSourceLrclib": "LRCLIB",
   "lyricsSourceKugou": "Kugou Music",
   "lyricsSourceAmll": "AMLL-TTML-DB",
+  "lyricsSourceKuwo": "Kuwo Music",
+  "lyricsCheckSources": "Check availability",
+  "lyricsCheckingSources": "Checking...",
+  "lyricsSourceHealthOk": "OK · {ms} ms",
+  "@lyricsSourceHealthOk": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSourceHealthEmpty": "No results · {ms} ms",
+  "@lyricsSourceHealthEmpty": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSourceHealthHttpError": "HTTP {statusCode}",
+  "@lyricsSourceHealthHttpError": {
+    "placeholders": {
+      "statusCode": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSourceHealthTimeout": "Timeout",
+  "lyricsSourceHealthNetworkError": "Network error",
+  "lyricsSourceHealthParseError": "Parse error",
   "lyricsSourceMoveUp": "Move up",
   "lyricsSourceMoveDown": "Move down",
   "lyricsSourceKeepOne": "Keep at least one online source",
@@ -479,6 +509,6 @@
   "lyricsSidecarChangeFolder": "Change",
   "lyricsSidecarResetFolder": "Use audio folder",
   "lyricsSourceDisclaimerTitle": "Disclaimer & Acknowledgements",
-  "lyricsSourceDisclaimerBody": "Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own."
+  "lyricsSourceDisclaimerBody": "Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own."
 }
 

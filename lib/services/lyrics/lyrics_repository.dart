@@ -1,13 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
-import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
-import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/lrclib_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lyric_source_registry.dart';
 import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
-import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 
 /// 多源歌词聚合仓储：并发搜索、容错隔离、相似度排序与择优拉取。
 class LyricsRepository {
@@ -19,21 +18,19 @@ class LyricsRepository {
     final sharedClient = client ?? _ownedClient;
     final resolvedSources =
         sources ??
-        <LyricsSource>[
-          NeteaseLyricsSource(client: sharedClient, timeout: timeout),
-          QqMusicLyricsSource(client: sharedClient, timeout: timeout),
-          KugouLyricsSource(client: sharedClient, timeout: timeout),
-          AmllTtmlDbSource(client: sharedClient, timeout: timeout),
-          LrclibLyricsSource(client: sharedClient, timeout: timeout),
-        ];
+        LyricSourceRegistry.createAll(client: sharedClient, timeout: timeout);
     _sourcesById = {for (final source in resolvedSources) source.id: source};
   }
 
   final http.Client? _ownedClient;
   late final Map<LyricSourceId, LyricsSource> _sourcesById;
+  final Map<LyricSourceId, LyricSourceDiagnostic> _lastDiagnostics = {};
 
   List<LyricSourceId> get registeredSourceIds =>
       List<LyricSourceId>.unmodifiable(_sourcesById.keys);
+
+  Map<LyricSourceId, LyricSourceDiagnostic> get lastDiagnostics =>
+      Map.unmodifiable(_lastDiagnostics);
 
   /// 并发搜索所有启用的在线歌词源并按匹配档位、逐字偏好、来源优先级与匹配度排序。
   /// 单个源发生网络异常或超时会被局部吞掉，不影响其他源正常返回。
@@ -52,13 +49,10 @@ class LyricsRepository {
     if (activeSources.isEmpty || query.keyword.isEmpty) return const [];
 
     final batches = await Future.wait(
-      activeSources.map((source) async {
-        try {
-          return await source.search(query, limit: limitPerSource);
-        } on Object {
-          return const <LyricCandidate>[];
-        }
-      }),
+      activeSources.map(
+        (source) =>
+            _searchWithDiagnostics(source, query, limit: limitPerSource),
+      ),
     );
 
     final allCandidates = <LyricCandidate>[
@@ -72,6 +66,128 @@ class LyricsRepository {
       minScore: minScore,
       highConfidenceScore: highConfidenceScore,
     );
+  }
+
+  Future<List<LyricCandidate>> _searchWithDiagnostics(
+    LyricsSource source,
+    LyricSearchQuery query, {
+    required int limit,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    LyricSourceDiagnostic diagnostic;
+    try {
+      final result = await source.searchWithDiagnostics(query, limit: limit);
+      final results = result.candidates;
+      final issue = result.issue;
+      if (results.isNotEmpty) {
+        diagnostic = LyricSourceDiagnostic(
+          sourceId: source.id,
+          state: LyricSourceHealthState.ok,
+          statusCode: null,
+          latencyMs: stopwatch.elapsedMilliseconds,
+          candidateCount: results.length,
+          errorMessage: null,
+          checkedAt: DateTime.now(),
+        );
+      } else {
+        diagnostic = LyricSourceDiagnostic(
+          sourceId: source.id,
+          state: issue?.state ?? LyricSourceHealthState.empty,
+          statusCode: issue?.statusCode,
+          latencyMs: stopwatch.elapsedMilliseconds,
+          candidateCount: 0,
+          errorMessage: issue?.message,
+          checkedAt: DateTime.now(),
+        );
+      }
+      stopwatch.stop();
+      _lastDiagnostics[source.id] = diagnostic;
+      return results;
+    } on LyricSourceHttpException catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.httpError,
+        statusCode: error.statusCode,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.message,
+        checkedAt: DateTime.now(),
+      );
+    } on TimeoutException catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.timeout,
+        statusCode: null,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.toString(),
+        checkedAt: DateTime.now(),
+      );
+    } on SocketException catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.networkError,
+        statusCode: null,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.toString(),
+        checkedAt: DateTime.now(),
+      );
+    } on http.ClientException catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.networkError,
+        statusCode: null,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.toString(),
+        checkedAt: DateTime.now(),
+      );
+    } on FormatException catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.parseError,
+        statusCode: null,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.toString(),
+        checkedAt: DateTime.now(),
+      );
+    } on Object catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.networkError,
+        statusCode: null,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.toString(),
+        checkedAt: DateTime.now(),
+      );
+    }
+    stopwatch.stop();
+    _lastDiagnostics[source.id] = diagnostic;
+    return const [];
+  }
+
+  /// Concurrently probes registered sources and updates the latest diagnostics.
+  Future<Map<LyricSourceId, LyricSourceDiagnostic>> checkSourcesHealth({
+    List<LyricSourceId>? sourceIds,
+  }) async {
+    final requested = sourceIds ?? registeredSourceIds;
+    final sources = <LyricsSource>[
+      for (final id in requested) ?_sourcesById[id],
+    ];
+    await Future.wait(
+      sources.map((source) async {
+        final query = LyricSourceRegistry.descriptorOf(
+          source.id,
+        ).healthCheckQuery;
+        await _searchWithDiagnostics(source, query, limit: 1);
+      }),
+    );
+    return Map.unmodifiable({
+      for (final id in requested) id: ?_lastDiagnostics[id],
+    });
   }
 
   /// 按候选所属源拉取并解析完整歌词文档。

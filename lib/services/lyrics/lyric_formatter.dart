@@ -113,6 +113,7 @@ class LyricFormatter {
       'netease' => 'NetEase Cloud Music',
       'qq' => 'QQ Music',
       'kugou' => 'Kugou Music',
+      'kuwo' => 'Kuwo Music',
       'amll' => 'AMLL-TTML-DB',
       'lrclib' => 'LRCLIB',
       _ => trimmed,

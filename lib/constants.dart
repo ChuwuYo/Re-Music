@@ -35,6 +35,7 @@ class AppConstants {
     LyricSourceId.netease,
     LyricSourceId.qq,
     LyricSourceId.kugou,
+    LyricSourceId.kuwo,
     LyricSourceId.amll,
     LyricSourceId.lrclib,
   ];
@@ -42,6 +43,7 @@ class AppConstants {
     LyricSourceId.netease,
     LyricSourceId.qq,
     LyricSourceId.kugou,
+    LyricSourceId.kuwo,
     LyricSourceId.amll,
     LyricSourceId.lrclib,
   ];
@@ -55,6 +57,11 @@ class AppConstants {
   static const double lyricHighConfidenceMatchScore = 0.85;
   static const String lrclibUserAgent =
       '$appName/$appVersion (https://github.com/ChuwuYo/Re-Music)';
+  static const String kuwoDecryptKey = 'yeelion';
+  static const String kuwoSearchEndpoint = 'https://search.kuwo.cn/r.s';
+  static const String kuwoNewLyricEndpoint =
+      'https://newlyric.kuwo.cn/newlyric.lrc';
+  static const String kuwoUserAgent = 'Mozilla/5.0';
   static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
   static const List<int> krcDecryptKey = [
     0x40,
@@ -633,6 +640,7 @@ enum LyricFormat {
   yrc,
   qrc,
   krc,
+  lrcx,
   ttml,
 }
 
@@ -652,7 +660,7 @@ enum LyricConflictPolicy { skipVerbatim, skipExisting, overwrite }
 enum LyricTrackType { original, translation, romanization }
 
 /// Supported online lyric providers.
-enum LyricSourceId { netease, qq, lrclib, kugou, amll }
+enum LyricSourceId { netease, qq, lrclib, kugou, kuwo, amll }
 
 /// 歌词任务单项状态
 enum LyricItemStatus {

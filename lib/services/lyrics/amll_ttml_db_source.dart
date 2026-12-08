@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -59,6 +60,7 @@ class AmllTtmlDbSource extends LyricsSource {
   DateTime? _cachedAt;
   Future<List<_AmllIndexEntry>>? _inFlightIndexLoad;
   DateTime? _lastFailedAt;
+  LyricSourceIssue? _lastIndexIssue;
 
   @override
   LyricSourceId get id => LyricSourceId.amll;
@@ -68,9 +70,22 @@ class AmllTtmlDbSource extends LyricsSource {
     LyricSearchQuery query, {
     int limit = AppConstants.lyricSearchLimit,
   }) async {
-    if (limit <= 0 || query.keyword.trim().isEmpty) return const [];
+    return (await searchWithDiagnostics(query, limit: limit)).candidates;
+  }
+
+  @override
+  Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
+  searchWithDiagnostics(
+    LyricSearchQuery query, {
+    int limit = AppConstants.lyricSearchLimit,
+  }) async {
+    if (limit <= 0 || query.keyword.trim().isEmpty) {
+      return (candidates: const <LyricCandidate>[], issue: null);
+    }
     final entries = await _loadIndex();
-    if (entries.isEmpty) return const [];
+    if (entries.isEmpty) {
+      return (candidates: const <LyricCandidate>[], issue: _lastIndexIssue);
+    }
     // Yield once out of microtasks so a warm-cache hit never blocks an active
     // frame/dialog transition synchronously before painting.
     await Future<void>.delayed(Duration.zero);
@@ -143,7 +158,12 @@ class AmllTtmlDbSource extends LyricsSource {
           ? byRevision
           : a.entry.rawLyricFile.compareTo(b.entry.rawLyricFile);
     });
-    return [for (final match in matches.take(limit)) match.entry.candidate];
+    return (
+      candidates: [
+        for (final match in matches.take(limit)) match.entry.candidate,
+      ],
+      issue: null,
+    );
   }
 
   Future<List<_AmllIndexEntry>> _loadIndex() {
@@ -182,6 +202,8 @@ class AmllTtmlDbSource extends LyricsSource {
             if (cached.isNotEmpty) {
               _cachedEntries = cached;
               _cachedAt = modified;
+              _lastFailedAt = null;
+              _lastIndexIssue = null;
               return cached;
             }
           }
@@ -191,25 +213,55 @@ class AmllTtmlDbSource extends LyricsSource {
       }
     }
 
+    LyricSourceIssue? lastMirrorIssue;
     for (final indexUrl in _indexUrls) {
       try {
         final response = await _client
             .get(Uri.parse(indexUrl))
             .timeout(_timeout);
-        if (response.statusCode != 200) continue;
+        if (response.statusCode != 200) {
+          lastMirrorIssue = LyricSourceIssue(
+            state: LyricSourceHealthState.httpError,
+            statusCode: response.statusCode,
+            message: 'AMLL-TTML-DB index HTTP ${response.statusCode}',
+          );
+          continue;
+        }
         final bytes = response.bodyBytes;
         final entries = await _parseIndexBytesAsync(bytes);
-        if (entries.isEmpty) continue;
+        if (entries.isEmpty) {
+          lastMirrorIssue = const LyricSourceIssue(
+            state: LyricSourceHealthState.parseError,
+            message: 'AMLL-TTML-DB index returned invalid JSONL',
+          );
+          continue;
+        }
         _cachedEntries = entries;
         _cachedAt = _clock();
         _lastFailedAt = null;
+        _lastIndexIssue = null;
         if (enableDiskCache) await _writeDiskCache(bytes);
         return entries;
-      } on Object {
+      } on TimeoutException catch (error) {
+        lastMirrorIssue = LyricSourceIssue(
+          state: LyricSourceHealthState.timeout,
+          message: error.toString(),
+        );
+      } on FormatException catch (error) {
+        lastMirrorIssue = LyricSourceIssue(
+          state: LyricSourceHealthState.parseError,
+          message: error.message,
+        );
+      } on Object catch (error) {
+        lastMirrorIssue = LyricSourceIssue(
+          state: LyricSourceHealthState.networkError,
+          message: error.toString(),
+        );
         // Try the next mirror before entering the failure cooldown.
       }
     }
     _lastFailedAt = _clock();
+    _lastIndexIssue = lastMirrorIssue;
     return _cachedEntries ?? const [];
   }
 

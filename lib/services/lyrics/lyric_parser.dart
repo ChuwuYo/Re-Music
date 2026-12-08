@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/kuwo_lrcx_decryptor.dart';
 
 /// 内部可变元数据构建器，避免对外暴露可变对象。
 class _MetadataBuilder {
@@ -107,6 +108,11 @@ class LyricParser {
     r'^\s*\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\].*<\d{1,4}:\d{2}(?:[.:]\d{1,3})?>',
     multiLine: true,
   );
+  static final RegExp _kuwoLrcxDetect = RegExp(
+    r'^\s*\[kuwo:[^\]]*\][\s\S]*?^\s*\[\d{1,4}:\d{2}[^\]]*\].*<(-?\d+),(-?\d+)>',
+    multiLine: true,
+    caseSensitive: false,
+  );
   static final RegExp _lineLrcDetect = RegExp(
     r'^\s*\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\]',
     multiLine: true,
@@ -128,6 +134,7 @@ class LyricParser {
         normalized.contains('LyricContent=')) {
       return LyricFormat.qrc;
     }
+    if (_kuwoLrcxDetect.hasMatch(normalized)) return LyricFormat.lrcx;
     if (normalized.toLowerCase().contains('[language:') ||
         _krcDetect.hasMatch(normalized)) {
       return LyricFormat.krc;
@@ -187,6 +194,10 @@ class LyricParser {
       LyricFormat.yrc => _parseYrc(normalized, source: source),
       LyricFormat.qrc => _parseQrc(normalized, source: source),
       LyricFormat.krc => _parseKrc(normalized, source: source),
+      LyricFormat.lrcx => KuwoLrcxDecryptor.parseLrcx(
+        normalized,
+        source: source,
+      ),
       LyricFormat.ttml => _parseTtml(normalized, source: source),
       LyricFormat.plain => LyricDocument(
         metadata: LyricMetadata(source: source, rawFormat: LyricFormat.plain),

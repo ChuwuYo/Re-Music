@@ -86,6 +86,7 @@ class LyricsProvider with ChangeNotifier {
   final List<LyricTaskItem> _items = [];
   List<LyricTaskItem>? _cachedDisplayItems;
   bool _isBusy = false;
+  bool _isCheckingSources = false;
   bool _isCancellableTask = false;
   bool _cancelRequested = false;
   double _progress = 0.0;
@@ -122,6 +123,9 @@ class LyricsProvider with ChangeNotifier {
   bool get sortAscending => _sortAscending;
 
   bool get isBusy => _isBusy;
+  bool get isCheckingSources => _isCheckingSources;
+  Map<LyricSourceId, LyricSourceDiagnostic> get sourceDiagnostics =>
+      _repository.lastDiagnostics;
   bool get canCancel => _isBusy && _isCancellableTask && !_cancelRequested;
   bool get isCancelling => _cancelRequested;
   double get progress => _progress;
@@ -223,6 +227,19 @@ class LyricsProvider with ChangeNotifier {
     if (listEquals(_enabledSources, sanitized)) return;
     _enabledSources = sanitized;
     notifyListeners();
+  }
+
+  /// Probes all registered online sources without persisting runtime state.
+  Future<Map<LyricSourceId, LyricSourceDiagnostic>> checkSourcesHealth() async {
+    if (_isCheckingSources || _disposed) return sourceDiagnostics;
+    _isCheckingSources = true;
+    _safeNotifyListeners();
+    try {
+      return await _repository.checkSourcesHealth();
+    } finally {
+      _isCheckingSources = false;
+      _safeNotifyListeners();
+    }
   }
 
   void toggleSource(LyricSourceId source) {
