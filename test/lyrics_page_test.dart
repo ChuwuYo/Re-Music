@@ -331,15 +331,16 @@ void main() {
         '[00:01.00]Edited embedded',
       );
 
-      // Switch back to TTML sidecar and save: format stays TTML.
+      // Switch back to TTML sidecar and save: format stays TTML and target is sidecar.
       await tester.tap(sidecarSegment);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('保存'));
+      await tester.tap(find.text('保存（外挂文件）'));
       await tester.pumpAndSettle();
 
       expect(io.written['/music/dual.flac'], contains('<tt'));
       expect(io.written['/music/dual.flac'], contains('begin="00:01.100"'));
       expect(io.writeLog.single.format, LyricOutputFormat.ttml);
+      expect(io.writeLog.single.target, LyricSaveTarget.sidecar);
     },
   );
 

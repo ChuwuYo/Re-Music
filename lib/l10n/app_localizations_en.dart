@@ -944,7 +944,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Possible non-UTF-8 garbled characters detected. Review the text before saving.';
 
   @override
-  String get lyricsEditorOffsetLabel => 'Offset (ms)';
+  String get lyricsEditorOffsetLabel => 'Offset';
 
   @override
   String get lyricsEditorApplyOffset => 'Apply offset';
@@ -1043,4 +1043,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get lyricsSourceDisclaimerBody =>
       'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.';
+
+  @override
+  String get metadataSavedSuccess => 'Metadata saved';
+
+  @override
+  String get metadataCommentSessionOnlyHint =>
+      'Kept in memory for this session only (not yet written to file tags)';
+
+  @override
+  String get lyricsDiscardChangesTitle => 'Discard unsaved changes?';
+
+  @override
+  String get lyricsDiscardChangesMessage =>
+      'You have unsaved changes. Closing now will discard them.';
+
+  @override
+  String get lyricsKeepEditing => 'Keep editing';
+
+  @override
+  String get lyricsDiscardAction => 'Discard';
+
+  @override
+  String lyricsEditorSaveToTarget(String target) {
+    return 'Save ($target)';
+  }
 }

@@ -25,7 +25,7 @@ class _UnsignedDecimalFormatter extends TextInputFormatter {
 /// - Supports multiline expansion ([minLines], [maxLines]) to avoid clipping.
 /// - Provides a hover [Tooltip] displaying the full text content.
 /// - Offers an optional popout modal editor ([enablePopout]) for comfortably editing long content.
-class OverflowTextField extends StatelessWidget {
+class OverflowTextField extends StatefulWidget {
   final TextEditingController controller;
   final String label;
   final String? hintText;
@@ -39,6 +39,7 @@ class OverflowTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final List<TextInputFormatter>? inputFormatters;
   final int? maxLength;
+  final bool enabled;
   final String? suffixText;
 
   const OverflowTextField({
@@ -56,8 +57,18 @@ class OverflowTextField extends StatelessWidget {
     this.onChanged,
     this.inputFormatters,
     this.maxLength,
+    this.enabled = true,
     this.suffixText,
   });
+
+  @override
+  State<OverflowTextField> createState() => _OverflowTextFieldState();
+}
+
+class _OverflowTextFieldState extends State<OverflowTextField> {
+  // Preserves TextFormField Element, FocusNode, and IME connection even when
+  // Flutter's Tooltip changes its internal subtree depth at the 25-char boundary.
+  final GlobalKey _fieldKey = GlobalKey();
 
   void _openPopoutEditor(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
@@ -67,17 +78,17 @@ class OverflowTextField extends StatelessWidget {
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => _PopoutEditorDialog(
-        label: label,
-        initialText: controller.text,
-        hintText: hintText,
+        label: widget.label,
+        initialText: widget.controller.text,
+        hintText: widget.hintText,
         cancelText: cancelText,
         confirmText: confirmText,
       ),
     );
 
     if (result != null) {
-      controller.text = result;
-      onChanged?.call(result);
+      widget.controller.text = result;
+      widget.onChanged?.call(result);
     }
   }
 
@@ -88,46 +99,51 @@ class OverflowTextField extends StatelessWidget {
     final invalidNumberMsg = l10n?.invalidNumber ?? 'Invalid number';
 
     return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
+      valueListenable: widget.controller,
       builder: (context, value, child) {
         final currentText = value.text;
-        final showPopout = enablePopout && currentText.isNotEmpty;
+        final showPopout = widget.enablePopout && currentText.isNotEmpty;
 
         final effectiveFormatters = <TextInputFormatter>[
-          if (inputFormatters != null)
-            ...inputFormatters!
-          else if (isNumeric)
-            allowDecimal
+          if (widget.inputFormatters != null)
+            ...widget.inputFormatters!
+          else if (widget.isNumeric)
+            widget.allowDecimal
                 ? const _UnsignedDecimalFormatter()
                 : FilteringTextInputFormatter.digitsOnly,
-          if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
+          if (widget.maxLength != null)
+            LengthLimitingTextInputFormatter(widget.maxLength),
         ];
 
         final field = TextFormField(
-          controller: controller,
-          keyboardType: keyboardType,
+          key: _fieldKey,
+          controller: widget.controller,
+          enabled: widget.enabled,
+          keyboardType: widget.keyboardType,
           inputFormatters: effectiveFormatters.isEmpty
               ? null
               : effectiveFormatters,
-          minLines: minLines,
-          maxLines: maxLines,
-          onChanged: onChanged,
+          minLines: widget.minLines,
+          maxLines: widget.maxLines,
+          onChanged: widget.onChanged,
           decoration: InputDecoration(
-            labelText: label,
-            hintText: hintText,
-            suffixText: suffixText,
+            labelText: widget.label,
+            hintText: widget.hintText,
+            suffixText: widget.suffixText,
             filled: true,
             suffixIcon: showPopout
                 ? IconButton(
                     icon: const Icon(Icons.open_in_full, size: 16),
                     tooltip: expandTooltip,
-                    onPressed: () => _openPopoutEditor(context),
+                    onPressed: widget.enabled
+                        ? () => _openPopoutEditor(context)
+                        : null,
                   )
                 : null,
           ),
           validator: (val) {
-            if (isNumeric && val != null && val.isNotEmpty) {
-              if (allowDecimal) {
+            if (widget.isNumeric && val != null && val.isNotEmpty) {
+              if (widget.allowDecimal) {
                 final parsed = double.tryParse(val);
                 if (parsed == null || parsed.isNaN || parsed.isInfinite) {
                   return invalidNumberMsg;
@@ -138,19 +154,15 @@ class OverflowTextField extends StatelessWidget {
                 }
               }
             }
-            return validator?.call(val);
+            return widget.validator?.call(val);
           },
         );
 
-        if (currentText.isNotEmpty && currentText.length > 25) {
-          return Tooltip(
-            message: currentText,
-            waitDuration: const Duration(milliseconds: 600),
-            child: field,
-          );
-        }
-
-        return field;
+        return Tooltip(
+          message: currentText.length > 25 ? currentText : '',
+          waitDuration: const Duration(milliseconds: 600),
+          child: field,
+        );
       },
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -91,6 +92,7 @@ class LyricsProvider with ChangeNotifier {
   bool _cancelRequested = false;
   double _progress = 0.0;
   bool _disposed = false;
+  int _rescanGeneration = 0;
 
   @override
   void notifyListeners() {
@@ -164,7 +166,45 @@ class LyricsProvider with ChangeNotifier {
     final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
     if (_sidecarDirectory == normalized) return;
     _sidecarDirectory = normalized;
+    _rescanGeneration++;
     notifyListeners();
+    if (_items.isNotEmpty && !_isBusy) {
+      unawaited(refreshLocalLyricsStatus());
+    }
+  }
+
+  /// Re-inspects local lyric carriers after the sidecar directory changes.
+  Future<void> refreshLocalLyricsStatus() async {
+    if (_disposed || _items.isEmpty || _isBusy) return;
+    final generation = ++_rescanGeneration;
+    final sidecarDir = _sidecarDirectory;
+    final paths = _items.map((item) => item.filePath).toList();
+    for (final path in paths) {
+      if (_disposed || generation != _rescanGeneration || _isBusy) return;
+      final LocalLyricInspection inspection;
+      try {
+        inspection = await _ioService.inspectLocalLyrics(
+          path,
+          sidecarDirectory: sidecarDir,
+        );
+      } catch (_) {
+        continue;
+      }
+      if (_disposed || generation != _rescanGeneration || _isBusy) return;
+      final index = _items.indexWhere((item) => item.filePath == path);
+      if (index < 0) continue;
+      final current = _items[index];
+      _items[index] = current.copyWith(
+        localSyncType: inspection.syncType,
+        hasEmbeddedLyric: inspection.hasEmbeddedLyric,
+        sidecarPath: inspection.sidecarPath,
+        clearSidecarPath: inspection.sidecarPath == null,
+        existingLyricsText: inspection.rawText,
+        clearExistingLyricsText: inspection.rawText == null,
+        hasDecodingWarning: inspection.hasDecodingWarning,
+      );
+      _safeNotifyListeners();
+    }
   }
 
   void setOutputFormat(LyricOutputFormat format) {
@@ -290,6 +330,7 @@ class LyricsProvider with ChangeNotifier {
         AppConstants.defaultArtistSplitDelimiters,
   }) async {
     if (_isBusy || _disposed) return;
+    _rescanGeneration++;
     final existingKeys = replace
         ? <String>{}
         : _items.map((item) => _pathKey(item.filePath)).toSet();
@@ -377,12 +418,14 @@ class LyricsProvider with ChangeNotifier {
     final before = _items.length;
     _items.removeWhere((item) => item.filePath == filePath);
     if (_items.length != before) {
+      _rescanGeneration++;
       _safeNotifyListeners();
     }
   }
 
   void clearItems() {
     if (_isBusy || _disposed || _items.isEmpty) return;
+    _rescanGeneration++;
     _items.clear();
     _safeNotifyListeners();
   }
@@ -397,6 +440,7 @@ class LyricsProvider with ChangeNotifier {
         failed: 0,
       );
     }
+    _rescanGeneration++;
 
     // Snapshot user settings at batch start so mid-run settings edits cannot
     // mix search preferences, formatting options, or save targets.
@@ -702,6 +746,7 @@ class LyricsProvider with ChangeNotifier {
       skipInstrumental: _skipInstrumental,
       enabledSources: List<LyricSourceId>.unmodifiable(_enabledSources),
     );
+    _rescanGeneration++;
     _isBusy = true;
     _safeNotifyListeners();
     try {
@@ -817,6 +862,7 @@ class LyricsProvider with ChangeNotifier {
                   ? LyricOutputFormat.verbatimLrc
                   : _outputFormat));
 
+    _rescanGeneration++;
     _isBusy = true;
     _safeNotifyListeners();
     try {
@@ -870,6 +916,7 @@ class LyricsProvider with ChangeNotifier {
     final sidecarDir = _sidecarDirectory;
     final targetPaths = [for (final item in _items) item.filePath];
 
+    _rescanGeneration++;
     _isBusy = true;
     _isCancellableTask = true;
     _cancelRequested = false;

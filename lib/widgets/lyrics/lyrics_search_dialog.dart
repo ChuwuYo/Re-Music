@@ -45,8 +45,16 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   LyricDocument? _previewDocument;
   bool _isLoadingPreview = false;
   bool _isSaving = false;
+  bool _isConfirmingDiscard = false;
   int _searchSeq = 0;
   int _previewSeq = 0;
+  bool _hasUserModifiedSelection = false;
+  bool _lastDirty = false;
+
+  bool get _hasUnsavedChanges =>
+      !_isSaving &&
+      (_keywordController.text.trim() != _initialKeyword ||
+          _hasUserModifiedSelection);
 
   bool _initialSearchScheduled = false;
   Animation<double>? _routeAnimation;
@@ -65,7 +73,16 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       widget.item.displayTitle.trim(),
       ...widget.item.artists.map((a) => a.trim()).take(2),
     ].where((s) => s.isNotEmpty).join(' ');
-    _keywordController = TextEditingController(text: _initialKeyword);
+    _keywordController = TextEditingController(text: _initialKeyword)
+      ..addListener(_onKeywordChanged);
+  }
+
+  void _onKeywordChanged() {
+    if (!mounted) return;
+    final nextDirty = _hasUnsavedChanges;
+    if (nextDirty != _lastDirty) {
+      setState(() => _lastDirty = nextDirty);
+    }
   }
 
   @override
@@ -105,6 +122,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   @override
   void dispose() {
     _detachRouteListener();
+    _keywordController.removeListener(_onKeywordChanged);
     _keywordController.dispose();
     super.dispose();
   }
@@ -124,6 +142,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     final customKeyword = useStructuredMetadata || trimmed == _initialKeyword
         ? null
         : trimmed;
+    if (customKeyword != null) _hasUserModifiedSelection = true;
     try {
       final results = await provider.searchCandidatesForItem(
         widget.item,
@@ -253,6 +272,38 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     }
   }
 
+  Future<void> _confirmClose() async {
+    if (_isSaving || _isConfirmingDiscard) return;
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _isConfirmingDiscard = true;
+    try {
+      final l10n = AppLocalizations.of(context)!;
+      final shouldDiscard = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.lyricsDiscardChangesTitle),
+          content: Text(l10n.lyricsDiscardChangesMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.lyricsKeepEditing),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.lyricsDiscardAction),
+            ),
+          ],
+        ),
+      );
+      if (shouldDiscard == true && mounted) Navigator.of(context).pop();
+    } finally {
+      _isConfirmingDiscard = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -263,7 +314,10 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     );
 
     return PopScope(
-      canPop: !_isSaving,
+      canPop: !_isSaving && !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmClose();
+      },
       child: Dialog(
         insetPadding: const EdgeInsets.all(
           AppConstants.dialogHorizontalPadding,
@@ -290,9 +344,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                     ),
                     IconButton(
                       tooltip: l10n.close,
-                      onPressed: _isSaving
-                          ? null
-                          : () => Navigator.of(context).pop(),
+                      onPressed: _isSaving ? null : _confirmClose,
                       icon: const Icon(Icons.close),
                     ),
                   ],
@@ -398,7 +450,13 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                                       ),
                                       onTap: _isSaving
                                           ? null
-                                          : () => _selectCandidate(match),
+                                          : () {
+                                              if (_selected != match) {
+                                                _hasUserModifiedSelection =
+                                                    true;
+                                              }
+                                              _selectCandidate(match);
+                                            },
                                     );
                                   },
                                 ),
@@ -447,9 +505,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                     ),
                     const Spacer(),
                     TextButton(
-                      onPressed: _isSaving
-                          ? null
-                          : () => Navigator.of(context).pop(),
+                      onPressed: _isSaving ? null : _confirmClose,
                       child: Text(l10n.cancel),
                     ),
                     const SizedBox(width: AppConstants.spacingSmall),

@@ -9,31 +9,31 @@
 
 ### 1. 通用弹窗与反馈
 
-- [ ] **弹窗内 Toast（SnackBar）被弹窗遮罩压在底层**
+- [x] **弹窗内 Toast（SnackBar）被弹窗遮罩压在底层**
   - **位置**：`lib/widgets/common/bragimint_snack_bar.dart:18-35`；调用点见 `lyrics_editor_dialog.dart`、`lyrics_search_dialog.dart`、`metadata_edit_dialog.dart`
   - **现象**：在弹窗未关闭时触发提示（如「下载文件」成功、时间偏移非法/已应用、保存失败报错、元数据保存失败），Toast 会绘制在 `Dialog` 暗色遮罩层下面，变暗/被遮挡且无法点击关闭按钮。
   - **方向**：将 `BragiMintSnackBar.showFloating` 改为通过 `Overlay.of(context, rootOverlay: true)` 管理浮层，确保弹窗打开期间提示始终在最上层且可交互。
 
 ### 2. 歌词编辑与搜索
 
-- [ ] **时间偏移输入框聚焦后出现两个 `ms`（`时间偏移 (ms)ms`）**
+- [x] **时间偏移输入框聚焦后出现两个 `ms`（`时间偏移 (ms)ms`）**
   - **位置**：`lib/widgets/lyrics/lyrics_editor_dialog.dart:577-580`、`lib/l10n/app_zh.arb:394`、`lib/l10n/app_en.arb:394`
   - **现象**：`hintText` 已包含 `(ms)`，同时设置了 `suffixText: 'ms'`，点击聚焦且为空时拼成 `时间偏移 (ms)ms` / `Offset (ms)ms`。
   - **方向**：移除 `lyricsEditorOffsetLabel` 中的 `(ms)`，只保留 `suffixText: 'ms'`。
 
-- [ ] **本地歌词编辑器：切换「外挂文件」编辑保存时仍按全局保存目标写入，且导出格式可能错位**
+- [x] **本地歌词编辑器：切换「外挂文件」编辑保存时仍按全局保存目标写入，且导出格式可能错位**
   - **位置**：`lib/widgets/lyrics/lyrics_editor_dialog.dart:383-386, 520-543`、`lib/providers/lyrics_provider.dart:792-811`
   - **现象**：
     1. 全局默认保存方式为「内嵌标签」时，用户在编辑器里切到「外挂文件」修改并点保存，实际会覆盖内嵌标签而外挂文件不变。
     2. 编辑器顶部的导出格式选择器未传入 `saveRawLyricsToItem`，保存时的扩展名/格式推导可能与当前选择不一致。
   - **方向**：明确并统一保存策略（按当前编辑来源回写，或保持跟随全局目标但在保存按钮旁清楚显示目标去向），同时把编辑器当前格式显式透传给保存逻辑。
 
-- [ ] **歌词编辑器 / 手动搜词关闭时丢弃未保存修改且无提示**
+- [x] **歌词编辑器 / 手动搜词关闭时丢弃未保存修改且无提示**
   - **位置**：`lib/widgets/lyrics/lyrics_editor_dialog.dart:475-480, 681-685`、`lib/widgets/lyrics/lyrics_search_dialog.dart:300-305, 458-462`
   - **现象**：编辑歌词、导入文件、调完时间轴后，误点遮罩空白处、按 `Esc` 或点击 `×` 会直接关闭并丢失全部未保存修改。
   - **方向**：记录脏状态（相对初始加载文本/关键词），存在未保存修改时统一拦截关闭并弹出「放弃修改 / 继续编辑」确认框。
 
-- [ ] **歌词自定义外挂路径：切换后不重扫列表，且保存方式选「内嵌」时隐藏但暗中生效**
+- [x] **歌词自定义外挂路径：切换后不重扫列表，且保存方式选「内嵌」时隐藏但暗中生效**
   - **位置**：`lib/providers/lyrics_provider.dart:158-164`、`lib/widgets/settings/lyrics_settings.dart:35-41`、`lib/widgets/lyrics/lyrics_control_panel.dart:256-305`
   - **现象**：
     1. 更改或重置外挂目录后，当前列表已加载曲目的「外挂 / 无歌词」状态不会自动刷新，与提示文案「保存与扫描目录」不符。
@@ -42,17 +42,17 @@
 
 ### 3. 元数据编辑
 
-- [ ] **「注释 / Comment」字段不落盘，重启应用后丢失**
+- [x] **「注释 / Comment」字段不落盘，重启应用后丢失**
   - **位置**：`lib/widgets/metadata/metadata_edit_dialog.dart:108-122`、`lib/providers/audio_provider.dart:288-291, 322-340, 371`
   - **现象**：界面将「注释」作为普通可编辑标签展示，保存成功也无任何提示，但实际仅保存在内存中未写入音频标签，重启后还原。
   - **方向**：在底层支持物理写入前，明确标识其限制或暂不以普通持久化字段呈现，避免误导用户以为已写入文件。
 
-- [ ] **元数据输入框输入到第 26 个字符时突然失焦**
+- [x] **元数据输入框输入到第 26 个字符时突然失焦**
   - **位置**：`lib/widgets/metadata/overflow_text_field.dart:90-94, 145-153`
   - **现象**：输入较长歌名、歌手、专辑或注释时，字数从 25 变为 26 的瞬间键盘焦点丢失、光标消失。
   - **方向**：保持组件树结构稳定（始终保留外层 `Tooltip`，仅动态切换 `message: currentText.length > 25 ? currentText : ''`），避免 `TextFormField` 卸载重建。
 
-- [ ] **元数据弹窗「应用」无成功反馈，且保存期间仍可强关弹窗**
+- [x] **元数据弹窗「应用」无成功反馈，且保存期间仍可强关弹窗**
   - **位置**：`lib/widgets/metadata/metadata_edit_dialog.dart:126-138, 190-194, 249-268`
   - **现象**：点击「应用」后按钮短暂置灰再恢复，没有任何成功提示；保存进行中右上角 `×` 未禁用、缺少 `PopScope` 拦截 `Esc`，表单也未锁定。
   - **方向**：保存成功时给出轻量提示；提交期间禁用关闭按钮与输入并加 `PopScope(canPop: !_isSubmitting)`。
@@ -125,7 +125,7 @@
 - [ ] **标题栏窗口按钮缺少悬停 Tooltip（及关闭按钮标准红色悬停态）**
   - **位置**：`lib/widgets/common/title_bar.dart:129-153`
 
-- [ ] **窄窗下 `BragiMintSnackBar` 与右下角悬浮按钮重叠，且居中未扣除侧边栏宽度**
+- [x] **窄窗下 `BragiMintSnackBar` 与右下角悬浮按钮重叠，且居中未扣除侧边栏宽度**
   - **位置**：`lib/widgets/common/bragimint_snack_bar.dart:16, 56, 87`、`lib/widgets/common/list_state.dart:138-142`
 
 - [ ] **`SmartMenuAnchor` 宽度估算偏小且忽略系统字体缩放**

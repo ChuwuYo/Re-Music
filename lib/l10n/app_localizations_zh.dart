@@ -918,7 +918,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricsEditorDecodingWarning => '检测到疑似非 UTF-8 乱码字符，请核对后再保存。';
 
   @override
-  String get lyricsEditorOffsetLabel => '时间偏移 (ms)';
+  String get lyricsEditorOffsetLabel => '时间偏移';
 
   @override
   String get lyricsEditorApplyOffset => '应用偏移';
@@ -1013,4 +1013,27 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get lyricsSourceDisclaimerBody =>
       '部分解码方案与翻译排版规范参考自开源项目：LDDC、WXRIW/QQMusicDecoder、163MusicLyrics 与 MusicPlayer2；社区歌词数据来自开源库 AMLL-TTML-DB (amll-dev/amll-ttml-db) 与开放歌词库 LRCLIB (lrclib.net)。\n\n第三方平台接口（网易云音乐、QQ 音乐、酷狗音乐、酷我音乐）及词曲著作权均归原版权方与对应平台所有；本软件与上述项目及平台无官方关联，不托管、不存储亦不分发任何歌词内容，仅限个人学习与整理本地自有音频使用。';
+
+  @override
+  String get metadataSavedSuccess => '标签已保存';
+
+  @override
+  String get metadataCommentSessionOnlyHint => '仅在本次会话内存中保留（暂不写入音频文件标签）';
+
+  @override
+  String get lyricsDiscardChangesTitle => '放弃未保存的修改？';
+
+  @override
+  String get lyricsDiscardChangesMessage => '当前有未保存的修改，关闭后将会丢失。';
+
+  @override
+  String get lyricsKeepEditing => '继续编辑';
+
+  @override
+  String get lyricsDiscardAction => '放弃修改';
+
+  @override
+  String lyricsEditorSaveToTarget(String target) {
+    return '保存（$target）';
+  }
 }

@@ -421,7 +421,7 @@
   "lyricsEditorImportFile": "Import file",
   "lyricsEditorEmptyHint": "No local lyrics yet. Type or paste lyrics here, or click \"Import file\" to load an .lrc or .ttml file.",
   "lyricsEditorDecodingWarning": "Possible non-UTF-8 garbled characters detected. Review the text before saving.",
-  "lyricsEditorOffsetLabel": "Offset (ms)",
+  "lyricsEditorOffsetLabel": "Offset",
   "lyricsEditorApplyOffset": "Apply offset",
   "lyricsEditorOffsetApplied": "Applied offset: {deltaMs} ms",
   "@lyricsEditorOffsetApplied": {
@@ -509,6 +509,20 @@
   "lyricsSidecarChangeFolder": "Change",
   "lyricsSidecarResetFolder": "Use audio folder",
   "lyricsSourceDisclaimerTitle": "Disclaimer & Acknowledgements",
-  "lyricsSourceDisclaimerBody": "Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own."
+  "lyricsSourceDisclaimerBody": "Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.",
+  "metadataSavedSuccess": "Metadata saved",
+  "metadataCommentSessionOnlyHint": "Kept in memory for this session only (not yet written to file tags)",
+  "lyricsDiscardChangesTitle": "Discard unsaved changes?",
+  "lyricsDiscardChangesMessage": "You have unsaved changes. Closing now will discard them.",
+  "lyricsKeepEditing": "Keep editing",
+  "lyricsDiscardAction": "Discard",
+  "lyricsEditorSaveToTarget": "Save ({target})",
+  "@lyricsEditorSaveToTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  }
 }
 

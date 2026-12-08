@@ -424,6 +424,8 @@ class AppConstants {
 
   /// 左侧栏响应式：窗口宽度低于此值时自动收起
   static const double sidebarAutoCollapseWidth = 1000.0;
+  static const double sidebarCollapsedWidth = 56.0;
+  static const double sidebarExpandedWidth = 220.0;
 
   /// 侧边栏默认是否展开
   static const bool defaultSidebarExpanded = true;
@@ -541,6 +543,8 @@ class AppConstants {
   static const double snackBarAdaptiveMaxWidth = homeRenameSnackBarTargetWidth;
   static const double snackBarContentHorizontalPadding = 32.0;
   static const double snackBarCloseIconReserveWidth = 40.0;
+  static const double snackBarNarrowAvoidanceWidth = 1100.0;
+  static const double snackBarBottomActionClearance = 64.0;
 
   /// 主题与高亮透明度常量
   static const double matchedNameCardAlpha = 0.14;

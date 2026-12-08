@@ -67,14 +67,41 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
   LocalLyricInspection? _inspection;
   _LocalLyricSource _activeSource = _LocalLyricSource.embedded;
   final Map<_LocalLyricSource, String> _draftBySource = {};
+  final Map<_LocalLyricSource, String> _initialDraftBySource = {};
   final Map<_LocalLyricSource, bool> _warningBySource = {};
   late LyricOutputFormat _outputFormat;
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _isConfirmingDiscard = false;
   bool _hasDecodingWarning = false;
+  bool _lastDirty = false;
   String _lastText = '';
   bool _hasContent = false;
   LyricSyncType _syncType = LyricSyncType.none;
+  bool get _hasUnsavedChanges {
+    if (_isLoading) return false;
+    if (_textController.text != (_initialDraftBySource[_activeSource] ?? '')) {
+      return true;
+    }
+    return _draftBySource.entries.any(
+      (entry) =>
+          entry.key != _activeSource &&
+          entry.value != (_initialDraftBySource[entry.key] ?? ''),
+    );
+  }
+
+  LyricSaveTarget _effectiveSaveTarget(LyricsProvider provider) {
+    final inspection = _inspection;
+    final hasEmbedded = inspection?.embeddedText?.trim().isNotEmpty ?? false;
+    final hasSidecar = inspection?.sidecarText?.trim().isNotEmpty ?? false;
+    if (hasEmbedded && hasSidecar) {
+      return _activeSource == _LocalLyricSource.embedded
+          ? LyricSaveTarget.embedded
+          : LyricSaveTarget.sidecar;
+    }
+    return provider.saveTarget;
+  }
+
   Timer? _classifyTimer;
   bool _initialLoadScheduled = false;
   Animation<double>? _routeAnimation;
@@ -136,6 +163,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     _hasContent = text.trim().isNotEmpty;
     _syncType = context.read<LyricsProvider>().classifyLyricsText(text);
     _textController.text = text;
+    _lastDirty = _hasUnsavedChanges;
   }
 
   void _onTextChanged() {
@@ -145,13 +173,16 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     if (text == _lastText) return;
     _lastText = text;
     final hasContent = text.trim().isNotEmpty;
+    final nextDirty = _hasUnsavedChanges;
+    final dirtyChanged = nextDirty != _lastDirty;
 
     if (!hasContent) {
       _classifyTimer?.cancel();
-      if (_hasContent || _syncType != LyricSyncType.none) {
+      if (_hasContent || _syncType != LyricSyncType.none || dirtyChanged) {
         setState(() {
           _hasContent = false;
           _syncType = LyricSyncType.none;
+          _lastDirty = nextDirty;
         });
       }
       return;
@@ -160,17 +191,21 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     if (text.length <= _syncClassifyDebounceThresholdChars) {
       _classifyTimer?.cancel();
       final nextSync = context.read<LyricsProvider>().classifyLyricsText(text);
-      if (hasContent != _hasContent || nextSync != _syncType) {
+      if (hasContent != _hasContent || nextSync != _syncType || dirtyChanged) {
         setState(() {
           _hasContent = hasContent;
           _syncType = nextSync;
+          _lastDirty = nextDirty;
         });
       }
       return;
     }
 
-    if (hasContent != _hasContent) {
-      setState(() => _hasContent = hasContent);
+    if (hasContent != _hasContent || dirtyChanged) {
+      setState(() {
+        _hasContent = hasContent;
+        _lastDirty = nextDirty;
+      });
     }
     _classifyTimer?.cancel();
     _classifyTimer = Timer(_syncClassifyDebounceDuration, () {
@@ -226,6 +261,10 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
         initialWarning = inspection.hasDecodingWarning;
       }
 
+      _initialDraftBySource[_LocalLyricSource.embedded] =
+          inspection.embeddedText ?? '';
+      _initialDraftBySource[_LocalLyricSource.sidecar] =
+          inspection.sidecarText ?? '';
       if (hasEmbedded) {
         _draftBySource[_LocalLyricSource.embedded] = inspection.embeddedText!;
         _warningBySource[_LocalLyricSource.embedded] = false;
@@ -379,10 +418,13 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     final l10n = AppLocalizations.of(context)!;
     final navigator = Navigator.of(context);
     final hostContext = navigator.context;
+    final effectiveTarget = _effectiveSaveTarget(provider);
     try {
       final saved = await provider.saveRawLyricsToItem(
         widget.item.filePath,
         content,
+        saveTarget: effectiveTarget,
+        outputFormat: _outputFormat,
       );
       if (!mounted) return;
       if (!saved) {
@@ -405,6 +447,38 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
         message: '$error',
         adaptiveHorizontalMargin: true,
       );
+    }
+  }
+
+  Future<void> _confirmClose() async {
+    if (_isSaving || _isConfirmingDiscard) return;
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _isConfirmingDiscard = true;
+    try {
+      final l10n = AppLocalizations.of(context)!;
+      final shouldDiscard = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.lyricsDiscardChangesTitle),
+          content: Text(l10n.lyricsDiscardChangesMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.lyricsKeepEditing),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.lyricsDiscardAction),
+            ),
+          ],
+        ),
+      );
+      if (shouldDiscard == true && mounted) Navigator.of(context).pop();
+    } finally {
+      _isConfirmingDiscard = false;
     }
   }
 
@@ -432,8 +506,18 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     final canEdit = !_isLoading && !_isSaving;
     final canSave = canEdit && _hasContent;
 
+    final provider = context.watch<LyricsProvider>();
+    final targetLabel = switch (_effectiveSaveTarget(provider)) {
+      LyricSaveTarget.embedded => l10n.lyricsSaveTargetEmbedded,
+      LyricSaveTarget.sidecar => l10n.lyricsSaveTargetSidecar,
+      LyricSaveTarget.both => l10n.lyricsSaveTargetBoth,
+    };
+
     return PopScope(
-      canPop: !_isSaving,
+      canPop: !_isSaving && !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmClose();
+      },
       child: Dialog(
         insetPadding: const EdgeInsets.all(
           AppConstants.dialogHorizontalPadding,
@@ -474,9 +558,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
                     ),
                     IconButton(
                       tooltip: l10n.close,
-                      onPressed: _isSaving
-                          ? null
-                          : () => Navigator.of(context).pop(),
+                      onPressed: _isSaving ? null : _confirmClose,
                       icon: const Icon(Icons.close),
                     ),
                   ],
@@ -679,16 +761,14 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
                     ),
                     const Spacer(),
                     TextButton(
-                      onPressed: _isSaving
-                          ? null
-                          : () => Navigator.of(context).pop(),
+                      onPressed: _isSaving ? null : _confirmClose,
                       child: Text(l10n.cancel),
                     ),
                     const SizedBox(width: AppConstants.spacingSmall),
                     FilledButton.icon(
                       onPressed: canSave ? _save : null,
                       icon: const Icon(Icons.save_outlined),
-                      label: Text(l10n.lyricsEditorSaveAction),
+                      label: Text(l10n.lyricsEditorSaveToTarget(targetLabel)),
                     ),
                   ],
                 ),

@@ -310,18 +310,30 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Initially short text should not have Tooltip
-      expect(find.byType(Tooltip), findsNothing);
+      // Initially short text should keep Tooltip mounted with empty message
+      expect(find.byType(Tooltip), findsOneWidget);
+      expect(tester.widget<Tooltip>(find.byType(Tooltip)).message, isEmpty);
 
-      // Enter long text (> 25 characters)
-      controller.text =
-          'This is a long text that definitely exceeds twenty five characters';
+      // Focus the field and cross the 25 -> 26 character threshold without losing focus
+      await tester.tap(find.byType(TextFormField));
+      await tester.pump();
+      await tester.enterText(
+        find.byType(TextFormField),
+        'This is a long text that definitely exceeds twenty five characters',
+      );
       await tester.pumpAndSettle();
 
-      // Tooltip should now be present with the updated text
+      // Tooltip should now show the full text while preserving keyboard focus
       expect(find.byType(Tooltip), findsOneWidget);
       final tooltipWidget = tester.widget<Tooltip>(find.byType(Tooltip));
       expect(tooltipWidget.message, equals(controller.text));
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
     },
   );
 

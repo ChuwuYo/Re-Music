@@ -121,7 +121,7 @@ void main() {
       await tester.tap(find.text('歌词设置'));
       await tester.pumpAndSettle();
       expect(find.text('保存方式'), findsOneWidget);
-      expect(find.text('外挂歌词保存路径'), findsNothing);
+      expect(find.text('外挂歌词保存路径'), findsOneWidget);
       expect(find.text('导出格式'), findsOneWidget);
       expect(find.text('翻译排版'), findsOneWidget);
       expect(find.text('在线歌词源'), findsOneWidget);

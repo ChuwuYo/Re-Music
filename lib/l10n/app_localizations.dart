@@ -1823,7 +1823,7 @@ abstract class AppLocalizations {
   /// No description provided for @lyricsEditorOffsetLabel.
   ///
   /// In en, this message translates to:
-  /// **'Offset (ms)'**
+  /// **'Offset'**
   String get lyricsEditorOffsetLabel;
 
   /// No description provided for @lyricsEditorApplyOffset.
@@ -1975,6 +1975,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.'**
   String get lyricsSourceDisclaimerBody;
+
+  /// No description provided for @metadataSavedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata saved'**
+  String get metadataSavedSuccess;
+
+  /// No description provided for @metadataCommentSessionOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept in memory for this session only (not yet written to file tags)'**
+  String get metadataCommentSessionOnlyHint;
+
+  /// No description provided for @lyricsDiscardChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved changes?'**
+  String get lyricsDiscardChangesTitle;
+
+  /// No description provided for @lyricsDiscardChangesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You have unsaved changes. Closing now will discard them.'**
+  String get lyricsDiscardChangesMessage;
+
+  /// No description provided for @lyricsKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get lyricsKeepEditing;
+
+  /// No description provided for @lyricsDiscardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get lyricsDiscardAction;
+
+  /// No description provided for @lyricsEditorSaveToTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Save ({target})'**
+  String lyricsEditorSaveToTarget(String target);
 }
 
 class _AppLocalizationsDelegate

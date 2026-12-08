@@ -104,6 +104,10 @@ class _MetadataEditDialogState extends State<MetadataEditDialog> {
       _isSubmitting = true;
     });
 
+    final l10n = AppLocalizations.of(context)!;
+    final navigator = Navigator.of(context);
+    final hostContext = navigator.context;
+
     try {
       await context.read<AudioProvider>().updateMetadata(
         widget.file,
@@ -124,11 +128,23 @@ class _MetadataEditDialogState extends State<MetadataEditDialog> {
       if (!mounted) return;
 
       if (close) {
-        Navigator.of(context).pop();
+        navigator.pop();
+        if (hostContext.mounted) {
+          BragiMintSnackBar.showFloating(
+            hostContext,
+            message: l10n.metadataSavedSuccess,
+            adaptiveHorizontalMargin: true,
+          );
+        }
       } else {
         setState(() {
           _isSubmitting = false;
         });
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.metadataSavedSuccess,
+          adaptiveHorizontalMargin: true,
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -144,131 +160,139 @@ class _MetadataEditDialogState extends State<MetadataEditDialog> {
     final l10n = AppLocalizations.of(context)!;
     final textTheme = Theme.of(context).textTheme;
 
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(
-        horizontal: AppConstants.dialogHorizontalPadding,
-        vertical: AppConstants.dialogVerticalPadding,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: AppConstants.metadataDialogMaxWidth,
-          maxHeight: AppConstants.metadataDialogMaxHeight,
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: Dialog(
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.dialogHorizontalPadding,
+          vertical: AppConstants.dialogVerticalPadding,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppConstants.dialogPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header with Title, Filename and Close Button
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.metadataEditorTitle,
-                          style: textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppConstants.metadataDialogMaxWidth,
+            maxHeight: AppConstants.metadataDialogMaxHeight,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppConstants.dialogPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header with Title, Filename and Close Button
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.metadataEditorTitle,
+                            style: textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.file.originalFileName,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.file.originalFileName,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.close,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppConstants.spacingMedium),
+                    IconButton(
+                      tooltip: l10n.close,
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppConstants.spacingMedium),
 
-              // Full-width Song Title Input
-              OverflowTextField(
-                controller: _titleController,
-                label: l10n.metadataTitle,
-                enablePopout: true,
-              ),
-              const SizedBox(height: AppConstants.spacingMedium),
+                // Full-width Song Title Input
+                OverflowTextField(
+                  controller: _titleController,
+                  label: l10n.metadataTitle,
+                  enablePopout: true,
+                  enabled: !_isSubmitting,
+                ),
+                const SizedBox(height: AppConstants.spacingMedium),
 
-              // Dual-column Scrollable Body
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Form(
-                    key: _formKey,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Left Column: Primary Fields
-                        Expanded(
-                          child: MetadataPrimarySection(
-                            trackArtistController: _trackArtistController,
-                            albumArtistController: _albumArtistController,
-                            albumController: _albumController,
-                            trackNumberController: _trackNumberController,
-                            trackTotalController: _trackTotalController,
-                            yearController: _yearController,
-                            genreController: _genreController,
+                // Dual-column Scrollable Body
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Form(
+                      key: _formKey,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Left Column: Primary Fields
+                          Expanded(
+                            child: MetadataPrimarySection(
+                              trackArtistController: _trackArtistController,
+                              albumArtistController: _albumArtistController,
+                              albumController: _albumController,
+                              trackNumberController: _trackNumberController,
+                              trackTotalController: _trackTotalController,
+                              yearController: _yearController,
+                              genreController: _genreController,
+                              enabled: !_isSubmitting,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: AppConstants.spacingLarge),
+                          const SizedBox(width: AppConstants.spacingLarge),
 
-                        // Right Column: Comment & Extended Fields
-                        Expanded(
-                          child: MetadataExtendedSection(
-                            commentController: _commentController,
-                            discNumberController: _discNumberController,
-                            discTotalController: _discTotalController,
-                            bpmController: _bpmController,
+                          // Right Column: Comment & Extended Fields
+                          Expanded(
+                            child: MetadataExtendedSection(
+                              commentController: _commentController,
+                              discNumberController: _discNumberController,
+                              discTotalController: _discTotalController,
+                              bpmController: _bpmController,
+                              enabled: !_isSubmitting,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppConstants.spacingMedium),
+                const SizedBox(height: AppConstants.spacingMedium),
 
-              // Footer Action Buttons
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _isSubmitting
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: Text(l10n.cancel),
-                  ),
-                  const SizedBox(width: AppConstants.spacingSmall),
-                  OutlinedButton(
-                    onPressed: _isSubmitting
-                        ? null
-                        : () => _applyChanges(close: false),
-                    child: Text(l10n.apply),
-                  ),
-                  const SizedBox(width: AppConstants.spacingSmall),
-                  FilledButton(
-                    onPressed: _isSubmitting
-                        ? null
-                        : () => _applyChanges(close: true),
-                    child: Text(l10n.confirm),
-                  ),
-                ],
-              ),
-            ],
+                // Footer Action Buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: Text(l10n.cancel),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSmall),
+                    OutlinedButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => _applyChanges(close: false),
+                      child: Text(l10n.apply),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSmall),
+                    FilledButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => _applyChanges(close: true),
+                      child: Text(l10n.confirm),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

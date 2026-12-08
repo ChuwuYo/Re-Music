@@ -253,7 +253,8 @@ class LyricsControlPanel extends StatelessWidget {
               ),
             ],
           ),
-          if (provider.saveTarget != LyricSaveTarget.embedded) ...[
+          if (provider.saveTarget != LyricSaveTarget.embedded ||
+              provider.sidecarDirectory != null) ...[
             const SizedBox(height: AppConstants.spacingSmall),
             Row(
               children: [

@@ -34,13 +34,11 @@ class LyricsSettings extends StatelessWidget {
             MapEntry(LyricSaveTarget.both, l10n.lyricsSaveTargetBoth),
           ],
         ),
-        if (provider.saveTarget != LyricSaveTarget.embedded) ...[
-          const SizedBox(height: AppConstants.spacingLarge),
-          _SidecarDirectorySelector(
-            directory: provider.sidecarDirectory,
-            onChanged: readProvider.setSidecarDirectory,
-          ),
-        ],
+        const SizedBox(height: AppConstants.spacingLarge),
+        _SidecarDirectorySelector(
+          directory: provider.sidecarDirectory,
+          onChanged: readProvider.setSidecarDirectory,
+        ),
         const SizedBox(height: AppConstants.spacingLarge),
         _OptionGroup<LyricOutputFormat>(
           title: l10n.lyricsOutputFormat,
