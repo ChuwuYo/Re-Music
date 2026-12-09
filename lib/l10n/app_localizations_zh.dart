@@ -1221,4 +1221,85 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get coverCompressionUnlimited => '原尺寸';
+
+  @override
+  String get metadataOnlineMatch => '在线匹配元数据';
+
+  @override
+  String get metadataSearchDialogTitle => '单曲在线匹配元数据';
+
+  @override
+  String get metadataSearchKeywordHint => '输入标题、艺术家或专辑关键词';
+
+  @override
+  String get metadataSearchSourcesLabel => '搜索来源';
+
+  @override
+  String get metadataSearchSourceKeepOne => '至少保留一个元数据来源';
+
+  @override
+  String get metadataSearchEmpty => '未找到匹配的元数据候选';
+
+  @override
+  String get metadataSearchAllFailed => '所有已选来源均请求失败，请检查网络后重试';
+
+  @override
+  String metadataSearchPartialFailed(int failed, int total) {
+    return '部分来源请求失败（$failed/$total）';
+  }
+
+  @override
+  String get metadataSearchPreviewPlaceholder => '请从左侧选择一条候选结果以预览元数据与封面';
+
+  @override
+  String get metadataSearchCoverLoading => '正在加载封面...';
+
+  @override
+  String get metadataSearchCoverUnavailable => '此候选暂无可用封面';
+
+  @override
+  String get metadataSearchCoverLoadFailed => '封面加载失败';
+
+  @override
+  String get metadataSearchCoverRetry => '重试';
+
+  @override
+  String get metadataSearchApplyCover => '同时写入封面';
+
+  @override
+  String get metadataSearchFieldsTitle => '将写入的标签字段';
+
+  @override
+  String get metadataSearchFieldEmpty => '（空）';
+
+  @override
+  String get metadataSearchPreservedNote =>
+      '其余标签（专辑艺术家、音轨号、年份、流派、歌词等）将保持不变；未勾选封面时保留原内嵌封面。';
+
+  @override
+  String get metadataSearchApplyAction => '应用并保存';
+
+  @override
+  String metadataSearchAppliedSuccess(String title) {
+    return '已写入在线元数据：$title';
+  }
+
+  @override
+  String get metadataSourceItunes => 'iTunes';
+
+  @override
+  String get metadataSourceDeezer => 'Deezer';
+
+  @override
+  String get metadataSourceMusicBrainz => 'MusicBrainz';
+
+  @override
+  String get metadataSourceGdStudio => 'GD 音乐台';
+
+  @override
+  String get metadataSourceDisclaimerTitle => '单曲在线匹配说明与致谢';
+
+  @override
+  String get metadataSourceDisclaimerBody =>
+      '单曲在线元数据与封面检索仅限手动按需使用（不用于批量扫库）。数据来源于公开与第三方接口：网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、iTunes Search API、Deezer Public API、MusicBrainz / Cover Art Archive（社区开放库）以及可选补充源 GD 音乐台开放 API（music.gdstudio.xyz / gdstudio-org/Embeat，默认关闭以遵守限流）。相关元数据与封面著作权归原权利人及对应平台所有，仅限个人整理本地自有音频使用。';
 }

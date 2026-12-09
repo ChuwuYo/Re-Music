@@ -640,6 +640,48 @@
   "coverCompressionSettingsHelp": "Default JPEG re-encoding settings used when quick-compressing covers in the metadata editor. Aspect ratio and audio streams remain untouched.",
   "coverCompressionQuality": "JPEG quality",
   "coverCompressionMaxDimension": "Max dimension",
-  "coverCompressionUnlimited": "Original"
+  "coverCompressionUnlimited": "Original",
+  "metadataOnlineMatch": "Online metadata match",
+  "metadataSearchDialogTitle": "Online Metadata Match",
+  "metadataSearchKeywordHint": "Enter title, artist, or album keywords",
+  "metadataSearchSourcesLabel": "Sources",
+  "metadataSearchSourceKeepOne": "Keep at least one metadata source enabled",
+  "metadataSearchEmpty": "No matching metadata candidates found",
+  "metadataSearchAllFailed": "All selected sources failed. Check your network and try again",
+  "metadataSearchPartialFailed": "Some sources failed ({failed}/{total})",
+  "@metadataSearchPartialFailed": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "metadataSearchPreviewPlaceholder": "Select a candidate on the left to preview metadata and cover art",
+  "metadataSearchCoverLoading": "Loading cover...",
+  "metadataSearchCoverUnavailable": "No cover available for this candidate",
+  "metadataSearchCoverLoadFailed": "Failed to load cover",
+  "metadataSearchCoverRetry": "Retry",
+  "metadataSearchApplyCover": "Also write cover",
+  "metadataSearchFieldsTitle": "Fields to write",
+  "metadataSearchFieldEmpty": "(Empty)",
+  "metadataSearchPreservedNote": "All other tags (album artist, track number, year, genre, lyrics, etc.) stay unchanged; existing artwork is preserved if cover is unchecked.",
+  "metadataSearchApplyAction": "Apply & Save",
+  "metadataSearchAppliedSuccess": "Online metadata saved: {title}",
+  "@metadataSearchAppliedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "metadataSourceItunes": "iTunes",
+  "metadataSourceDeezer": "Deezer",
+  "metadataSourceMusicBrainz": "MusicBrainz",
+  "metadataSourceGdStudio": "GD Studio",
+  "metadataSourceDisclaimerTitle": "Online Match Notice & Credits",
+  "metadataSourceDisclaimerBody": "Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, MusicBrainz / Cover Art Archive, and optional supplement GD Studio Open API (music.gdstudio.xyz / gdstudio-org/Embeat, disabled by default to respect rate limits). All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only."
 }
 

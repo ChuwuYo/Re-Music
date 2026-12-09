@@ -1262,4 +1262,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coverCompressionUnlimited => 'Original';
+
+  @override
+  String get metadataOnlineMatch => 'Online metadata match';
+
+  @override
+  String get metadataSearchDialogTitle => 'Online Metadata Match';
+
+  @override
+  String get metadataSearchKeywordHint =>
+      'Enter title, artist, or album keywords';
+
+  @override
+  String get metadataSearchSourcesLabel => 'Sources';
+
+  @override
+  String get metadataSearchSourceKeepOne =>
+      'Keep at least one metadata source enabled';
+
+  @override
+  String get metadataSearchEmpty => 'No matching metadata candidates found';
+
+  @override
+  String get metadataSearchAllFailed =>
+      'All selected sources failed. Check your network and try again';
+
+  @override
+  String metadataSearchPartialFailed(int failed, int total) {
+    return 'Some sources failed ($failed/$total)';
+  }
+
+  @override
+  String get metadataSearchPreviewPlaceholder =>
+      'Select a candidate on the left to preview metadata and cover art';
+
+  @override
+  String get metadataSearchCoverLoading => 'Loading cover...';
+
+  @override
+  String get metadataSearchCoverUnavailable =>
+      'No cover available for this candidate';
+
+  @override
+  String get metadataSearchCoverLoadFailed => 'Failed to load cover';
+
+  @override
+  String get metadataSearchCoverRetry => 'Retry';
+
+  @override
+  String get metadataSearchApplyCover => 'Also write cover';
+
+  @override
+  String get metadataSearchFieldsTitle => 'Fields to write';
+
+  @override
+  String get metadataSearchFieldEmpty => '(Empty)';
+
+  @override
+  String get metadataSearchPreservedNote =>
+      'All other tags (album artist, track number, year, genre, lyrics, etc.) stay unchanged; existing artwork is preserved if cover is unchecked.';
+
+  @override
+  String get metadataSearchApplyAction => 'Apply & Save';
+
+  @override
+  String metadataSearchAppliedSuccess(String title) {
+    return 'Online metadata saved: $title';
+  }
+
+  @override
+  String get metadataSourceItunes => 'iTunes';
+
+  @override
+  String get metadataSourceDeezer => 'Deezer';
+
+  @override
+  String get metadataSourceMusicBrainz => 'MusicBrainz';
+
+  @override
+  String get metadataSourceGdStudio => 'GD Studio';
+
+  @override
+  String get metadataSourceDisclaimerTitle => 'Online Match Notice & Credits';
+
+  @override
+  String get metadataSourceDisclaimerBody =>
+      'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, MusicBrainz / Cover Art Archive, and optional supplement GD Studio Open API (music.gdstudio.xyz / gdstudio-org/Embeat, disabled by default to respect rate limits). All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.';
 }

@@ -103,6 +103,49 @@ class AppConstants {
     milliseconds: 300,
   );
 
+  /// 单曲在线元数据匹配常量
+  static const List<MetadataSourceId> defaultMetadataSourceOrder = [
+    MetadataSourceId.netease,
+    MetadataSourceId.qq,
+    MetadataSourceId.kugou,
+    MetadataSourceId.kuwo,
+    MetadataSourceId.itunes,
+    MetadataSourceId.deezer,
+    MetadataSourceId.musicbrainz,
+    MetadataSourceId.gdstudio,
+  ];
+  static const Set<MetadataSourceId> defaultEnabledMetadataSources = {
+    MetadataSourceId.netease,
+    MetadataSourceId.qq,
+    MetadataSourceId.kugou,
+    MetadataSourceId.kuwo,
+    MetadataSourceId.itunes,
+    MetadataSourceId.deezer,
+    MetadataSourceId.musicbrainz,
+  };
+  static const int metadataSearchLimitPerSource = 8;
+  static const Duration metadataRequestTimeout = Duration(seconds: 10);
+  static const Duration metadataCoverDownloadTimeout = Duration(seconds: 12);
+  static const int metadataCoverMaxBytes = 15 * 1024 * 1024;
+  static const int metadataCoverMaxRedirects = 5;
+  static const int metadataCoverCacheMaxEntries = 12;
+  static const int metadataCoverCacheMaxTotalBytes = 24 * 1024 * 1024;
+  static const String itunesSearchEndpoint = 'https://itunes.apple.com/search';
+  static const String deezerSearchEndpoint =
+      'https://api.deezer.com/search/track';
+  static const String musicBrainzRecordingEndpoint =
+      'https://musicbrainz.org/ws/2/recording/';
+  static const String coverArtArchiveReleaseBaseUrl =
+      'https://coverartarchive.org/release/';
+  static const String musicBrainzUserAgent =
+      '$appName/$appVersion (https://github.com/ChuwuYo/Re-Music)';
+  static const Duration musicBrainzMinRequestInterval = Duration(
+    milliseconds: 1100,
+  );
+  static const String gdStudioApiEndpoint =
+      'https://music-api.gdstudio.xyz/api.php';
+  static const String gdStudioDefaultSubSource = 'tidal';
+
   /// 过滤并返回合法的歌词轨道顺序，保证始终包含原文轨道且无重复。
   static List<LyricTrackType> sanitizeLyricTrackOrder(
     Iterable<LyricTrackType>? tracks,
@@ -694,6 +737,18 @@ enum LyricTrackType { original, translation, romanization }
 
 /// Supported online lyric providers.
 enum LyricSourceId { netease, qq, lrclib, kugou, kuwo, amll }
+
+/// Supported online metadata providers for single-track manual matching.
+enum MetadataSourceId {
+  netease,
+  qq,
+  kugou,
+  kuwo,
+  itunes,
+  deezer,
+  musicbrainz,
+  gdstudio,
+}
 
 /// 歌词任务单项状态
 enum LyricItemStatus {

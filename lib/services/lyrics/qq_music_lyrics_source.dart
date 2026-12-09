@@ -24,6 +24,7 @@ class QqMusicLyricsSource extends LyricsSource {
   );
   static final RegExp _artistSplit = RegExp(r'\s*[/／、]\s*');
   static final RegExp _cdataWrap = RegExp(r'^<!\[CDATA\[([\s\S]*)\]\]>$');
+  static final RegExp _albumMidPattern = RegExp(r'^[A-Za-z0-9]+$');
 
   final http.Client _client;
   final bool _ownsClient;
@@ -132,12 +133,24 @@ class QqMusicLyricsSource extends LyricsSource {
           ? (rawAlbum['name'] ?? rawAlbum['title'])
           : null;
       final album = albumName is String ? albumName.trim() : '';
+      final rawAlbumMid = rawAlbum is Map<String, dynamic>
+          ? rawAlbum['mid']
+          : null;
+      final albumMid = rawAlbumMid is String ? rawAlbumMid.trim() : '';
+      final coverUrl =
+          albumMid.isNotEmpty && _albumMidPattern.hasMatch(albumMid)
+          ? 'https://y.gtimg.cn/music/photo_new/T002R800x800M000$albumMid.jpg'
+          : '';
       final interval = item['interval'];
       final durationMs = interval is num && interval > 0
           ? (interval * 1000).round()
           : null;
       final rawMid = item['mid'];
       final mid = rawMid is String ? rawMid.trim() : '';
+      final extra = <String, String>{
+        if (mid.isNotEmpty) 'mid': mid,
+        if (coverUrl.isNotEmpty) 'coverUrl': coverUrl,
+      };
 
       candidates.add(
         LyricCandidate(
@@ -148,7 +161,7 @@ class QqMusicLyricsSource extends LyricsSource {
           album: album,
           durationMs: durationMs,
           hasVerbatimHint: true,
-          extra: mid.isEmpty ? const {} : {'mid': mid},
+          extra: extra.isEmpty ? const {} : extra,
         ),
       );
       if (candidates.length >= limit) break;

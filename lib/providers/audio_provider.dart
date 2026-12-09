@@ -5,11 +5,30 @@ import 'package:audiotags/audiotags.dart' as at;
 import '../models/audio_file.dart';
 import '../services/cover_image_service.dart';
 import '../services/file_service.dart';
+import '../services/metadata/metadata_repository.dart';
+import '../services/metadata/metadata_source.dart';
 import '../services/metadata_service.dart';
 import 'package:path/path.dart' as p;
 import '../constants.dart';
 
 class AudioProvider extends ChangeNotifier {
+  AudioProvider({
+    MetadataRepository? metadataRepository,
+    Future<at.Tag?> Function(String path)? readExistingTag,
+  }) : _metadataRepository = metadataRepository,
+       _ownsMetadataRepository = metadataRepository == null,
+       _readExistingTag = readExistingTag ?? at.AudioTags.read;
+
+  bool _disposed = false;
+  bool _isApplyingOnlineMetadata = false;
+  ({String path, at.Tag? tag})? _preloadedExistingTag;
+  MetadataRepository? _metadataRepository;
+  final bool _ownsMetadataRepository;
+  final Future<at.Tag?> Function(String path) _readExistingTag;
+
+  MetadataRepository get _onlineMetadataRepository =>
+      _metadataRepository ??= MetadataRepository();
+
   List<AudioFile> _files = [];
   FileFilter _filter = AppConstants.defaultFileFilter;
   String _sortCriteria = AppConstants.defaultSortCriteria;
@@ -428,9 +447,19 @@ class AudioProvider extends ChangeNotifier {
       final normalizedAlbumArtist = _normalizeText(albumArtist);
 
       at.Tag? existingTags;
-      try {
-        existingTags = await at.AudioTags.read(file.path);
-      } catch (_) {}
+      final preloaded = _preloadedExistingTag;
+      if (preloaded != null && preloaded.path == file.path) {
+        existingTags = preloaded.tag;
+        _preloadedExistingTag = null;
+      } else {
+        try {
+          existingTags = await _readExistingTag(file.path);
+        } catch (_) {
+          if (await File(file.path).exists()) {
+            rethrow;
+          }
+        }
+      }
 
       final tags = at.Tag(
         title: _normalizeText(title),
@@ -511,13 +540,206 @@ class AudioProvider extends ChangeNotifier {
       }
       _sortFiles(_sortCriteria);
       _updateNewFileNames();
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     } catch (e) {
       debugPrint('Error writing metadata: $e');
       file.status = ProcessingStatus.error;
       file.errorMessage = 'metadataWriteFailed:$e';
-      notifyListeners();
+      if (!_disposed) notifyListeners();
       rethrow;
+    }
+  }
+
+  /// Formats candidate artists using a delimiter that round-trips cleanly with
+  /// [artistSplitDelimiters] instead of the filename-only [artistSeparator].
+  String formatCandidateTrackArtist(Iterable<String> artists) {
+    final unique = <String>[];
+    for (final raw in artists) {
+      final trimmed = raw.trim();
+      if (trimmed.isNotEmpty && !unique.contains(trimmed)) {
+        unique.add(trimmed);
+      }
+    }
+    if (unique.isEmpty) return '';
+    if (unique.length == 1) return unique.first;
+
+    String separator = AppConstants.internalArtistDisplaySeparator;
+    if (!_artistSplitDelimiters.contains(';') &&
+        _artistSplitDelimiters.isNotEmpty) {
+      String? chosen;
+      for (final preferred in const ['/', '／', '；', '、', ',']) {
+        if (_artistSplitDelimiters.contains(preferred)) {
+          chosen = preferred;
+          break;
+        }
+      }
+      final primary = chosen ?? _artistSplitDelimiters.first;
+      if (primary == '/') {
+        separator = ' / ';
+      } else if (primary == ',') {
+        separator = ', ';
+      } else if (primary == primary.trim() &&
+          RegExp(r'^[A-Za-z0-9]|[A-Za-z0-9]$').hasMatch(primary)) {
+        separator = ' $primary ';
+      } else {
+        separator = primary;
+      }
+    }
+    return unique.join(separator);
+  }
+
+  /// Builds the default search keyword for the single-track online match dialog.
+  String buildInitialOnlineSearchKeyword(AudioFile file) {
+    if (file.title.isNotEmpty) {
+      return [
+        file.title,
+        ...file.trackArtistParts.take(2),
+      ].where((part) => part.isNotEmpty).join(' ');
+    }
+    return p.basenameWithoutExtension(file.path).trim();
+  }
+
+  /// Builds a structured query when the file has a title tag and no custom
+  /// keyword override, or a keyword query for untagged files / manual searches.
+  MetadataSearchQuery buildOnlineSearchQuery(
+    AudioFile file, {
+    String? customKeyword,
+  }) {
+    final rawMs = file.metadata?.duration?.inMilliseconds;
+    final durationMs = (rawMs != null && rawMs > 0) ? rawMs : null;
+    final trimmedCustom = customKeyword?.trim();
+    if (trimmedCustom != null && trimmedCustom.isNotEmpty) {
+      return MetadataSearchQuery(
+        title: '',
+        durationMs: durationMs,
+        customKeyword: trimmedCustom,
+      );
+    }
+    if (file.title.isNotEmpty) {
+      return MetadataSearchQuery(
+        title: file.title,
+        artists: file.trackArtistParts,
+        album: file.album,
+        durationMs: durationMs,
+      );
+    }
+    return MetadataSearchQuery(
+      title: '',
+      durationMs: durationMs,
+      customKeyword: p.basenameWithoutExtension(file.path).trim(),
+    );
+  }
+
+  Future<MetadataSearchOutcome> searchOnlineMetadata(
+    AudioFile file, {
+    String? customKeyword,
+    Set<MetadataSourceId>? enabledSources,
+  }) {
+    final query = buildOnlineSearchQuery(file, customKeyword: customKeyword);
+    return _onlineMetadataRepository.searchAll(
+      query,
+      enabledSources: enabledSources,
+    );
+  }
+
+  Future<CoverImageData?> fetchOnlineCover(MetadataCandidate candidate) {
+    return _onlineMetadataRepository.fetchCandidateCover(candidate);
+  }
+
+  /// Applies only the selected online fields (title / trackArtist / album and
+  /// optional cover) while preserving every untouched on-disk and in-memory tag.
+  Future<bool> applyOnlineMetadata(
+    AudioFile file, {
+    String? title,
+    String? trackArtist,
+    String? album,
+    CoverImageData? cover,
+    bool updateCover = false,
+  }) async {
+    if (_disposed ||
+        _isProcessing ||
+        _isApplyingOnlineMetadata ||
+        !_files.contains(file)) {
+      return false;
+    }
+    final effectiveUpdateCover = updateCover && cover != null;
+    if (title == null &&
+        trackArtist == null &&
+        album == null &&
+        !effectiveUpdateCover) {
+      return false;
+    }
+    _isApplyingOnlineMetadata = true;
+    try {
+      if (!await File(file.path).exists()) {
+        throw PathNotFoundException(
+          file.path,
+          const OSError('File not found', 2),
+        );
+      }
+
+      final existingTags = await _readExistingTag(file.path);
+
+      if (_disposed || _isProcessing || !_files.contains(file)) {
+        return false;
+      }
+
+      final resolvedTitle = title ?? existingTags?.title ?? file.title;
+      // Prefer structured multi-value artists already parsed by MetadataService
+      // over audiotags' single-value artist getters so secondary artists are
+      // never truncated when untouched.
+      final existingTrackArtist = file.trackArtist.isNotEmpty
+          ? file.trackArtist
+          : (existingTags?.trackArtist ?? '');
+      final existingAlbumArtist = file.albumArtist.isNotEmpty
+          ? file.albumArtist
+          : (existingTags?.albumArtist ?? '');
+      final resolvedTrackArtist = trackArtist ?? existingTrackArtist;
+      final resolvedAlbumArtist = existingAlbumArtist;
+      final resolvedAlbum = album ?? existingTags?.album ?? file.album;
+      final resolvedTrackNumber =
+          (existingTags?.trackNumber ?? file.metadata?.trackNumber)
+              ?.toString() ??
+          '';
+      final resolvedTrackTotal =
+          (existingTags?.trackTotal ?? file.metadata?.trackTotal)?.toString() ??
+          '';
+      final resolvedYear =
+          (existingTags?.year ?? file.metadata?.year?.year)?.toString() ?? '';
+      final resolvedGenre =
+          existingTags?.genre ??
+          (file.metadata?.genres ?? const <String>[]).join(', ');
+
+      _preloadedExistingTag = (path: file.path, tag: existingTags);
+      try {
+        await updateMetadata(
+          file,
+          title: resolvedTitle,
+          trackArtist: resolvedTrackArtist,
+          albumArtist: resolvedAlbumArtist,
+          album: resolvedAlbum,
+          trackNumber: resolvedTrackNumber,
+          trackTotal: resolvedTrackTotal,
+          year: resolvedYear,
+          genre: resolvedGenre,
+          comment: file.comment ?? '',
+          discNumber: existingTags?.discNumber ?? file.discNumber,
+          discTotal: existingTags?.discTotal ?? file.discTotal,
+          bpm: existingTags?.bpm ?? file.bpm,
+          lyrics: existingTags?.lyrics ?? file.lyrics,
+          composer: file.composer,
+          lyricist: file.lyricist,
+          publisher: file.publisher,
+          customTags: file.customTags,
+          updateCover: effectiveUpdateCover,
+          cover: effectiveUpdateCover ? cover : null,
+        );
+      } finally {
+        _preloadedExistingTag = null;
+      }
+      return true;
+    } finally {
+      _isApplyingOnlineMetadata = false;
     }
   }
 
@@ -801,5 +1023,14 @@ class AudioProvider extends ChangeNotifier {
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_ownsMetadataRepository) {
+      _metadataRepository?.close();
+    }
+    super.dispose();
   }
 }

@@ -2359,6 +2359,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Original'**
   String get coverCompressionUnlimited;
+
+  /// No description provided for @metadataOnlineMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Online metadata match'**
+  String get metadataOnlineMatch;
+
+  /// No description provided for @metadataSearchDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Online Metadata Match'**
+  String get metadataSearchDialogTitle;
+
+  /// No description provided for @metadataSearchKeywordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter title, artist, or album keywords'**
+  String get metadataSearchKeywordHint;
+
+  /// No description provided for @metadataSearchSourcesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources'**
+  String get metadataSearchSourcesLabel;
+
+  /// No description provided for @metadataSearchSourceKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one metadata source enabled'**
+  String get metadataSearchSourceKeepOne;
+
+  /// No description provided for @metadataSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching metadata candidates found'**
+  String get metadataSearchEmpty;
+
+  /// No description provided for @metadataSearchAllFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'All selected sources failed. Check your network and try again'**
+  String get metadataSearchAllFailed;
+
+  /// No description provided for @metadataSearchPartialFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some sources failed ({failed}/{total})'**
+  String metadataSearchPartialFailed(int failed, int total);
+
+  /// No description provided for @metadataSearchPreviewPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a candidate on the left to preview metadata and cover art'**
+  String get metadataSearchPreviewPlaceholder;
+
+  /// No description provided for @metadataSearchCoverLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading cover...'**
+  String get metadataSearchCoverLoading;
+
+  /// No description provided for @metadataSearchCoverUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No cover available for this candidate'**
+  String get metadataSearchCoverUnavailable;
+
+  /// No description provided for @metadataSearchCoverLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load cover'**
+  String get metadataSearchCoverLoadFailed;
+
+  /// No description provided for @metadataSearchCoverRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get metadataSearchCoverRetry;
+
+  /// No description provided for @metadataSearchApplyCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Also write cover'**
+  String get metadataSearchApplyCover;
+
+  /// No description provided for @metadataSearchFieldsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields to write'**
+  String get metadataSearchFieldsTitle;
+
+  /// No description provided for @metadataSearchFieldEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'(Empty)'**
+  String get metadataSearchFieldEmpty;
+
+  /// No description provided for @metadataSearchPreservedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'All other tags (album artist, track number, year, genre, lyrics, etc.) stay unchanged; existing artwork is preserved if cover is unchecked.'**
+  String get metadataSearchPreservedNote;
+
+  /// No description provided for @metadataSearchApplyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply & Save'**
+  String get metadataSearchApplyAction;
+
+  /// No description provided for @metadataSearchAppliedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Online metadata saved: {title}'**
+  String metadataSearchAppliedSuccess(String title);
+
+  /// No description provided for @metadataSourceItunes.
+  ///
+  /// In en, this message translates to:
+  /// **'iTunes'**
+  String get metadataSourceItunes;
+
+  /// No description provided for @metadataSourceDeezer.
+  ///
+  /// In en, this message translates to:
+  /// **'Deezer'**
+  String get metadataSourceDeezer;
+
+  /// No description provided for @metadataSourceMusicBrainz.
+  ///
+  /// In en, this message translates to:
+  /// **'MusicBrainz'**
+  String get metadataSourceMusicBrainz;
+
+  /// No description provided for @metadataSourceGdStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'GD Studio'**
+  String get metadataSourceGdStudio;
+
+  /// No description provided for @metadataSourceDisclaimerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Online Match Notice & Credits'**
+  String get metadataSourceDisclaimerTitle;
+
+  /// No description provided for @metadataSourceDisclaimerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, MusicBrainz / Cover Art Archive, and optional supplement GD Studio Open API (music.gdstudio.xyz / gdstudio-org/Embeat, disabled by default to respect rate limits). All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.'**
+  String get metadataSourceDisclaimerBody;
 }
 
 class _AppLocalizationsDelegate

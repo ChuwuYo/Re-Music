@@ -91,6 +91,10 @@ class NeteaseLyricsSource extends LyricsSource {
           ? rawAlbum['name']
           : null;
       final album = albumName is String ? albumName.trim() : '';
+      final rawPicUrl = rawAlbum is Map<String, dynamic>
+          ? rawAlbum['picUrl']
+          : null;
+      final coverUrl = _normalizeCoverUrl(rawPicUrl);
       final durationNum = item['dt'] ?? item['duration'];
       final durationMs = durationNum is num ? durationNum.round() : null;
 
@@ -103,11 +107,22 @@ class NeteaseLyricsSource extends LyricsSource {
           album: album,
           durationMs: durationMs,
           hasVerbatimHint: true,
+          extra: coverUrl.isEmpty ? const {} : {'coverUrl': coverUrl},
         ),
       );
       if (candidates.length >= limit) break;
     }
     return candidates;
+  }
+
+  static String _normalizeCoverUrl(Object? raw) {
+    if (raw is! String) return '';
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('http://')) {
+      return 'https://${trimmed.substring(7)}';
+    }
+    return trimmed.startsWith('https://') ? trimmed : '';
   }
 
   @override

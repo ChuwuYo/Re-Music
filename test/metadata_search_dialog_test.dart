@@ -1,0 +1,839 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:audiotags/audiotags.dart' as at;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/l10n/app_localizations.dart';
+import 'package:bragimint/models/audio_file.dart';
+import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/services/cover_image_service.dart';
+import 'package:bragimint/services/metadata/metadata_source.dart';
+import 'package:bragimint/widgets/home/file_list_item.dart';
+import 'package:bragimint/widgets/metadata/metadata_search_dialog.dart';
+
+// Valid 1x1 RGB PNG fixture.
+final Uint8List _samplePng = Uint8List.fromList([
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x02,
+  0x00,
+  0x00,
+  0x00,
+  0x90,
+  0x77,
+  0x53,
+  0xDE,
+  0x00,
+  0x00,
+  0x00,
+  0x0C,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0xF8,
+  0xCF,
+  0xC0,
+  0x00,
+  0x00,
+  0x03,
+  0x01,
+  0x01,
+  0x00,
+  0x18,
+  0xDD,
+  0x8D,
+  0xB0,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
+]);
+
+class _CapturedUpdate {
+  const _CapturedUpdate({
+    required this.title,
+    required this.trackArtist,
+    required this.albumArtist,
+    required this.album,
+    required this.trackNumber,
+    required this.trackTotal,
+    required this.year,
+    required this.genre,
+    required this.comment,
+    required this.discNumber,
+    required this.discTotal,
+    required this.bpm,
+    required this.lyrics,
+    required this.composer,
+    required this.lyricist,
+    required this.publisher,
+    required this.customTags,
+    required this.updateCover,
+    required this.cover,
+  });
+
+  final String title;
+  final String trackArtist;
+  final String albumArtist;
+  final String album;
+  final String trackNumber;
+  final String trackTotal;
+  final String year;
+  final String genre;
+  final String comment;
+  final int? discNumber;
+  final int? discTotal;
+  final double? bpm;
+  final String? lyrics;
+  final String? composer;
+  final String? lyricist;
+  final String? publisher;
+  final Map<String, String>? customTags;
+  final bool updateCover;
+  final CoverImageData? cover;
+}
+
+class _FakeOnlineAudioProvider extends AudioProvider {
+  _FakeOnlineAudioProvider({
+    super.readExistingTag,
+    this.onSearch,
+    this.onFetchCover,
+    this.onApply,
+    List<AudioFile>? initialFiles,
+  }) : _injectedFiles = initialFiles;
+
+  final List<AudioFile>? _injectedFiles;
+  final Future<MetadataSearchOutcome> Function(
+    AudioFile file,
+    String? customKeyword,
+    Set<MetadataSourceId>? enabledSources,
+  )?
+  onSearch;
+  final Future<CoverImageData?> Function(MetadataCandidate candidate)?
+  onFetchCover;
+  final Future<bool> Function(
+    AudioFile file, {
+    String? title,
+    String? trackArtist,
+    String? album,
+    CoverImageData? cover,
+    bool updateCover,
+  })?
+  onApply;
+
+  final List<Set<MetadataSourceId>> searchCalls = [];
+  _CapturedUpdate? lastCapturedUpdate;
+  int updateCallCount = 0;
+
+  @override
+  List<AudioFile> get files => _injectedFiles ?? super.files;
+
+  @override
+  Future<MetadataSearchOutcome> searchOnlineMetadata(
+    AudioFile file, {
+    String? customKeyword,
+    Set<MetadataSourceId>? enabledSources,
+  }) {
+    if (enabledSources != null) {
+      searchCalls.add(Set<MetadataSourceId>.from(enabledSources));
+    }
+    if (onSearch != null) {
+      return onSearch!(file, customKeyword, enabledSources);
+    }
+    return Future.value(
+      const MetadataSearchOutcome(
+        results: [],
+        totalSourceCount: 1,
+        failedSourceCount: 0,
+      ),
+    );
+  }
+
+  @override
+  Future<CoverImageData?> fetchOnlineCover(MetadataCandidate candidate) {
+    if (onFetchCover != null) {
+      return onFetchCover!(candidate);
+    }
+    return Future.value(CoverImageService.inspectBytes(_samplePng));
+  }
+
+  @override
+  Future<bool> applyOnlineMetadata(
+    AudioFile file, {
+    String? title,
+    String? trackArtist,
+    String? album,
+    CoverImageData? cover,
+    bool updateCover = false,
+  }) {
+    if (onApply != null) {
+      return onApply!(
+        file,
+        title: title,
+        trackArtist: trackArtist,
+        album: album,
+        cover: cover,
+        updateCover: updateCover,
+      );
+    }
+    return super.applyOnlineMetadata(
+      file,
+      title: title,
+      trackArtist: trackArtist,
+      album: album,
+      cover: cover,
+      updateCover: updateCover,
+    );
+  }
+
+  @override
+  Future<void> updateMetadata(
+    AudioFile file, {
+    required String title,
+    required String trackArtist,
+    required String albumArtist,
+    required String album,
+    required String trackNumber,
+    required String trackTotal,
+    required String year,
+    required String genre,
+    required String comment,
+    String? language,
+    int? discNumber,
+    int? discTotal,
+    double? bpm,
+    String? lyrics,
+    String? composer,
+    String? lyricist,
+    String? publisher,
+    Map<String, String>? customTags,
+    bool updateCover = false,
+    CoverImageData? cover,
+  }) async {
+    updateCallCount++;
+    lastCapturedUpdate = _CapturedUpdate(
+      title: title,
+      trackArtist: trackArtist,
+      albumArtist: albumArtist,
+      album: album,
+      trackNumber: trackNumber,
+      trackTotal: trackTotal,
+      year: year,
+      genre: genre,
+      comment: comment,
+      discNumber: discNumber,
+      discTotal: discTotal,
+      bpm: bpm,
+      lyrics: lyrics,
+      composer: composer,
+      lyricist: lyricist,
+      publisher: publisher,
+      customTags: customTags,
+      updateCover: updateCover,
+      cover: cover,
+    );
+  }
+}
+
+AudioFile _createTestFile(
+  String path, {
+  String title = 'Old Title',
+  String artist = 'Old Artist',
+  String album = 'Old Album',
+  String albumArtist = 'Album Artist',
+  Duration? duration = const Duration(seconds: 210),
+  ProcessingStatus status = ProcessingStatus.success,
+  String? errorMessage,
+}) {
+  final metadata = AudioMetadata(file: File(path))
+    ..title = title
+    ..artist = artist
+    ..album = album
+    ..trackNumber = 3
+    ..trackTotal = 12
+    ..year = DateTime(2020)
+    ..genres = ['Pop']
+    ..duration = duration;
+  return AudioFile(
+    path: path,
+    extension: '.flac',
+    size: 1024,
+    modified: DateTime(2025, 1, 1),
+    metadata: metadata,
+    tagTrackArtist: artist,
+    tagAlbumArtist: albumArtist,
+    comment: 'keep comment',
+    discNumber: 1,
+    discTotal: 2,
+    bpm: 120.5,
+    lyrics: '[00:01.00]keep lyrics',
+    composer: 'Composer A',
+    lyricist: 'Lyricist B',
+    publisher: 'Publisher C',
+    customTags: {'ISRC': 'US1234567890'},
+    status: status,
+    errorMessage: errorMessage,
+  );
+}
+
+Widget _wrapWithApp(
+  Widget child, {
+  required AudioProvider provider,
+  Locale locale = const Locale('zh'),
+}) {
+  return ChangeNotifierProvider<AudioProvider>.value(
+    value: provider,
+    child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: child),
+    ),
+  );
+}
+
+void main() {
+  group('AudioProvider online metadata invariants', () {
+    test(
+      'formatCandidateTrackArtist uses round-trip split delimiter, never filename separator',
+      () {
+        final provider = AudioProvider();
+        addTearDown(provider.dispose);
+
+        // Default artistSeparator is '_' for filenames, but tag writeback uses '; '.
+        expect(provider.artistSeparator, '_');
+        expect(
+          provider.formatCandidateTrackArtist(['Jay Chou', 'A-Mei']),
+          'Jay Chou; A-Mei',
+        );
+
+        // If user removes ';' from split delimiters and leaves '/', adapt to ' / '.
+        provider.setArtistSplitDelimiters(['/']);
+        expect(
+          provider.formatCandidateTrackArtist(['Jay Chou', 'A-Mei']),
+          'Jay Chou / A-Mei',
+        );
+
+        // Alphanumeric delimiters are space-padded so ArtistNameService splits them back.
+        provider.setArtistSplitDelimiters(['feat.']);
+        expect(
+          provider.formatCandidateTrackArtist(['Jay Chou', 'A-Mei']),
+          'Jay Chou feat. A-Mei',
+        );
+
+        // Punctuation delimiters are preferred over alphanumeric delimiters.
+        provider.setArtistSplitDelimiters(['feat.', '/']);
+        expect(
+          provider.formatCandidateTrackArtist(['Jay Chou', 'A-Mei']),
+          'Jay Chou / A-Mei',
+        );
+      },
+    );
+
+    test(
+      'buildInitialOnlineSearchKeyword and buildOnlineSearchQuery handle tagged and untagged files',
+      () {
+        final provider = AudioProvider();
+        addTearDown(provider.dispose);
+
+        final tagged = _createTestFile(
+          'C:/music/01.flac',
+          title: '晴天',
+          artist: '周杰伦',
+          album: '叶惠美',
+        );
+        expect(provider.buildInitialOnlineSearchKeyword(tagged), '晴天 周杰伦');
+        final structured = provider.buildOnlineSearchQuery(tagged);
+        expect(structured.hasStructuredMetadata, isTrue);
+        expect(structured.title, '晴天');
+        expect(structured.artists, ['周杰伦']);
+        expect(structured.durationMs, 210000);
+
+        final untagged = _createTestFile(
+          'C:/music/周杰伦 - 晴天.flac',
+          title: '',
+          artist: '',
+          album: '',
+        );
+        expect(provider.buildInitialOnlineSearchKeyword(untagged), '周杰伦 - 晴天');
+        final filenameQuery = provider.buildOnlineSearchQuery(untagged);
+        expect(filenameQuery.hasStructuredMetadata, isFalse);
+        expect(filenameQuery.isCustomKeyword, isTrue);
+        expect(filenameQuery.keyword, '周杰伦 - 晴天');
+      },
+    );
+
+    test(
+      'applyOnlineMetadata preserves untouched fields and refuses cover wipe on read error',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('bragimint_om_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final audioPath = '${tempDir.path}${Platform.pathSeparator}song.flac';
+        await File(audioPath).writeAsBytes(const [0, 1, 2, 3]);
+
+        final file = _createTestFile(audioPath);
+
+        // When AudioTags.read throws and updateCover is false, fail loudly instead of wiping cover.
+        final failingReadProvider = _FakeOnlineAudioProvider(
+          readExistingTag: (_) => throw const FileSystemException('locked'),
+        );
+        addTearDown(failingReadProvider.dispose);
+        // Add directly via files list? Use addFiles or inspect behavior:
+        // Note: applyOnlineMetadata checks internal `_files.contains(file)`.
+        await failingReadProvider.addFiles([audioPath]);
+        final trackedFile = failingReadProvider.files.isNotEmpty
+            ? failingReadProvider.files.first
+            : file;
+
+        await expectLater(
+          failingReadProvider.applyOnlineMetadata(
+            trackedFile,
+            title: 'New Title',
+            updateCover: false,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(failingReadProvider.updateCallCount, 0);
+
+        // When existing tag reads cleanly, untouched fields are preserved verbatim.
+        final existingDiskTag = at.Tag(
+          title: 'Disk Title',
+          trackArtist: 'Disk Artist',
+          albumArtist: 'Disk Album Artist',
+          album: 'Disk Album',
+          trackNumber: 7,
+          trackTotal: 14,
+          discNumber: 2,
+          discTotal: 3,
+          year: 2023,
+          genre: 'Jazz',
+          bpm: 98.5,
+          lyrics: '[00:02.00]disk lyrics',
+          pictures: const [],
+        );
+        final okProvider = _FakeOnlineAudioProvider(
+          readExistingTag: (_) async => existingDiskTag,
+        );
+        addTearDown(okProvider.dispose);
+        await okProvider.addFiles([audioPath]);
+        final okFile = okProvider.files.first
+          ..rawTagTrackArtists = ['Multi Artist 1', 'Multi Artist 2']
+          ..rawTagAlbumArtists = ['Album Artist 1', 'Album Artist 2']
+          ..comment = 'Session Comment'
+          ..composer = 'Comp'
+          ..lyricist = 'Lyr'
+          ..publisher = 'Pub'
+          ..customTags = {'TAG1': 'VAL1'};
+
+        // Passing updateCover: true with cover: null must NOT wipe cover.
+        final noOp = await okProvider.applyOnlineMetadata(
+          okFile,
+          updateCover: true,
+          cover: null,
+        );
+        expect(noOp, isFalse);
+        expect(okProvider.updateCallCount, 0);
+
+        // Title-only write preserves multi-value trackArtist AND albumArtist
+        // even though audiotags' existingDiskTag returned single-value strings.
+        final applied = await okProvider.applyOnlineMetadata(
+          okFile,
+          title: 'Matched Title',
+          trackArtist: null,
+          album: null, // Unchecked -> preserve disk album!
+          updateCover: false,
+        );
+        expect(applied, isTrue);
+        final captured = okProvider.lastCapturedUpdate!;
+        expect(captured.title, 'Matched Title');
+        expect(captured.trackArtist, 'Multi Artist 1; Multi Artist 2');
+        expect(captured.album, 'Disk Album');
+        expect(captured.albumArtist, 'Album Artist 1; Album Artist 2');
+        expect(captured.trackNumber, '7');
+        expect(captured.trackTotal, '14');
+        expect(captured.discNumber, 2);
+        expect(captured.discTotal, 3);
+        expect(captured.year, '2023');
+        expect(captured.genre, 'Jazz');
+        expect(captured.bpm, 98.5);
+        expect(captured.lyrics, '[00:02.00]disk lyrics');
+        expect(captured.comment, 'Session Comment');
+        expect(captured.composer, 'Comp');
+        expect(captured.lyricist, 'Lyr');
+        expect(captured.publisher, 'Pub');
+        expect(captured.customTags, {'TAG1': 'VAL1'});
+        expect(captured.updateCover, isFalse);
+        expect(captured.cover, isNull);
+
+        // Concurrent applyOnlineMetadata calls do not interleave.
+        final slowRead = Completer<at.Tag?>();
+        final slowProvider = _FakeOnlineAudioProvider(
+          readExistingTag: (_) => slowRead.future,
+        );
+        addTearDown(slowProvider.dispose);
+        await slowProvider.addFiles([audioPath]);
+        final slowFile = slowProvider.files.first;
+
+        final firstCall = slowProvider.applyOnlineMetadata(
+          slowFile,
+          title: 'First',
+        );
+        final secondCall = slowProvider.applyOnlineMetadata(
+          slowFile,
+          title: 'Second',
+        );
+        expect(await secondCall, isFalse);
+        slowRead.complete(existingDiskTag);
+        expect(await firstCall, isTrue);
+        expect(slowProvider.updateCallCount, 1);
+        expect(slowProvider.lastCapturedUpdate!.title, 'First');
+      },
+    );
+  });
+
+  group('FileListItem entry symmetry', () {
+    testWidgets(
+      'renders Edit Tags, Online Match, and Remove buttons in both normal and error states',
+      (tester) async {
+        final normalFile = _createTestFile('C:/music/normal.flac');
+        final errorFile = _createTestFile(
+          'C:/music/error.flac',
+          status: ProcessingStatus.error,
+          errorMessage: 'renameFailed',
+        );
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [normalFile, errorFile],
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            Column(
+              children: [
+                FileListItem(file: normalFile),
+                FileListItem(file: errorFile),
+              ],
+            ),
+            provider: provider,
+          ),
+        );
+
+        expect(find.byIcon(Icons.edit_note_outlined), findsNWidgets(2));
+        expect(find.byIcon(Icons.search), findsNWidgets(2));
+        expect(find.byIcon(Icons.close), findsNWidgets(2));
+      },
+    );
+  });
+
+  group('MetadataSearchDialog flows', () {
+    testWidgets(
+      'auto-searches, respects user unchecking cover while loading, filters client-side, and applies',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/demo.flac');
+        final coverCompleter = Completer<CoverImageData?>();
+
+        const neteaseCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.netease,
+          id: 'n1',
+          title: 'Matched Song',
+          artists: ['Artist A', 'Artist B'],
+          album: 'Matched Album',
+          durationMs: 210000,
+          coverUrl: 'https://example.com/n1.png',
+        );
+        const itunesCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.itunes,
+          id: 'i1',
+          title: 'iTunes Song',
+          artists: ['Artist A'],
+          album: 'iTunes Album',
+          durationMs: 210000,
+          coverUrl: 'https://example.com/i1.png',
+        );
+        const gdCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.gdstudio,
+          id: 'g1',
+          title: 'GD Studio Song',
+          artists: ['Artist GD'],
+          album: 'GD Album',
+          extra: {'picId': 'p1', 'gdSource': 'tidal'},
+        );
+
+        String? appliedTitle;
+        String? appliedArtist;
+        String? appliedAlbum;
+        bool? appliedUpdateCover;
+
+        final provider = _FakeOnlineAudioProvider(
+          onSearch: (_, _, sources) async {
+            final set = sources ?? const {};
+            final results = <MetadataMatchResult>[
+              if (set.contains(MetadataSourceId.netease))
+                const MetadataMatchResult(
+                  candidate: neteaseCandidate,
+                  score: 0.96,
+                ),
+              if (set.contains(MetadataSourceId.itunes))
+                const MetadataMatchResult(
+                  candidate: itunesCandidate,
+                  score: 0.85,
+                ),
+              if (set.contains(MetadataSourceId.gdstudio))
+                const MetadataMatchResult(candidate: gdCandidate, score: 0.90),
+            ];
+            return MetadataSearchOutcome(
+              results: results,
+              totalSourceCount: set.length,
+              failedSourceCount: 0,
+            );
+          },
+          onFetchCover: (candidate) {
+            if (candidate.id == 'n1') return coverCompleter.future;
+            return Future.value(CoverImageService.inspectBytes(_samplePng));
+          },
+          onApply:
+              (
+                _, {
+                String? title,
+                String? trackArtist,
+                String? album,
+                CoverImageData? cover,
+                bool updateCover = false,
+              }) async {
+                appliedTitle = title;
+                appliedArtist = trackArtist;
+                appliedAlbum = album;
+                appliedUpdateCover = updateCover;
+                return true;
+              },
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        // Pump initial search (cover for n1 is still pending).
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('Matched Song'), findsWidgets);
+        expect(find.text('iTunes Song'), findsOneWidget);
+        expect(find.text('GD Studio Song'), findsNothing);
+
+        // Apply must stay disabled while cover is still loading and checked.
+        final applyButtonWhileLoading = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, '应用并保存'),
+        );
+        expect(applyButtonWhileLoading.onPressed, isNull);
+
+        // User unchecks "同时写入封面" while cover is still loading -> Apply enables!
+        await tester.tap(find.text('同时写入封面'));
+        await tester.pump();
+
+        final applyButtonAfterUncheck = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, '应用并保存'),
+        );
+        expect(applyButtonAfterUncheck.onPressed, isNotNull);
+
+        // Now complete cover download — user's uncheck MUST remain respected!
+        coverCompleter.complete(CoverImageService.inspectBytes(_samplePng));
+        await tester.pumpAndSettle();
+
+        final coverCheckbox = tester.widget<CheckboxListTile>(
+          find.byType(CheckboxListTile),
+        );
+        expect(coverCheckbox.value, isFalse);
+
+        // Toggling NetEase OFF filters client-side with ZERO extra search calls
+        // and switches selection automatically to iTunes candidate.
+        final callsBeforeToggleOff = provider.searchCalls.length;
+        await tester.tap(find.widgetWithText(FilterChip, '网易云音乐'));
+        await tester.pumpAndSettle();
+        expect(provider.searchCalls.length, callsBeforeToggleOff);
+        expect(find.text('Matched Song'), findsNothing);
+        expect(find.text('iTunes Song'), findsWidgets);
+
+        // Toggling GD 音乐台 ON incrementally fetches ONLY gdstudio.
+        await tester.tap(find.widgetWithText(FilterChip, 'GD 音乐台'));
+        await tester.pumpAndSettle();
+        expect(provider.searchCalls.length, callsBeforeToggleOff + 1);
+        expect(provider.searchCalls.last, {MetadataSourceId.gdstudio});
+        expect(find.text('GD Studio Song'), findsOneWidget);
+
+        // Apply selected candidate (iTunes Song) with cover still unchecked.
+        await tester.tap(find.text('应用并保存'));
+        await tester.pumpAndSettle();
+
+        expect(appliedTitle, 'iTunes Song');
+        expect(appliedArtist, 'Artist A');
+        expect(appliedAlbum, 'iTunes Album');
+        expect(appliedUpdateCover, isFalse);
+      },
+    );
+
+    testWidgets(
+      'shows all-failed state and stays overflow-free at narrow 600px English viewport',
+      (tester) async {
+        tester.view.physicalSize = const Size(640, 620);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/narrow.flac');
+        final provider = _FakeOnlineAudioProvider(
+          onSearch: (_, _, sources) async => MetadataSearchOutcome(
+            results: const [],
+            totalSourceCount: sources?.length ?? 1,
+            failedSourceCount: sources?.length ?? 1,
+          ),
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MetadataSearchDialog(file: file),
+            provider: provider,
+            locale: const Locale('en'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'All selected sources failed. Check your network and try again',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'preserves user candidate selection when a slower source finishes later',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/slow_source.flac');
+        final slowCompleter = Completer<MetadataSearchOutcome>();
+
+        const fastCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.netease,
+          id: 'fast',
+          title: 'Fast Pick',
+          artists: ['Artist Fast'],
+          album: 'Fast Album',
+        );
+        const slowCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.musicbrainz,
+          id: 'slow',
+          title: 'Slow Top Score',
+          artists: ['Artist Slow'],
+          album: 'Slow Album',
+        );
+
+        final provider = _FakeOnlineAudioProvider(
+          onSearch: (_, _, sources) {
+            final set = sources ?? const {};
+            if (set.contains(MetadataSourceId.musicbrainz)) {
+              return slowCompleter.future;
+            }
+            if (set.contains(MetadataSourceId.netease)) {
+              return Future.value(
+                const MetadataSearchOutcome(
+                  results: [
+                    MetadataMatchResult(candidate: fastCandidate, score: 0.75),
+                  ],
+                  totalSourceCount: 1,
+                  failedSourceCount: 0,
+                ),
+              );
+            }
+            return Future.value(
+              const MetadataSearchOutcome(
+                results: [],
+                totalSourceCount: 1,
+                failedSourceCount: 0,
+              ),
+            );
+          },
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // User selects the fast candidate while MusicBrainz is still pending.
+        await tester.tap(find.text('Fast Pick'));
+        await tester.pump();
+        expect(find.textContaining('Fast Album'), findsWidgets);
+
+        // Now MusicBrainz returns a higher-scoring candidate; user's selection must NOT jump!
+        slowCompleter.complete(
+          const MetadataSearchOutcome(
+            results: [
+              MetadataMatchResult(candidate: slowCandidate, score: 0.99),
+            ],
+            totalSourceCount: 1,
+            failedSourceCount: 0,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Slow Top Score'), findsOneWidget);
+        expect(find.textContaining('Old Album → Fast Album'), findsOneWidget);
+      },
+    );
+  });
+}

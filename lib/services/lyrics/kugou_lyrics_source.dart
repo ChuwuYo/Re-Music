@@ -12,9 +12,11 @@ class KugouLyricsSource extends LyricsSource {
   KugouLyricsSource({
     http.Client? client,
     Duration timeout = AppConstants.lyricRequestTimeout,
+    bool allowLyricFallback = true,
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
-       _timeout = timeout;
+       _timeout = timeout,
+       _allowLyricFallback = allowLyricFallback;
 
   static final Uri _songSearchUri = Uri.parse(
     'http://mobilecdn.kugou.com/api/v3/search/song',
@@ -30,6 +32,7 @@ class KugouLyricsSource extends LyricsSource {
   final http.Client _client;
   final bool _ownsClient;
   final Duration _timeout;
+  final bool _allowLyricFallback;
 
   @override
   LyricSourceId get id => LyricSourceId.kugou;
@@ -52,6 +55,10 @@ class KugouLyricsSource extends LyricsSource {
     if (keyword.isEmpty || limit <= 0) {
       return (candidates: const <LyricCandidate>[], issue: null);
     }
+    if (!_allowLyricFallback) {
+      final primary = await _searchSongs(keyword, limit, throwOnError: true);
+      return (candidates: primary, issue: null);
+    }
     try {
       final primary = await _searchSongs(keyword, limit);
       if (primary.isNotEmpty) {
@@ -63,25 +70,36 @@ class KugouLyricsSource extends LyricsSource {
     return _searchLyrics(keyword, query.durationMs, limit);
   }
 
-  Future<List<LyricCandidate>> _searchSongs(String keyword, int limit) async {
-    final response = await _client
-        .get(
-          _songSearchUri.replace(
-            queryParameters: {
-              'format': 'json',
-              'keyword': keyword,
-              'page': '1',
-              'pagesize': '$limit',
-              'showtype': '1',
-            },
-          ),
-        )
-        .timeout(_timeout);
+  Future<List<LyricCandidate>> _searchSongs(
+    String keyword,
+    int limit, {
+    bool throwOnError = false,
+  }) async {
+    final uri = _songSearchUri.replace(
+      queryParameters: {
+        'format': 'json',
+        'keyword': keyword,
+        'page': '1',
+        'pagesize': '$limit',
+        'showtype': '1',
+      },
+    );
+    final response = await _client.get(uri).timeout(_timeout);
     if (response.statusCode != 200) {
+      if (throwOnError) {
+        throw LyricSourceHttpException(
+          response.statusCode,
+          'Kugou song search HTTP ${response.statusCode}',
+          uri,
+        );
+      }
       return const [];
     }
     final decoded = _tryDecodeJsonMap(response.bodyBytes);
     if (decoded == null) {
+      if (throwOnError) {
+        throw const FormatException('Kugou song search returned invalid JSON');
+      }
       return const [];
     }
     final errcode = decoded['errcode'];
@@ -113,6 +131,7 @@ class KugouLyricsSource extends LyricsSource {
           .map((artist) => artist.trim())
           .where((artist) => artist.isNotEmpty)
           .toList();
+      final coverUrl = _extractCoverUrl(item);
       candidates.add(
         LyricCandidate(
           sourceId: id,
@@ -128,12 +147,27 @@ class KugouLyricsSource extends LyricsSource {
             if (hash.isNotEmpty) 'hash': hash,
             if (albumAudioId.isNotEmpty) 'album_audio_id': albumAudioId,
             if (audioId.isNotEmpty) 'audio_id': audioId,
+            if (coverUrl.isNotEmpty) 'coverUrl': coverUrl,
           },
         ),
       );
       if (candidates.length >= limit) break;
     }
     return candidates;
+  }
+
+  static String _extractCoverUrl(Map<String, dynamic> item) {
+    final transParam = item['trans_param'];
+    final unionCover = transParam is Map<String, dynamic>
+        ? _string(transParam['union_cover'])
+        : '';
+    final raw = unionCover.isNotEmpty ? unionCover : _string(item['img']);
+    if (raw.isEmpty) return '';
+    final sized = raw.replaceAll('{size}', '480');
+    if (sized.startsWith('http://')) {
+      return 'https://${sized.substring(7)}';
+    }
+    return sized.startsWith('https://') ? sized : '';
   }
 
   Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>

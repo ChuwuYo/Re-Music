@@ -103,6 +103,7 @@ class KuwoLyricsSource extends LyricsSource {
       final recordId = rid.replaceFirst(RegExp(r'^MUSIC_'), '');
       final title = _unescape(_string(item['SONGNAME']));
       if (recordId.isEmpty || title.isEmpty) continue;
+      final cover = _extractCoverUrls(item);
       results.add(
         LyricCandidate(
           sourceId: id,
@@ -116,12 +117,48 @@ class KuwoLyricsSource extends LyricsSource {
           album: _unescape(_string(item['ALBUM'])),
           durationMs: _durationMs(item['DURATION']),
           hasVerbatimHint: true,
-          extra: {'rid': rid},
+          extra: {
+            'rid': rid,
+            if (cover.primary.isNotEmpty) 'coverUrl': cover.primary,
+            if (cover.fallback.isNotEmpty) 'coverFallbackUrl': cover.fallback,
+          },
         ),
       );
       if (results.length >= limit) break;
     }
     return (candidates: results, issue: null);
+  }
+
+  static ({String primary, String fallback}) _extractCoverUrls(
+    Map<String, dynamic> item,
+  ) {
+    final short = _unescape(_string(item['web_albumpic_short']));
+    if (short.isNotEmpty) {
+      if (short.startsWith('http://') || short.startsWith('https://')) {
+        return (primary: _upgradeHttps(short), fallback: '');
+      }
+      final cleaned = short.startsWith('/') ? short.substring(1) : short;
+      final base = 'https://img4.kuwo.cn/star/albumcover/';
+      if (cleaned.startsWith('120/')) {
+        return (
+          primary: '${base}500/${cleaned.substring(4)}',
+          fallback: '$base$cleaned',
+        );
+      }
+      return (primary: '$base$cleaned', fallback: '');
+    }
+    final mvPic = _unescape(_string(item['hts_MVPIC']));
+    if (mvPic.startsWith('http://') || mvPic.startsWith('https://')) {
+      return (primary: _upgradeHttps(mvPic), fallback: '');
+    }
+    return (primary: '', fallback: '');
+  }
+
+  static String _upgradeHttps(String url) {
+    if (url.startsWith('http://')) {
+      return 'https://${url.substring(7)}';
+    }
+    return url;
   }
 
   @override

@@ -640,6 +640,48 @@
   "coverCompressionSettingsHelp": "在编辑标签的「封面」页执行快速压缩时默认重编码为 JPEG，保持宽高比且不改动音频数据。",
   "coverCompressionQuality": "JPEG 质量",
   "coverCompressionMaxDimension": "最大边长",
-  "coverCompressionUnlimited": "原尺寸"
+  "coverCompressionUnlimited": "原尺寸",
+  "metadataOnlineMatch": "在线匹配元数据",
+  "metadataSearchDialogTitle": "单曲在线匹配元数据",
+  "metadataSearchKeywordHint": "输入标题、艺术家或专辑关键词",
+  "metadataSearchSourcesLabel": "搜索来源",
+  "metadataSearchSourceKeepOne": "至少保留一个元数据来源",
+  "metadataSearchEmpty": "未找到匹配的元数据候选",
+  "metadataSearchAllFailed": "所有已选来源均请求失败，请检查网络后重试",
+  "metadataSearchPartialFailed": "部分来源请求失败（{failed}/{total}）",
+  "@metadataSearchPartialFailed": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "metadataSearchPreviewPlaceholder": "请从左侧选择一条候选结果以预览元数据与封面",
+  "metadataSearchCoverLoading": "正在加载封面...",
+  "metadataSearchCoverUnavailable": "此候选暂无可用封面",
+  "metadataSearchCoverLoadFailed": "封面加载失败",
+  "metadataSearchCoverRetry": "重试",
+  "metadataSearchApplyCover": "同时写入封面",
+  "metadataSearchFieldsTitle": "将写入的标签字段",
+  "metadataSearchFieldEmpty": "（空）",
+  "metadataSearchPreservedNote": "其余标签（专辑艺术家、音轨号、年份、流派、歌词等）将保持不变；未勾选封面时保留原内嵌封面。",
+  "metadataSearchApplyAction": "应用并保存",
+  "metadataSearchAppliedSuccess": "已写入在线元数据：{title}",
+  "@metadataSearchAppliedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "metadataSourceItunes": "iTunes",
+  "metadataSourceDeezer": "Deezer",
+  "metadataSourceMusicBrainz": "MusicBrainz",
+  "metadataSourceGdStudio": "GD 音乐台",
+  "metadataSourceDisclaimerTitle": "单曲在线匹配说明与致谢",
+  "metadataSourceDisclaimerBody": "单曲在线元数据与封面检索仅限手动按需使用（不用于批量扫库）。数据来源于公开与第三方接口：网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、iTunes Search API、Deezer Public API、MusicBrainz / Cover Art Archive（社区开放库）以及可选补充源 GD 音乐台开放 API（music.gdstudio.xyz / gdstudio-org/Embeat，默认关闭以遵守限流）。相关元数据与封面著作权归原权利人及对应平台所有，仅限个人整理本地自有音频使用。"
 }
 

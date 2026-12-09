@@ -7,6 +7,7 @@ import '../../models/audio_file.dart';
 import '../../providers/audio_provider.dart';
 import '../../services/error_message_mapper.dart';
 import '../metadata/metadata_edit_dialog.dart';
+import '../metadata/metadata_search_dialog.dart';
 
 class FileListItem extends StatelessWidget {
   final AudioFile file;
@@ -66,6 +67,19 @@ class FileListItem extends StatelessWidget {
           : null,
       icon: const Icon(Icons.edit_note_outlined),
     );
+    final matchButton = IconButton(
+      tooltip: l10n.metadataOnlineMatch,
+      onPressed: canEdit
+          ? () {
+              showDialog<void>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => MetadataSearchDialog(file: file),
+              );
+            }
+          : null,
+      icon: const Icon(Icons.search),
+    );
     final removeButton = IconButton(
       tooltip: l10n.removeItem,
       onPressed: isProcessing
@@ -84,6 +98,7 @@ class FileListItem extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           editButton,
+          matchButton,
           removeButton,
         ],
       );
@@ -91,7 +106,7 @@ class FileListItem extends StatelessWidget {
 
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: [editButton, removeButton],
+      children: [editButton, matchButton, removeButton],
     );
   }
 
