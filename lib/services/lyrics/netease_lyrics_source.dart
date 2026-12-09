@@ -54,6 +54,7 @@ class NeteaseLyricsSource extends LyricsSource {
         response.statusCode,
         'NetEase search failed with status ${response.statusCode}',
         _searchUri,
+        response.headers['retry-after'],
       );
     }
 
@@ -153,9 +154,11 @@ class NeteaseLyricsSource extends LyricsSource {
         .timeout(_timeout);
 
     if (response.statusCode != 200) {
-      throw http.ClientException(
+      throw LyricSourceHttpException(
+        response.statusCode,
         'NetEase lyric fetch failed with status ${response.statusCode}',
         _lyricUri,
+        response.headers['retry-after'],
       );
     }
 

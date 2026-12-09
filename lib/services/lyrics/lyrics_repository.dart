@@ -7,6 +7,7 @@ import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/services/lyrics/lyric_source_registry.dart';
 import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/services/retry_policy.dart';
 
 /// 多源歌词聚合仓储：并发搜索、容错隔离、相似度排序与择优拉取。
 class LyricsRepository {
@@ -14,7 +15,10 @@ class LyricsRepository {
     List<LyricsSource>? sources,
     http.Client? client,
     Duration timeout = AppConstants.lyricRequestTimeout,
-  }) : _ownedClient = sources == null && client == null ? http.Client() : null {
+    RetryPolicy retryPolicy = const RetryPolicy(),
+  }) : _timeout = timeout,
+       _retryPolicy = retryPolicy,
+       _ownedClient = sources == null && client == null ? http.Client() : null {
     final sharedClient = client ?? _ownedClient;
     final resolvedSources =
         sources ??
@@ -22,7 +26,10 @@ class LyricsRepository {
     _sourcesById = {for (final source in resolvedSources) source.id: source};
   }
 
+  final Duration _timeout;
+  final RetryPolicy _retryPolicy;
   final http.Client? _ownedClient;
+  bool _closed = false;
   late final Map<LyricSourceId, LyricsSource> _sourcesById;
   final Map<LyricSourceId, LyricSourceDiagnostic> _lastDiagnostics = {};
 
@@ -72,11 +79,21 @@ class LyricsRepository {
     LyricsSource source,
     LyricSearchQuery query, {
     required int limit,
+    bool allowRetry = true,
   }) async {
     final stopwatch = Stopwatch()..start();
     LyricSourceDiagnostic diagnostic;
     try {
-      final result = await source.searchWithDiagnostics(query, limit: limit);
+      final result = allowRetry
+          ? await _retryPolicy.run(
+              () => source.searchWithDiagnostics(query, limit: limit),
+              totalTimeout: _timeout,
+              isCancelled: () => _closed,
+              shouldRetryResult: (res) =>
+                  res.candidates.isEmpty && _isRetryableIssue(res.issue),
+              retryAfterHeaderOfResult: (res) => res.issue?.retryAfterHeader,
+            )
+          : await source.searchWithDiagnostics(query, limit: limit);
       final results = result.candidates;
       final issue = result.issue;
       if (results.isNotEmpty) {
@@ -182,7 +199,12 @@ class LyricsRepository {
         final query = LyricSourceRegistry.descriptorOf(
           source.id,
         ).healthCheckQuery;
-        await _searchWithDiagnostics(source, query, limit: 1);
+        await _searchWithDiagnostics(
+          source,
+          query,
+          limit: 1,
+          allowRetry: false,
+        );
       }),
     );
     return Map.unmodifiable({
@@ -192,9 +214,22 @@ class LyricsRepository {
 
   /// 按候选所属源拉取并解析完整歌词文档。
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
+    if (_closed) return null;
     final source = _sourcesById[candidate.sourceId];
     if (source == null) return null;
-    return source.fetchLyrics(candidate);
+    return _retryPolicy.run(
+      () => source.fetchLyrics(candidate),
+      totalTimeout: _timeout,
+      isCancelled: () => _closed,
+    );
+  }
+
+  bool _isRetryableIssue(LyricSourceIssue? issue) {
+    if (issue == null || !issue.retryable) return false;
+    if (issue.statusCode != null) {
+      return _retryPolicy.isRetryableStatusCode(issue.statusCode!);
+    }
+    return issue.state == LyricSourceHealthState.networkError;
   }
 
   /// 自动并发搜索并拉取最佳匹配歌词。
@@ -397,6 +432,8 @@ class LyricsRepository {
   }
 
   void close() {
+    if (_closed) return;
+    _closed = true;
     for (final source in _sourcesById.values) {
       source.close();
     }

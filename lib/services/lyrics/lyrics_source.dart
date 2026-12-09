@@ -201,11 +201,19 @@ enum LyricSourceHealthState {
 
 @immutable
 class LyricSourceIssue {
-  const LyricSourceIssue({required this.state, this.statusCode, this.message});
+  const LyricSourceIssue({
+    required this.state,
+    this.statusCode,
+    this.message,
+    this.retryAfterHeader,
+    this.retryable = true,
+  });
 
   final LyricSourceHealthState state;
   final int? statusCode;
   final String? message;
+  final String? retryAfterHeader;
+  final bool retryable;
 }
 
 @immutable
@@ -230,9 +238,15 @@ class LyricSourceDiagnostic {
 }
 
 class LyricSourceHttpException extends http.ClientException {
-  LyricSourceHttpException(this.statusCode, super.message, [super.uri]);
+  LyricSourceHttpException(
+    this.statusCode,
+    super.message, [
+    super.uri,
+    this.retryAfterHeader,
+  ]);
 
   final int statusCode;
+  final String? retryAfterHeader;
 }
 
 /// Online lyric provider interface.

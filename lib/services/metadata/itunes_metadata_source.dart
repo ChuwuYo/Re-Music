@@ -45,6 +45,7 @@ class ItunesMetadataSource extends MetadataSource {
         response.statusCode,
         'iTunes search failed with status ${response.statusCode}',
         uri,
+        response.headers['retry-after'],
       );
     }
 

@@ -91,6 +91,7 @@ class KugouLyricsSource extends LyricsSource {
           response.statusCode,
           'Kugou song search HTTP ${response.statusCode}',
           uri,
+          response.headers['retry-after'],
         );
       }
       return const [];
@@ -199,6 +200,7 @@ class KugouLyricsSource extends LyricsSource {
           state: LyricSourceHealthState.httpError,
           statusCode: response.statusCode,
           message: 'Kugou search HTTP ${response.statusCode}',
+          retryAfterHeader: response.headers['retry-after'],
         ),
       );
     }

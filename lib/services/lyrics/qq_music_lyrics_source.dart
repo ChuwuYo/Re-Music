@@ -199,6 +199,7 @@ class QqMusicLyricsSource extends LyricsSource {
         response.statusCode,
         'QQ Music smartbox search failed with status ${response.statusCode}',
         uri,
+        response.headers['retry-after'],
       );
     }
 
@@ -264,9 +265,11 @@ class QqMusicLyricsSource extends LyricsSource {
         .timeout(_timeout);
 
     if (response.statusCode != 200) {
-      throw http.ClientException(
+      throw LyricSourceHttpException(
+        response.statusCode,
         'QQ Music lyric fetch failed with status ${response.statusCode}',
         _lyricDownloadUri,
+        response.headers['retry-after'],
       );
     }
 

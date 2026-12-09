@@ -955,5 +955,96 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'toggling a previously failed source off and back on re-fetches only that source',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/retry_source.flac');
+        var musicBrainzAttempts = 0;
+
+        const neteaseCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.netease,
+          id: 'ne-1',
+          title: 'NetEase Pick',
+          artists: ['Artist A'],
+          album: 'Album A',
+        );
+        const mbCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.musicbrainz,
+          id: 'mb-1',
+          title: 'MusicBrainz Recovered',
+          artists: ['Artist A'],
+          album: 'Album MB',
+        );
+
+        final provider = _FakeOnlineAudioProvider(
+          onSearch: (_, _, sources) async {
+            final set = sources ?? const {};
+            if (set.contains(MetadataSourceId.musicbrainz)) {
+              musicBrainzAttempts++;
+              if (musicBrainzAttempts == 1) {
+                return const MetadataSearchOutcome(
+                  results: [],
+                  totalSourceCount: 1,
+                  failedSourceCount: 1,
+                );
+              }
+              return const MetadataSearchOutcome(
+                results: [
+                  MetadataMatchResult(candidate: mbCandidate, score: 0.96),
+                ],
+                totalSourceCount: 1,
+                failedSourceCount: 0,
+              );
+            }
+            if (set.contains(MetadataSourceId.netease)) {
+              return const MetadataSearchOutcome(
+                results: [
+                  MetadataMatchResult(candidate: neteaseCandidate, score: 0.85),
+                ],
+                totalSourceCount: 1,
+                failedSourceCount: 0,
+              );
+            }
+            return const MetadataSearchOutcome(
+              results: [],
+              totalSourceCount: 1,
+              failedSourceCount: 0,
+            );
+          },
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        expect(musicBrainzAttempts, 1);
+        expect(find.text('MusicBrainz Recovered'), findsNothing);
+        expect(find.textContaining('1/5'), findsOneWidget);
+
+        // Toggle MusicBrainz OFF, then back ON: must re-fetch ONLY MusicBrainz
+        // instead of treating the failed attempt as cached.
+        final callsBeforeRetry = provider.searchCalls.length;
+        await tester.tap(find.widgetWithText(FilterChip, 'MusicBrainz'));
+        await tester.pumpAndSettle();
+        expect(provider.searchCalls.length, callsBeforeRetry);
+
+        await tester.tap(find.widgetWithText(FilterChip, 'MusicBrainz'));
+        await tester.pumpAndSettle();
+
+        expect(musicBrainzAttempts, 2);
+        expect(provider.searchCalls.length, callsBeforeRetry + 1);
+        expect(provider.searchCalls.last, {MetadataSourceId.musicbrainz});
+        expect(find.text('MusicBrainz Recovered'), findsOneWidget);
+        expect(find.textContaining('1/5'), findsNothing);
+      },
+    );
   });
 }

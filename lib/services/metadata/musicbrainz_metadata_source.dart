@@ -12,17 +12,21 @@ class MusicBrainzMetadataSource extends MetadataSource {
     Duration timeout = AppConstants.metadataRequestTimeout,
     Duration minRequestInterval = AppConstants.musicBrainzMinRequestInterval,
     DateTime Function()? now,
+    Future<void> Function(Duration duration)? delay,
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
        _timeout = timeout,
        _minRequestInterval = minRequestInterval,
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _delay = delay ?? Future<void>.delayed;
 
   final http.Client _client;
   final bool _ownsClient;
   final Duration _timeout;
   final Duration _minRequestInterval;
   final DateTime Function() _now;
+  final Future<void> Function(Duration duration) _delay;
+  bool _closed = false;
   DateTime? _lastRequestAt;
   Future<void> _throttleQueue = Future<void>.value();
 
@@ -57,6 +61,9 @@ class MusicBrainzMetadataSource extends MetadataSource {
     );
 
     await _throttle();
+    if (_closed) {
+      throw http.ClientException('MusicBrainz client is closed', uri);
+    }
     final response = await _client
         .get(uri, headers: _headers)
         .timeout(_timeout);
@@ -65,6 +72,7 @@ class MusicBrainzMetadataSource extends MetadataSource {
         response.statusCode,
         'MusicBrainz search failed with status ${response.statusCode}',
         uri,
+        response.headers['retry-after'],
       );
     }
 
@@ -121,12 +129,13 @@ class MusicBrainzMetadataSource extends MetadataSource {
   Future<void> _throttle() {
     if (_minRequestInterval <= Duration.zero) return Future<void>.value();
     final next = _throttleQueue.then((_) async {
+      if (_closed) return;
       final previous = _lastRequestAt;
       if (previous != null) {
         final remaining = _minRequestInterval - _now().difference(previous);
-        if (remaining > Duration.zero) await Future<void>.delayed(remaining);
+        if (remaining > Duration.zero) await _delay(remaining);
       }
-      _lastRequestAt = _now();
+      if (!_closed) _lastRequestAt = _now();
     });
     _throttleQueue = next.catchError((_) {});
     return next;
@@ -182,6 +191,8 @@ class MusicBrainzMetadataSource extends MetadataSource {
 
   @override
   void close() {
+    if (_closed) return;
+    _closed = true;
     if (_ownsClient) _client.close();
   }
 }

@@ -11,6 +11,7 @@ import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
 import 'package:bragimint/services/metadata/metadata_source_registry.dart';
+import 'package:bragimint/services/retry_policy.dart';
 
 /// Concurrent multi-source metadata matching with bounded cover downloads.
 class MetadataRepository {
@@ -20,10 +21,13 @@ class MetadataRepository {
     Duration timeout = AppConstants.metadataRequestTimeout,
     Duration coverTimeout = AppConstants.metadataCoverDownloadTimeout,
     int maxCoverBytes = AppConstants.metadataCoverMaxBytes,
+    RetryPolicy retryPolicy = const RetryPolicy(),
     Future<CoverCompressionResult> Function(Uint8List bytes)? webpConverter,
     Future<List<InternetAddress>> Function(String host)? dnsLookup,
-  }) : _coverTimeout = coverTimeout,
+  }) : _timeout = timeout,
+       _coverTimeout = coverTimeout,
        _maxCoverBytes = maxCoverBytes,
+       _retryPolicy = retryPolicy,
        _webpConverter = webpConverter,
        _dnsLookup =
            dnsLookup ?? (client == null ? InternetAddress.lookup : null),
@@ -41,8 +45,10 @@ class MetadataRepository {
     };
   }
 
+  final Duration _timeout;
   final Duration _coverTimeout;
   final int _maxCoverBytes;
+  final RetryPolicy _retryPolicy;
   final Future<CoverCompressionResult> Function(Uint8List bytes)?
   _webpConverter;
   final Future<List<InternetAddress>> Function(String host)? _dnsLookup;
@@ -90,7 +96,11 @@ class MetadataRepository {
     final batches = await Future.wait<List<MetadataCandidate>>(
       activeSources.map((source) async {
         try {
-          return await source.search(query, limit: limitPerSource);
+          return await _retryPolicy.run(
+            () => source.search(query, limit: limitPerSource),
+            totalTimeout: _timeout,
+            isCancelled: () => _closed,
+          );
         } on Object {
           failedSourceCount++;
           return const [];
@@ -398,7 +408,11 @@ class MetadataRepository {
     return false;
   }
 
-  Future<bool> _isSafeCoverDestination(Uri uri, DateTime deadline) async {
+  Future<bool> _isSafeCoverDestination(
+    Uri uri,
+    DateTime deadline,
+    DateTime Function() clock,
+  ) async {
     if (!isSafeCoverUri(uri)) return false;
     final lookup = _dnsLookup;
     if (lookup == null) return true;
@@ -408,7 +422,7 @@ class MetadataRepository {
     if (identical(lookup, InternetAddress.lookup) && _hasProxyConfigured()) {
       return true;
     }
-    final remaining = deadline.difference(DateTime.now());
+    final remaining = deadline.difference(clock());
     if (remaining <= Duration.zero) return false;
     try {
       final addresses = await lookup(uri.host).timeout(remaining);
@@ -462,20 +476,33 @@ class MetadataRepository {
         a >= 240;
   }
 
-  Future<CoverFetchResult> _downloadAndDecodeCover(Uri uri) async {
-    final deadline = DateTime.now().add(_coverTimeout);
+  Future<CoverFetchResult> _downloadAndDecodeCover(Uri uri) {
+    final clock = _retryPolicy.now ?? DateTime.now;
+    final deadline = clock().add(_coverTimeout);
+    return _retryPolicy.run<CoverFetchResult>(
+      () => _downloadAndDecodeCoverOnce(uri, deadline, clock),
+      totalTimeout: _coverTimeout,
+      isCancelled: () => _closed,
+    );
+  }
+
+  Future<CoverFetchResult> _downloadAndDecodeCoverOnce(
+    Uri uri,
+    DateTime deadline,
+    DateTime Function() clock,
+  ) async {
     var currentUri = uri;
     for (
       var redirects = 0;
       redirects <= AppConstants.metadataCoverMaxRedirects;
       redirects++
     ) {
-      final remaining = deadline.difference(DateTime.now());
+      final remaining = deadline.difference(clock());
       if (remaining <= Duration.zero) return const CoverFetchResult.failed();
-      if (!await _isSafeCoverDestination(currentUri, deadline)) {
+      if (!await _isSafeCoverDestination(currentUri, deadline, clock)) {
         return const CoverFetchResult.failed();
       }
-      final sendRemaining = deadline.difference(DateTime.now());
+      final sendRemaining = deadline.difference(clock());
       if (sendRemaining <= Duration.zero) {
         return const CoverFetchResult.failed();
       }
@@ -507,6 +534,16 @@ class MetadataRepository {
         await _cancel(response);
         return const CoverFetchResult.notFound();
       }
+      if (_retryPolicy.isRetryableStatusCode(response.statusCode)) {
+        final retryAfter = response.headers['retry-after'];
+        await _cancel(response);
+        throw MetadataSourceHttpException(
+          response.statusCode,
+          'Cover download failed with status ${response.statusCode}',
+          currentUri,
+          retryAfter,
+        );
+      }
       if (response.statusCode != 200) {
         await _cancel(response);
         return const CoverFetchResult.failed();
@@ -520,14 +557,14 @@ class MetadataRepository {
       final builder = BytesBuilder(copy: false);
       var totalBytes = 0;
       try {
-        final streamRemaining = deadline.difference(DateTime.now());
+        final streamRemaining = deadline.difference(clock());
         if (streamRemaining <= Duration.zero) {
           await _cancel(response);
           return const CoverFetchResult.failed();
         }
         await for (final chunk in response.stream.timeout(streamRemaining)) {
           totalBytes += chunk.length;
-          if (totalBytes > _maxCoverBytes || DateTime.now().isAfter(deadline)) {
+          if (totalBytes > _maxCoverBytes || clock().isAfter(deadline)) {
             return const CoverFetchResult.failed();
           }
           builder.add(chunk);
@@ -535,7 +572,7 @@ class MetadataRepository {
       } on Object {
         return const CoverFetchResult.failed();
       }
-      final decoded = await _decodeCover(builder.takeBytes(), deadline);
+      final decoded = await _decodeCover(builder.takeBytes(), deadline, clock);
       return decoded != null
           ? CoverFetchResult.loaded(decoded)
           : const CoverFetchResult.failed();
@@ -546,9 +583,10 @@ class MetadataRepository {
   Future<CoverImageData?> _decodeCover(
     Uint8List bytes,
     DateTime deadline,
+    DateTime Function() clock,
   ) async {
     if (CoverImageService.isWebpBytes(bytes)) {
-      final remaining = deadline.difference(DateTime.now());
+      final remaining = deadline.difference(clock());
       if (remaining <= Duration.zero) return null;
       try {
         final converter =

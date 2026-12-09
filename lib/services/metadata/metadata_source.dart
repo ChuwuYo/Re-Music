@@ -252,9 +252,15 @@ class CoverFetchResult {
 }
 
 class MetadataSourceHttpException extends http.ClientException {
-  MetadataSourceHttpException(this.statusCode, super.message, [super.uri]);
+  MetadataSourceHttpException(
+    this.statusCode,
+    super.message, [
+    super.uri,
+    this.retryAfterHeader,
+  ]);
 
   final int statusCode;
+  final String? retryAfterHeader;
 }
 
 /// Online metadata provider interface.

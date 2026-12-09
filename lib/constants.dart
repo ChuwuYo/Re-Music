@@ -103,6 +103,12 @@ class AppConstants {
     milliseconds: 300,
   );
 
+  /// 在线请求通用重试策略常量（供歌词与元数据仓储复用）
+  static const int httpMaxRetries = 2;
+  static const Duration httpBaseRetryDelay = Duration(milliseconds: 500);
+  static const Duration httpMaxRetryDelay = Duration(seconds: 3);
+  static const Set<int> httpRetryStatusCodes = {429, 502, 503, 504};
+
   /// 单曲在线元数据匹配常量
   static const List<MetadataSourceId> defaultMetadataSourceOrder = [
     MetadataSourceId.netease,

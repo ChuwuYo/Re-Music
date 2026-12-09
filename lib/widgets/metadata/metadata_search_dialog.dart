@@ -230,9 +230,14 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       if (!mounted || requestSeq != _searchSeq) return const [];
       setState(() {
         _resultsBySource[id] = results;
-        _fetchedSources.add(id);
         _loadingSources.remove(id);
-        if (outcome.failedSourceCount > 0) _failedSources.add(id);
+        if (outcome.failedSourceCount > 0) {
+          _failedSources.add(id);
+          _fetchedSources.remove(id);
+        } else {
+          _failedSources.remove(id);
+          _fetchedSources.add(id);
+        }
       });
       // Immediately pre-select the best visible candidate and kick off loading
       // its cover as soon as fast sources return, without waiting for slower
@@ -257,7 +262,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       if (!mounted || requestSeq != _searchSeq) return const [];
       setState(() {
         _resultsBySource[id] = const [];
-        _fetchedSources.add(id);
+        _fetchedSources.remove(id);
         _failedSources.add(id);
         _loadingSources.remove(id);
       });

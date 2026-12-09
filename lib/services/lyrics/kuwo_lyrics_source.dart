@@ -74,6 +74,7 @@ class KuwoLyricsSource extends LyricsSource {
           state: LyricSourceHealthState.httpError,
           statusCode: response.statusCode,
           message: 'Kuwo search HTTP ${response.statusCode}',
+          retryAfterHeader: response.headers['retry-after'],
         ),
       );
     }

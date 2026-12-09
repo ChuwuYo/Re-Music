@@ -224,6 +224,8 @@ class AmllTtmlDbSource extends LyricsSource {
             state: LyricSourceHealthState.httpError,
             statusCode: response.statusCode,
             message: 'AMLL-TTML-DB index HTTP ${response.statusCode}',
+            retryAfterHeader: response.headers['retry-after'],
+            retryable: false,
           );
           continue;
         }
@@ -256,6 +258,7 @@ class AmllTtmlDbSource extends LyricsSource {
         lastMirrorIssue = LyricSourceIssue(
           state: LyricSourceHealthState.networkError,
           message: error.toString(),
+          retryable: false,
         );
         // Try the next mirror before entering the failure cooldown.
       }

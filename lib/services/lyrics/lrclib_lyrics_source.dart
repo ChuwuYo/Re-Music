@@ -46,6 +46,7 @@ class LrclibLyricsSource extends LyricsSource {
         response.statusCode,
         'LRCLIB search failed with status ${response.statusCode}',
         uri,
+        response.headers['retry-after'],
       );
     }
 
@@ -123,9 +124,11 @@ class LrclibLyricsSource extends LyricsSource {
           .timeout(_timeout);
       if (response.statusCode == 404) return null;
       if (response.statusCode != 200) {
-        throw http.ClientException(
+        throw LyricSourceHttpException(
+          response.statusCode,
           'LRCLIB get failed with status ${response.statusCode}',
           uri,
+          response.headers['retry-after'],
         );
       }
       final decoded = jsonDecode(

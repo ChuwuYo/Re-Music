@@ -18,6 +18,7 @@ import 'package:bragimint/services/metadata/lyric_backed_metadata_source.dart';
 import 'package:bragimint/services/metadata/metadata_repository.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
 import 'package:bragimint/services/metadata/musicbrainz_metadata_source.dart';
+import 'package:bragimint/services/retry_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -647,6 +648,32 @@ void main() {
         r'\? \+ \/ \( \) \: \"',
       );
     });
+
+    test(
+      'MusicBrainz preserves Retry-After header on HTTP 503 for repository retry',
+      () async {
+        final source = MusicBrainzMetadataSource(
+          minRequestInterval: Duration.zero,
+          client: MockClient(
+            (_) async => http.Response(
+              '{"error":"busy"}',
+              503,
+              headers: const {'retry-after': '1'},
+            ),
+          ),
+        );
+        addTearDown(source.close);
+
+        await expectLater(
+          source.search(_searchQuery),
+          throwsA(
+            isA<MetadataSourceHttpException>()
+                .having((e) => e.statusCode, 'statusCode', 503)
+                .having((e) => e.retryAfterHeader, 'retryAfterHeader', '1'),
+          ),
+        );
+      },
+    );
   });
 
   group('MetadataRepository ranking and error isolation', () {
@@ -760,6 +787,7 @@ void main() {
           throw http.ClientException('unexpected request', request.url);
         });
         final repository = MetadataRepository(
+          retryPolicy: RetryPolicy.none,
           sources: [
             ItunesMetadataSource(client: client),
             DeezerMetadataSource(client: client),
@@ -802,6 +830,7 @@ void main() {
       'searchAll reports allSourcesFailed when every active source fails',
       () async {
         final repository = MetadataRepository(
+          retryPolicy: RetryPolicy.none,
           sources: [
             _StubMetadataSource(
               id: MetadataSourceId.itunes,
@@ -1119,6 +1148,7 @@ void main() {
         var transientRequests = 0;
         final repository = MetadataRepository(
           sources: [],
+          retryPolicy: RetryPolicy.none,
           client: MockClient((request) async {
             if (request.url.path == '/release/rel-1/front-500') {
               return http.Response('Not Found', 404);

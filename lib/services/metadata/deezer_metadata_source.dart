@@ -37,6 +37,7 @@ class DeezerMetadataSource extends MetadataSource {
         response.statusCode,
         'Deezer search failed with status ${response.statusCode}',
         uri,
+        response.headers['retry-after'],
       );
     }
 
@@ -45,7 +46,11 @@ class DeezerMetadataSource extends MetadataSource {
     );
     if (decoded is! Map<String, dynamic>) return const [];
     if (decoded['error'] != null) {
-      throw http.ClientException('Deezer API error: ${decoded['error']}', uri);
+      throw MetadataSourceHttpException(
+        response.statusCode,
+        'Deezer API error: ${decoded['error']}',
+        uri,
+      );
     }
     final data = decoded['data'];
     if (data is! List) return const [];
