@@ -7,7 +7,6 @@ import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 import 'package:bragimint/services/metadata/deezer_metadata_source.dart';
-import 'package:bragimint/services/metadata/gdstudio_metadata_source.dart';
 import 'package:bragimint/services/metadata/itunes_metadata_source.dart';
 import 'package:bragimint/services/metadata/lyric_backed_metadata_source.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
@@ -100,13 +99,6 @@ class MetadataSourceRegistry {
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               MusicBrainzMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceMusicBrainz,
-        ),
-        MetadataSourceDescriptor(
-          id: MetadataSourceId.gdstudio,
-          defaultEnabled: false,
-          create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
-              GdStudioMetadataSource(client: client, timeout: timeout),
-          labelBuilder: (l10n) => l10n.metadataSourceGdStudio,
         ),
       ]);
 

@@ -1294,12 +1294,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get metadataSourceMusicBrainz => 'MusicBrainz';
 
   @override
-  String get metadataSourceGdStudio => 'GD 音乐台';
-
-  @override
   String get metadataSourceDisclaimerTitle => '单曲在线匹配说明与致谢';
 
   @override
   String get metadataSourceDisclaimerBody =>
-      '单曲在线元数据与封面检索仅限手动按需使用（不用于批量扫库）。数据来源于公开与第三方接口：网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、iTunes Search API、Deezer Public API、MusicBrainz / Cover Art Archive（社区开放库）以及可选补充源 GD 音乐台开放 API（music.gdstudio.xyz / gdstudio-org/Embeat，默认关闭以遵守限流）。相关元数据与封面著作权归原权利人及对应平台所有，仅限个人整理本地自有音频使用。';
+      '单曲在线元数据与封面检索仅限手动按需使用（不用于批量扫库）。数据来源于公开与第三方接口：网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、iTunes Search API、Deezer Public API 以及 MusicBrainz / Cover Art Archive（社区开放库）。相关元数据与封面著作权归原权利人及对应平台所有，仅限个人整理本地自有音频使用。';
 }

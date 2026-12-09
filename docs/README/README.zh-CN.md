@@ -30,7 +30,7 @@
 ## 主要功能
 
 *   **批量重命名**: 基于音频元数据与自定义模板（`{artist}`、`{albumArtist}`、`{title}`、`{album}`、`{track}`、`{index}`）生成新文件名，支持多艺术家拆分规则、首选连接符与上限控制
-*   **音乐标签与封面管理**: 支持单曲标签物理写回（区分曲目艺术家与专辑艺术家、专辑、音轨/光盘编号、年份、流派与 BPM）、单曲内嵌封面管理（更换、导出、快速 JPEG 压缩与移除），以及单曲手动在线匹配元数据与封面（支持网易云、QQ、酷狗、酷我、iTunes、Deezer、MusicBrainz / Cover Art Archive 及可选按需勾选的 GD 音乐台）
+*   **音乐标签与封面管理**: 支持单曲标签物理写回（区分曲目艺术家与专辑艺术家、专辑、音轨/光盘编号、年份、流派与 BPM）、单曲内嵌封面管理（更换、导出、快速 JPEG 压缩与移除），以及单曲手动在线匹配元数据与封面（支持网易云、QQ、酷狗、酷我、iTunes、Deezer 与 MusicBrainz / Cover Art Archive）
 *   **歌词匹配与编辑**: 集成网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、AMLL-TTML-DB 与 LRCLIB 多源并发匹配、手动搜词预览下载与单源可用性诊断；支持方括号逐字 LRC、尖括号增强 LRC、标准行级 LRC 与 TTML 导出，支持同时间戳多行与同行斜杠分隔翻译排版、内嵌与自定义外挂目录保存、离线编辑与毫秒级时间偏移调整，以及批量内嵌 ↔ 外挂互转
 *   **音频转码与降采样**: 基于 FFprobe / FFmpeg 实现只降不升的规格降采样与格式转换，支持 FLAC、WAV、ALAC (`.m4a`) 与 MP3（`128–320 kbps`）输出、无损预设档位（`48kHz/24bit`、`44.1kHz/24bit`、`44.1kHz/16bit`）、智能跳过已达标与有损转无损文件、可选三角抖动、保留封面元数据、并发队列与任务取消/失败重试
 *   **文件管理**: 支持单文件选择与目录递归扫描（三页统一的全局追加/替换模式）、单曲移除，以及按状态和元数据多维度筛选与排序
@@ -150,11 +150,10 @@ flutter build windows --release
     *   **[AMLL-TTML-DB](https://github.com/amll-dev/amll-ttml-db)**：开源社区维护的 TTML 逐字歌词数据库
     *   **[LRCLIB](https://lrclib.net/)**（[tranxuanthang/lrclib](https://github.com/tranxuanthang/lrclib)）：开放社区歌词库与公共检索接口
     *   **[MusicBrainz](https://musicbrainz.org/)** 与 **[Cover Art Archive](https://coverartarchive.org/)**：开放社区音乐元数据与专辑封面库
-    *   **[GD 音乐台开放 API](https://music.gdstudio.xyz)**（[gdstudio-org/Embeat](https://github.com/gdstudio-org/Embeat)）：单曲手动按需检索的可选补充源（默认关闭以遵守限流，不参与任何批量扫库）
     *   **[LDDC](https://github.com/chenmozhijin/LDDC)**：参考 QRC 3DES 解密精确位布局
     *   **[WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder)**：参考 QRC 解密细节与密钥布局
     *   **[163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)** 与 **[MusicPlayer2](https://github.com/zhongyang219/MusicPlayer2)**：参考翻译排版兼容规范
-*   **第三方平台与版权归属**：第三方商业音乐平台与公开元数据接口（网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、iTunes Search API、Deezer Public API、GD 音乐台）及相关歌词、译文、专辑封面与音频元数据的著作权均归原词曲作者、版权方与对应平台所有；本软件与上述开源项目及商业平台均无任何官方隶属或合作关系。
+*   **第三方平台与版权归属**：第三方商业音乐平台与公开元数据接口（网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、iTunes Search API、Deezer Public API）及相关歌词、译文、专辑封面与音频元数据的著作权均归原词曲作者、版权方与对应平台所有；本软件与上述开源项目及商业平台均无任何官方隶属或合作关系。
 *   **不托管与使用范围限制**：本软件仅作为用户本地桌面客户端按需发起单次检索，**不自建、不托管、不存储亦不分发**任何受版权保护的歌词、专辑封面或音乐内容。在线检索功能仅限个人学习交流及整理本地自有音频文件使用，禁止用于任何商业用途、批量爬取或公开分发。
 *   **免责与处理联系**：本软件按“现状”开源提供（[MIT License](../../LICENSE) 仅适用于本项目自有代码），不对第三方接口的持续可用性、稳定性或返回结果准确性作任何担保。若版权方或上游维护者认为涉及权益问题，请通过 GitHub Issue 联系，我们将在核实后第一时间下架或移除对应接入。
 

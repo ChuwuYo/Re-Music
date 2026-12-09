@@ -13,7 +13,6 @@ import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 import 'package:bragimint/services/metadata/deezer_metadata_source.dart';
-import 'package:bragimint/services/metadata/gdstudio_metadata_source.dart';
 import 'package:bragimint/services/metadata/itunes_metadata_source.dart';
 import 'package:bragimint/services/metadata/lyric_backed_metadata_source.dart';
 import 'package:bragimint/services/metadata/metadata_repository.dart';
@@ -648,94 +647,6 @@ void main() {
         r'\? \+ \/ \( \) \: \"',
       );
     });
-
-    test(
-      'GD Studio accepts artist lists and resolves covers on demand',
-      () async {
-        final requests = <http.Request>[];
-        final source = GdStudioMetadataSource(
-          client: MockClient((request) async {
-            requests.add(request);
-            if (request.url.queryParameters['types'] == 'pic') {
-              return _json({'url': 'https://gd.example.com/pic-500.jpg'});
-            }
-            return _json({
-              'data': [
-                {
-                  'id': 606,
-                  'name': '晴天',
-                  'artist': [
-                    '周杰伦',
-                    {'name': 'Guest Singer'},
-                  ],
-                  'album': '叶惠美',
-                  'pic_id': 'pic-606',
-                  'source': 'tidal',
-                },
-              ],
-            });
-          }),
-        );
-        addTearDown(source.close);
-
-        final candidate = (await source.search(_searchQuery)).single;
-        expect(requests, hasLength(1));
-        expect(requests.single.url.queryParameters['types'], 'search');
-        expect(candidate.id, '606');
-        expect(candidate.artists, ['周杰伦', 'Guest Singer']);
-        expect(candidate.album, '叶惠美');
-        expect(candidate.coverUrl, isNull);
-        expect(candidate.extra['picId'], 'pic-606');
-
-        final cover = await source.resolveCoverUrl(candidate);
-        expect(cover, 'https://gd.example.com/pic-500.jpg');
-        expect(requests, hasLength(2));
-        expect(requests.last.url.queryParameters, {
-          'types': 'pic',
-          'source': 'tidal',
-          'id': 'pic-606',
-          'size': '500',
-        });
-      },
-    );
-
-    test('GD Studio accepts artist strings', () async {
-      final source = GdStudioMetadataSource(
-        client: MockClient(
-          (_) async => _json([
-            {
-              'id': 607,
-              'name': '晴天',
-              'artist': '周杰伦 / Guest Singer',
-              'album': '叶惠美',
-            },
-          ]),
-        ),
-      );
-      addTearDown(source.close);
-
-      final candidate = (await source.search(_searchQuery)).single;
-      expect(candidate.artists, ['周杰伦', 'Guest Singer']);
-      expect(candidate.coverUrl, isNull);
-    });
-
-    test('GD Studio throws a typed exception on HTTP 429', () async {
-      final source = GdStudioMetadataSource(
-        client: MockClient((_) async => http.Response('rate limited', 429)),
-      );
-      addTearDown(source.close);
-
-      await expectLater(
-        source.search(_searchQuery),
-        throwsA(
-          isA<MetadataSourceHttpException>().having(
-            (error) => error.statusCode,
-            'statusCode',
-            429,
-          ),
-        ),
-      );
-    });
   });
 
   group('MetadataRepository ranking and error isolation', () {
@@ -1287,18 +1198,15 @@ void main() {
       },
     );
 
-    test(
-      'default enabled metadata sources exclude Kuwo, Deezer, and GD Studio',
-      () {
-        expect(AppConstants.defaultEnabledMetadataSources, const {
-          MetadataSourceId.netease,
-          MetadataSourceId.qq,
-          MetadataSourceId.kugou,
-          MetadataSourceId.itunes,
-          MetadataSourceId.musicbrainz,
-        });
-      },
-    );
+    test('default enabled metadata sources exclude Kuwo and Deezer', () {
+      expect(AppConstants.defaultEnabledMetadataSources, const {
+        MetadataSourceId.netease,
+        MetadataSourceId.qq,
+        MetadataSourceId.kugou,
+        MetadataSourceId.itunes,
+        MetadataSourceId.musicbrainz,
+      });
+    });
   });
 
   test('cover fixtures are valid and deterministic', () {

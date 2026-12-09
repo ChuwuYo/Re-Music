@@ -112,7 +112,6 @@ class AppConstants {
     MetadataSourceId.itunes,
     MetadataSourceId.deezer,
     MetadataSourceId.musicbrainz,
-    MetadataSourceId.gdstudio,
   ];
   static const Set<MetadataSourceId> defaultEnabledMetadataSources = {
     MetadataSourceId.netease,
@@ -143,9 +142,6 @@ class AppConstants {
   static const Duration musicBrainzMinRequestInterval = Duration(
     milliseconds: 1100,
   );
-  static const String gdStudioApiEndpoint =
-      'https://music-api.gdstudio.xyz/api.php';
-  static const String gdStudioDefaultSubSource = 'tidal';
 
   /// 过滤并返回合法的歌词轨道顺序，保证始终包含原文轨道且无重复。
   static List<LyricTrackType> sanitizeLyricTrackOrder(
@@ -740,16 +736,7 @@ enum LyricTrackType { original, translation, romanization }
 enum LyricSourceId { netease, qq, lrclib, kugou, kuwo, amll }
 
 /// Supported online metadata providers for single-track manual matching.
-enum MetadataSourceId {
-  netease,
-  qq,
-  kugou,
-  kuwo,
-  itunes,
-  deezer,
-  musicbrainz,
-  gdstudio,
-}
+enum MetadataSourceId { netease, qq, kugou, kuwo, itunes, deezer, musicbrainz }
 
 /// 歌词任务单项状态
 enum LyricItemStatus {

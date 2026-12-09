@@ -123,8 +123,7 @@ class MetadataCandidate {
 
   bool get hasCoverSource =>
       (coverUrl?.trim().isNotEmpty ?? false) ||
-      (coverFallbackUrl?.trim().isNotEmpty ?? false) ||
-      (extra['picId']?.trim().isNotEmpty ?? false);
+      (coverFallbackUrl?.trim().isNotEmpty ?? false);
 
   MetadataCandidate copyWith({
     MetadataSourceId? sourceId,

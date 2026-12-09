@@ -137,7 +137,6 @@ class MetadataRepository {
           MetadataSourceId.itunes => LyricSourceId.lrclib,
           MetadataSourceId.deezer => LyricSourceId.lrclib,
           MetadataSourceId.musicbrainz => LyricSourceId.amll,
-          MetadataSourceId.gdstudio => LyricSourceId.lrclib,
         };
         score = LyricsMatcher.scorePrepared(
           preparedQuery,

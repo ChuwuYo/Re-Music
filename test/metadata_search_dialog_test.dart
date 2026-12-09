@@ -612,13 +612,13 @@ void main() {
           durationMs: 210000,
           coverUrl: 'https://example.com/i1.png',
         );
-        const gdCandidate = MetadataCandidate(
-          sourceId: MetadataSourceId.gdstudio,
-          id: 'g1',
-          title: 'GD Studio Song',
-          artists: ['Artist GD'],
-          album: 'GD Album',
-          extra: {'picId': 'p1', 'gdSource': 'tidal'},
+        const deezerCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.deezer,
+          id: 'd1',
+          title: 'Deezer Song',
+          artists: ['Artist DZ'],
+          album: 'Deezer Album',
+          coverUrl: 'https://example.com/d1.png',
         );
 
         String? appliedTitle;
@@ -640,8 +640,11 @@ void main() {
                   candidate: itunesCandidate,
                   score: 0.85,
                 ),
-              if (set.contains(MetadataSourceId.gdstudio))
-                const MetadataMatchResult(candidate: gdCandidate, score: 0.90),
+              if (set.contains(MetadataSourceId.deezer))
+                const MetadataMatchResult(
+                  candidate: deezerCandidate,
+                  score: 0.90,
+                ),
             ];
             return MetadataSearchOutcome(
               results: results,
@@ -680,7 +683,7 @@ void main() {
 
         expect(find.text('Matched Song'), findsWidgets);
         expect(find.text('iTunes Song'), findsOneWidget);
-        expect(find.text('GD Studio Song'), findsNothing);
+        expect(find.text('Deezer Song'), findsNothing);
 
         // Apply must stay disabled while cover is still loading and checked.
         final applyButtonWhileLoading = tester.widget<FilledButton>(
@@ -715,12 +718,12 @@ void main() {
         expect(find.text('Matched Song'), findsNothing);
         expect(find.text('iTunes Song'), findsWidgets);
 
-        // Toggling GD 音乐台 ON incrementally fetches ONLY gdstudio.
-        await tester.tap(find.widgetWithText(FilterChip, 'GD 音乐台'));
+        // Toggling Deezer ON incrementally fetches ONLY deezer.
+        await tester.tap(find.widgetWithText(FilterChip, 'Deezer'));
         await tester.pumpAndSettle();
         expect(provider.searchCalls.length, callsBeforeToggleOff + 1);
-        expect(provider.searchCalls.last, {MetadataSourceId.gdstudio});
-        expect(find.text('GD Studio Song'), findsOneWidget);
+        expect(provider.searchCalls.last, {MetadataSourceId.deezer});
+        expect(find.text('Deezer Song'), findsOneWidget);
 
         // Apply selected candidate (iTunes Song) with cover still unchecked.
         await tester.tap(find.text('应用并保存'));

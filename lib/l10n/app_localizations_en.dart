@@ -1340,12 +1340,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataSourceMusicBrainz => 'MusicBrainz';
 
   @override
-  String get metadataSourceGdStudio => 'GD Studio';
-
-  @override
   String get metadataSourceDisclaimerTitle => 'Online Match Notice & Credits';
 
   @override
   String get metadataSourceDisclaimerBody =>
-      'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, MusicBrainz / Cover Art Archive, and optional supplement GD Studio Open API (music.gdstudio.xyz / gdstudio-org/Embeat, disabled by default to respect rate limits). All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.';
+      'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive. All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.';
 }
