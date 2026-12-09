@@ -53,6 +53,7 @@ class MetadataRepository {
   late final Map<MetadataSourceId, MetadataSource> _sourcesById;
 
   final LinkedHashMap<String, CoverImageData> _coverCache = LinkedHashMap();
+  final LinkedHashSet<String> _notFoundCoverKeys = LinkedHashSet();
   int _cachedCoverBytes = 0;
 
   List<MetadataSourceId> get registeredSourceIds =>
@@ -255,25 +256,32 @@ class MetadataRepository {
     return token.length > 1 && text.contains(token);
   }
 
-  /// Resolves and downloads a candidate's cover, trying the fallback URL when
-  /// the primary is unavailable, invalid, or unsafe.
-  Future<CoverImageData?> fetchCandidateCover(
+  /// Resolves and downloads a candidate's cover, returning a typed
+  /// [CoverFetchResult] that distinguishes clean 404/410 absence from
+  /// retryable transport/decode errors.
+  Future<CoverFetchResult> fetchCandidateCoverResult(
     MetadataCandidate candidate,
   ) async {
-    if (_closed) return null;
+    if (_closed) return const CoverFetchResult.failed();
     final cached = _coverCache.remove(candidate.cacheKey);
     if (cached != null) {
       _coverCache[candidate.cacheKey] = cached;
-      return cached;
+      return CoverFetchResult.loaded(cached);
+    }
+    if (_notFoundCoverKeys.remove(candidate.cacheKey)) {
+      _notFoundCoverKeys.add(candidate.cacheKey);
+      return const CoverFetchResult.notFound();
     }
 
     String? primaryUrl;
+    var resolveFailed = false;
     try {
       primaryUrl = await _sourcesById[candidate.sourceId]?.resolveCoverUrl(
         candidate,
       );
     } on Object {
       primaryUrl = null;
+      resolveFailed = true;
     }
     primaryUrl ??= candidate.coverUrl;
     final trimmedPrimary = primaryUrl?.trim();
@@ -285,32 +293,59 @@ class MetadataRepository {
           trimmedFallback != trimmedPrimary)
         trimmedFallback,
     ];
+    if (urls.isEmpty) {
+      return resolveFailed
+          ? const CoverFetchResult.failed()
+          : const CoverFetchResult.notFound();
+    }
 
+    var sawNotFound = false;
+    var sawFailure = resolveFailed;
     for (final url in urls) {
       final uri = Uri.tryParse(url);
-      if (uri == null || !isSafeCoverUri(uri)) continue;
-      CoverImageData? cover;
-      try {
-        cover = await _downloadAndDecodeCover(uri);
-      } on Object {
-        cover = null;
+      if (uri == null || !isSafeCoverUri(uri)) {
+        sawFailure = true;
+        continue;
       }
-      if (cover == null) continue;
-      _cacheCover(candidate.cacheKey, cover);
-      return cover;
+      CoverFetchResult result;
+      try {
+        result = await _downloadAndDecodeCover(uri);
+      } on Object {
+        result = const CoverFetchResult.failed();
+      }
+      if (result.status == CoverFetchStatus.loaded && result.cover != null) {
+        _cacheCover(candidate.cacheKey, result.cover!);
+        return result;
+      }
+      if (result.status == CoverFetchStatus.notFound) {
+        sawNotFound = true;
+      } else {
+        sawFailure = true;
+      }
     }
-    return null;
+    if (sawNotFound && !sawFailure) {
+      _cacheNotFound(candidate.cacheKey);
+      return const CoverFetchResult.notFound();
+    }
+    return const CoverFetchResult.failed();
   }
 
-  /// Rejects credentials, malformed ports, and non-public destination ranges.
+  /// Resolves and downloads a candidate's cover, trying the fallback URL when
+  /// the primary is unavailable, invalid, or unsafe.
+  Future<CoverImageData?> fetchCandidateCover(
+    MetadataCandidate candidate,
+  ) async {
+    return (await fetchCandidateCoverResult(candidate)).cover;
+  }
+
+  /// Enforces HTTPS-only transport and rejects credentials, malformed ports,
+  /// and non-public destination ranges.
   @visibleForTesting
   static bool isSafeCoverUri(Uri uri) {
-    if ((uri.scheme != 'http' && uri.scheme != 'https') ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty) {
+    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
       return false;
     }
-    final port = uri.hasPort ? uri.port : (uri.scheme == 'https' ? 443 : 80);
+    final port = uri.hasPort ? uri.port : 443;
     if (port < 1 || port > 65535) return false;
 
     var host = uri.host.toLowerCase();
@@ -428,7 +463,7 @@ class MetadataRepository {
         a >= 240;
   }
 
-  Future<CoverImageData?> _downloadAndDecodeCover(Uri uri) async {
+  Future<CoverFetchResult> _downloadAndDecodeCover(Uri uri) async {
     final deadline = DateTime.now().add(_coverTimeout);
     var currentUri = uri;
     for (
@@ -437,10 +472,14 @@ class MetadataRepository {
       redirects++
     ) {
       final remaining = deadline.difference(DateTime.now());
-      if (remaining <= Duration.zero) return null;
-      if (!await _isSafeCoverDestination(currentUri, deadline)) return null;
+      if (remaining <= Duration.zero) return const CoverFetchResult.failed();
+      if (!await _isSafeCoverDestination(currentUri, deadline)) {
+        return const CoverFetchResult.failed();
+      }
       final sendRemaining = deadline.difference(DateTime.now());
-      if (sendRemaining <= Duration.zero) return null;
+      if (sendRemaining <= Duration.zero) {
+        return const CoverFetchResult.failed();
+      }
       final request = http.Request('GET', currentUri)
         ..followRedirects = false
         ..headers['Accept'] = 'image/jpeg, image/png;q=0.9, image/*;q=0.5'
@@ -451,28 +490,32 @@ class MetadataRepository {
         await _cancel(response);
         if (location == null ||
             redirects == AppConstants.metadataCoverMaxRedirects) {
-          return null;
+          return const CoverFetchResult.failed();
         }
         Uri nextUri;
         try {
           nextUri = currentUri.resolve(location);
         } on FormatException {
-          return null;
+          return const CoverFetchResult.failed();
         }
         if (!isSafeCoverUri(nextUri)) {
-          return null;
+          return const CoverFetchResult.failed();
         }
         currentUri = nextUri;
         continue;
       }
+      if (response.statusCode == 404 || response.statusCode == 410) {
+        await _cancel(response);
+        return const CoverFetchResult.notFound();
+      }
       if (response.statusCode != 200) {
         await _cancel(response);
-        return null;
+        return const CoverFetchResult.failed();
       }
       final contentLength = response.contentLength;
       if (contentLength != null && contentLength > _maxCoverBytes) {
         await _cancel(response);
-        return null;
+        return const CoverFetchResult.failed();
       }
 
       final builder = BytesBuilder(copy: false);
@@ -481,21 +524,24 @@ class MetadataRepository {
         final streamRemaining = deadline.difference(DateTime.now());
         if (streamRemaining <= Duration.zero) {
           await _cancel(response);
-          return null;
+          return const CoverFetchResult.failed();
         }
         await for (final chunk in response.stream.timeout(streamRemaining)) {
           totalBytes += chunk.length;
           if (totalBytes > _maxCoverBytes || DateTime.now().isAfter(deadline)) {
-            return null;
+            return const CoverFetchResult.failed();
           }
           builder.add(chunk);
         }
       } on Object {
-        return null;
+        return const CoverFetchResult.failed();
       }
-      return _decodeCover(builder.takeBytes(), deadline);
+      final decoded = await _decodeCover(builder.takeBytes(), deadline);
+      return decoded != null
+          ? CoverFetchResult.loaded(decoded)
+          : const CoverFetchResult.failed();
     }
-    return null;
+    return const CoverFetchResult.failed();
   }
 
   Future<CoverImageData?> _decodeCover(
@@ -545,8 +591,18 @@ class MetadataRepository {
     _cachedCoverBytes += cover.sizeBytes;
   }
 
+  void _cacheNotFound(String key) {
+    _notFoundCoverKeys.remove(key);
+    while (_notFoundCoverKeys.length >=
+        AppConstants.metadataCoverNotFoundCacheMaxEntries) {
+      _notFoundCoverKeys.remove(_notFoundCoverKeys.first);
+    }
+    _notFoundCoverKeys.add(key);
+  }
+
   void clearCoverCache() {
     _coverCache.clear();
+    _notFoundCoverKeys.clear();
     _cachedCoverBytes = 0;
   }
 

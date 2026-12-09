@@ -72,7 +72,7 @@ class MetadataSourceRegistry {
         ),
         MetadataSourceDescriptor(
           id: MetadataSourceId.kuwo,
-          defaultEnabled: true,
+          defaultEnabled: false,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               LyricBackedMetadataSource(
                 id: MetadataSourceId.kuwo,
@@ -89,7 +89,7 @@ class MetadataSourceRegistry {
         ),
         MetadataSourceDescriptor(
           id: MetadataSourceId.deezer,
-          defaultEnabled: true,
+          defaultEnabled: false,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               DeezerMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceDeezer,

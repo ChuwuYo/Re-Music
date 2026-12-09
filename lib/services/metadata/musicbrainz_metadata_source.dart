@@ -83,8 +83,18 @@ class MusicBrainzMetadataSource extends MetadataSource {
       if (recordingId == null || title == null) continue;
       final release = _selectRelease(item['releases']);
       final releaseId = release == null ? null : _nonEmpty(release['id']);
+      final releaseGroup = release?['release-group'];
+      final releaseGroupId = releaseGroup is Map
+          ? _nonEmpty(releaseGroup['id'])
+          : null;
       final album = release == null ? '' : (_nonEmpty(release['title']) ?? '');
       final length = item['length'];
+      final releaseCoverUrl = releaseId == null
+          ? null
+          : '${AppConstants.coverArtArchiveReleaseBaseUrl}$releaseId/front-500';
+      final groupCoverUrl = releaseGroupId == null
+          ? null
+          : '${AppConstants.coverArtArchiveReleaseGroupBaseUrl}$releaseGroupId/front-500';
       candidates.add(
         MetadataCandidate(
           sourceId: id,
@@ -93,10 +103,9 @@ class MusicBrainzMetadataSource extends MetadataSource {
           artists: _artistCredit(item['artist-credit']),
           album: album,
           durationMs: length is num && length > 0 ? length.round() : null,
-          coverUrl: releaseId == null
-              ? null
-              : '${AppConstants.coverArtArchiveReleaseBaseUrl}$releaseId/front-500',
-          extra: {'releaseId': ?releaseId},
+          coverUrl: releaseCoverUrl ?? groupCoverUrl,
+          coverFallbackUrl: releaseCoverUrl != null ? groupCoverUrl : null,
+          extra: {'releaseId': ?releaseId, 'releaseGroupId': ?releaseGroupId},
         ),
       );
       if (candidates.length >= limit) break;
@@ -153,6 +162,7 @@ class MusicBrainzMetadataSource extends MetadataSource {
         } else if (type != 'Compilation' && type != 'Bootleg') {
           score += 1;
         }
+        if (_nonEmpty(group['id']) != null) score += 1;
       }
       if (_nonEmpty(item['id']) != null) score += 1;
       if (_nonEmpty(item['title']) != null) score += 1;

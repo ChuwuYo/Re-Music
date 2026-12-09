@@ -133,13 +133,25 @@ class QqMusicLyricsSource extends LyricsSource {
           ? (rawAlbum['name'] ?? rawAlbum['title'])
           : null;
       final album = albumName is String ? albumName.trim() : '';
+      final rawAlbumPmid = rawAlbum is Map<String, dynamic>
+          ? rawAlbum['pmid']
+          : null;
       final rawAlbumMid = rawAlbum is Map<String, dynamic>
           ? rawAlbum['mid']
           : null;
+      final albumPmid = rawAlbumPmid is String ? rawAlbumPmid.trim() : '';
       final albumMid = rawAlbumMid is String ? rawAlbumMid.trim() : '';
-      final coverUrl =
-          albumMid.isNotEmpty && _albumMidPattern.hasMatch(albumMid)
-          ? 'https://y.gtimg.cn/music/photo_new/T002R800x800M000$albumMid.jpg'
+      final photoId =
+          albumPmid.isNotEmpty && _albumMidPattern.hasMatch(albumPmid)
+          ? albumPmid
+          : (albumMid.isNotEmpty && _albumMidPattern.hasMatch(albumMid)
+                ? albumMid
+                : '');
+      final coverUrl = photoId.isNotEmpty
+          ? 'https://y.gtimg.cn/music/photo_new/T002R800x800M000$photoId.jpg'
+          : '';
+      final coverFallbackUrl = photoId.isNotEmpty
+          ? 'https://y.gtimg.cn/music/photo_new/T002R500x500M000$photoId.jpg'
           : '';
       final interval = item['interval'];
       final durationMs = interval is num && interval > 0
@@ -150,6 +162,7 @@ class QqMusicLyricsSource extends LyricsSource {
       final extra = <String, String>{
         if (mid.isNotEmpty) 'mid': mid,
         if (coverUrl.isNotEmpty) 'coverUrl': coverUrl,
+        if (coverFallbackUrl.isNotEmpty) 'coverFallbackUrl': coverFallbackUrl,
       };
 
       candidates.add(

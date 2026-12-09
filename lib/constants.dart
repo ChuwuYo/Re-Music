@@ -118,9 +118,7 @@ class AppConstants {
     MetadataSourceId.netease,
     MetadataSourceId.qq,
     MetadataSourceId.kugou,
-    MetadataSourceId.kuwo,
     MetadataSourceId.itunes,
-    MetadataSourceId.deezer,
     MetadataSourceId.musicbrainz,
   };
   static const int metadataSearchLimitPerSource = 8;
@@ -130,6 +128,7 @@ class AppConstants {
   static const int metadataCoverMaxRedirects = 5;
   static const int metadataCoverCacheMaxEntries = 12;
   static const int metadataCoverCacheMaxTotalBytes = 24 * 1024 * 1024;
+  static const int metadataCoverNotFoundCacheMaxEntries = 64;
   static const String itunesSearchEndpoint = 'https://itunes.apple.com/search';
   static const String deezerSearchEndpoint =
       'https://api.deezer.com/search/track';
@@ -137,6 +136,8 @@ class AppConstants {
       'https://musicbrainz.org/ws/2/recording/';
   static const String coverArtArchiveReleaseBaseUrl =
       'https://coverartarchive.org/release/';
+  static const String coverArtArchiveReleaseGroupBaseUrl =
+      'https://coverartarchive.org/release-group/';
   static const String musicBrainzUserAgent =
       '$appName/$appVersion (https://github.com/ChuwuYo/Re-Music)';
   static const Duration musicBrainzMinRequestInterval = Duration(

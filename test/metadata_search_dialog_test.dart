@@ -139,6 +139,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
     super.readExistingTag,
     this.onSearch,
     this.onFetchCover,
+    this.onFetchCoverResult,
     this.onApply,
     List<AudioFile>? initialFiles,
   }) : _injectedFiles = initialFiles;
@@ -152,6 +153,8 @@ class _FakeOnlineAudioProvider extends AudioProvider {
   onSearch;
   final Future<CoverImageData?> Function(MetadataCandidate candidate)?
   onFetchCover;
+  final Future<CoverFetchResult> Function(MetadataCandidate candidate)?
+  onFetchCoverResult;
   final Future<bool> Function(
     AudioFile file, {
     String? title,
@@ -196,6 +199,19 @@ class _FakeOnlineAudioProvider extends AudioProvider {
       return onFetchCover!(candidate);
     }
     return Future.value(CoverImageService.inspectBytes(_samplePng));
+  }
+
+  @override
+  Future<CoverFetchResult> fetchOnlineCoverResult(
+    MetadataCandidate candidate,
+  ) async {
+    if (onFetchCoverResult != null) {
+      return onFetchCoverResult!(candidate);
+    }
+    final cover = await fetchOnlineCover(candidate);
+    return cover != null
+        ? CoverFetchResult.loaded(cover)
+        : const CoverFetchResult.failed();
   }
 
   @override
@@ -833,6 +849,107 @@ void main() {
 
         expect(find.text('Slow Top Score'), findsOneWidget);
         expect(find.textContaining('Old Album → Fast Album'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'starts loading first candidate cover immediately when a fast source returns while a slow source is still pending, and shows unavailable (no retry) on 404',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/streaming.flac');
+        final slowSourceCompleter = Completer<MetadataSearchOutcome>();
+        final requestedCoverIds = <String>[];
+
+        const firstCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.netease,
+          id: 'fast-1',
+          title: 'Fast First',
+          artists: ['Artist A'],
+          album: 'Album A',
+          coverUrl: 'https://example.com/fast-1.png',
+        );
+        const secondCandidate = MetadataCandidate(
+          sourceId: MetadataSourceId.netease,
+          id: 'fast-2',
+          title: 'Fast Second',
+          artists: ['Artist A'],
+          album: 'Album B',
+          coverUrl: 'https://example.com/fast-2.png',
+        );
+
+        final provider = _FakeOnlineAudioProvider(
+          onSearch: (_, _, sources) {
+            final set = sources ?? const {};
+            if (set.contains(MetadataSourceId.musicbrainz)) {
+              return slowSourceCompleter.future;
+            }
+            if (set.contains(MetadataSourceId.netease)) {
+              return Future.value(
+                const MetadataSearchOutcome(
+                  results: [
+                    MetadataMatchResult(candidate: firstCandidate, score: 0.92),
+                    MetadataMatchResult(
+                      candidate: secondCandidate,
+                      score: 0.80,
+                    ),
+                  ],
+                  totalSourceCount: 1,
+                  failedSourceCount: 0,
+                ),
+              );
+            }
+            return Future.value(
+              const MetadataSearchOutcome(
+                results: [],
+                totalSourceCount: 1,
+                failedSourceCount: 0,
+              ),
+            );
+          },
+          onFetchCoverResult: (candidate) async {
+            requestedCoverIds.add(candidate.id);
+            if (candidate.id == 'fast-2') {
+              return const CoverFetchResult.notFound();
+            }
+            return CoverFetchResult.loaded(
+              CoverImageService.inspectBytes(_samplePng)!,
+            );
+          },
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // While MusicBrainz is STILL pending, ONLY the first candidate's cover
+        // was requested and loaded; the second candidate's cover is NOT fetched yet.
+        expect(requestedCoverIds, ['fast-1']);
+        expect(find.textContaining('1 × 1'), findsOneWidget);
+
+        // Clicking the second candidate triggers on-demand cover load; 404 shows
+        // "unavailable" WITHOUT a Retry button.
+        await tester.tap(find.text('Fast Second'));
+        await tester.pump();
+        await tester.pump();
+        expect(requestedCoverIds, ['fast-1', 'fast-2']);
+        expect(find.text('此候选暂无可用封面'), findsOneWidget);
+        expect(find.text('重试'), findsNothing);
+
+        slowSourceCompleter.complete(
+          const MetadataSearchOutcome(
+            results: [],
+            totalSourceCount: 1,
+            failedSourceCount: 0,
+          ),
+        );
+        await tester.pumpAndSettle();
       },
     );
   });

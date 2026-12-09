@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show immutable, listEquals, mapEquals;
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// A single-track query for online metadata providers.
@@ -225,6 +226,30 @@ class MetadataSearchOutcome {
 
   bool get allSourcesFailed =>
       totalSourceCount > 0 && failedSourceCount >= totalSourceCount;
+}
+
+/// Outcome of an on-demand online cover download attempt.
+enum CoverFetchStatus { loaded, notFound, failed }
+
+/// Typed cover fetch result so UI distinguishes missing artwork (HTTP 404/410)
+/// from transient transport/decode failures that merit a retry button.
+@immutable
+class CoverFetchResult {
+  const CoverFetchResult({required this.status, this.cover});
+
+  const CoverFetchResult.loaded(CoverImageData this.cover)
+    : status = CoverFetchStatus.loaded;
+
+  const CoverFetchResult.notFound()
+    : status = CoverFetchStatus.notFound,
+      cover = null;
+
+  const CoverFetchResult.failed()
+    : status = CoverFetchStatus.failed,
+      cover = null;
+
+  final CoverFetchStatus status;
+  final CoverImageData? cover;
 }
 
 class MetadataSourceHttpException extends http.ClientException {

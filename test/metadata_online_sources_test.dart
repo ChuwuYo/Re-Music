@@ -255,7 +255,14 @@ void main() {
       expect(candidate.artists, ['周杰伦']);
       expect(candidate.album, '叶惠美');
       expect(candidate.durationMs, 269000);
-      expect(candidate.extra['coverUrl'], 'https://p1.music.126.net/cover.jpg');
+      expect(
+        candidate.extra['coverUrl'],
+        'https://p1.music.126.net/cover.jpg?param=800y800',
+      );
+      expect(
+        candidate.extra['coverFallbackUrl'],
+        'https://p1.music.126.net/cover.jpg',
+      );
     });
 
     test('QQ Music builds the cover from album.mid, not song mid', () async {
@@ -298,6 +305,10 @@ void main() {
         candidate.extra['coverUrl'],
         'https://y.gtimg.cn/music/photo_new/T002R800x800M000ALBUMMID.jpg',
       );
+      expect(
+        candidate.extra['coverFallbackUrl'],
+        'https://y.gtimg.cn/music/photo_new/T002R500x500M000ALBUMMID.jpg',
+      );
       expect(candidate.extra['coverUrl'], isNot(contains('SONGMID')));
     });
 
@@ -330,7 +341,11 @@ void main() {
       final candidate = (await source.search(_lyricQuery)).single;
       expect(
         candidate.extra['coverUrl'],
-        'https://imgsrc.kugou.com/480/cover.jpg',
+        'https://imgsrc.kugou.com/400/cover.jpg',
+      );
+      expect(
+        candidate.extra['coverFallbackUrl'],
+        'https://imgsrc.kugou.com/240/cover.jpg',
       );
     });
 
@@ -915,6 +930,7 @@ void main() {
   group('MetadataRepository cover URI safety', () {
     const unsafeUris = [
       'file:///etc/passwd',
+      'http://coverartarchive.org/release/abc/front-500',
       'https://u:p@example.com/a.jpg',
       'https://localhost/a.jpg',
       'https://127.0.0.1/a.jpg',
@@ -1182,6 +1198,105 @@ void main() {
         final afterClose = await repository.searchAll(query);
         expect(afterClose.results, isEmpty);
         expect(await repository.fetchCandidateCover(albumOnly), isNull);
+      },
+    );
+
+    test(
+      'distinguishes clean 404 (notFound, cached) from 500 failure (retryable) and uses MusicBrainz release-group fallback',
+      () async {
+        var notFoundRequests = 0;
+        var transientRequests = 0;
+        final repository = MetadataRepository(
+          sources: [],
+          client: MockClient((request) async {
+            if (request.url.path == '/release/rel-1/front-500') {
+              return http.Response('Not Found', 404);
+            }
+            if (request.url.path == '/release-group/rg-1/front-500') {
+              return http.Response.bytes(
+                _pngBytes,
+                200,
+                headers: {'content-type': 'image/png'},
+              );
+            }
+            if (request.url.path == '/release/missing/front-500' ||
+                request.url.path == '/release-group/missing-rg/front-500') {
+              notFoundRequests++;
+              return http.Response('Not Found', 404);
+            }
+            if (request.url.path == '/release/flaky/front-500') {
+              transientRequests++;
+              if (transientRequests == 1) {
+                return http.Response('Server Error', 503);
+              }
+              return http.Response.bytes(
+                _pngBytes,
+                200,
+                headers: {'content-type': 'image/png'},
+              );
+            }
+            return http.Response('Not Found', 404);
+          }),
+        );
+        addTearDown(repository.close);
+
+        // 1. Release 404 falls back to release-group cover cleanly.
+        final recovered = await repository.fetchCandidateCoverResult(
+          _coverCandidate.copyWith(
+            id: 'mb-fallback',
+            coverUrl: 'https://coverartarchive.org/release/rel-1/front-500',
+            coverFallbackUrl:
+                'https://coverartarchive.org/release-group/rg-1/front-500',
+          ),
+        );
+        expect(recovered.status, CoverFetchStatus.loaded);
+        expect(recovered.cover, isNotNull);
+
+        // 2. Both 404 -> CoverFetchStatus.notFound, negatively cached on 2nd call.
+        final missingCandidate = _coverCandidate.copyWith(
+          id: 'mb-missing',
+          coverUrl: 'https://coverartarchive.org/release/missing/front-500',
+          coverFallbackUrl:
+              'https://coverartarchive.org/release-group/missing-rg/front-500',
+        );
+        final firstMissing = await repository.fetchCandidateCoverResult(
+          missingCandidate,
+        );
+        final secondMissing = await repository.fetchCandidateCoverResult(
+          missingCandidate,
+        );
+        expect(firstMissing.status, CoverFetchStatus.notFound);
+        expect(secondMissing.status, CoverFetchStatus.notFound);
+        expect(notFoundRequests, 2);
+
+        // 3. HTTP 503 -> CoverFetchStatus.failed (NOT cached), retry succeeds.
+        final flakyCandidate = _coverCandidate.copyWith(
+          id: 'mb-flaky',
+          coverUrl: 'https://coverartarchive.org/release/flaky/front-500',
+          coverFallbackUrl: null,
+        );
+        final firstFlaky = await repository.fetchCandidateCoverResult(
+          flakyCandidate,
+        );
+        final retryFlaky = await repository.fetchCandidateCoverResult(
+          flakyCandidate,
+        );
+        expect(firstFlaky.status, CoverFetchStatus.failed);
+        expect(retryFlaky.status, CoverFetchStatus.loaded);
+        expect(transientRequests, 2);
+      },
+    );
+
+    test(
+      'default enabled metadata sources exclude Kuwo, Deezer, and GD Studio',
+      () {
+        expect(AppConstants.defaultEnabledMetadataSources, const {
+          MetadataSourceId.netease,
+          MetadataSourceId.qq,
+          MetadataSourceId.kugou,
+          MetadataSourceId.itunes,
+          MetadataSourceId.musicbrainz,
+        });
       },
     );
   });

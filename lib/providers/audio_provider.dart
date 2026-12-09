@@ -646,6 +646,10 @@ class AudioProvider extends ChangeNotifier {
     return _onlineMetadataRepository.fetchCandidateCover(candidate);
   }
 
+  Future<CoverFetchResult> fetchOnlineCoverResult(MetadataCandidate candidate) {
+    return _onlineMetadataRepository.fetchCandidateCoverResult(candidate);
+  }
+
   /// Applies only the selected online fields (title / trackArtist / album and
   /// optional cover) while preserving every untouched on-disk and in-memory tag.
   Future<bool> applyOnlineMetadata(

@@ -131,7 +131,7 @@ class KugouLyricsSource extends LyricsSource {
           .map((artist) => artist.trim())
           .where((artist) => artist.isNotEmpty)
           .toList();
-      final coverUrl = _extractCoverUrl(item);
+      final cover = _extractCoverUrls(item);
       candidates.add(
         LyricCandidate(
           sourceId: id,
@@ -147,7 +147,8 @@ class KugouLyricsSource extends LyricsSource {
             if (hash.isNotEmpty) 'hash': hash,
             if (albumAudioId.isNotEmpty) 'album_audio_id': albumAudioId,
             if (audioId.isNotEmpty) 'audio_id': audioId,
-            if (coverUrl.isNotEmpty) 'coverUrl': coverUrl,
+            if (cover.primary.isNotEmpty) 'coverUrl': cover.primary,
+            if (cover.fallback.isNotEmpty) 'coverFallbackUrl': cover.fallback,
           },
         ),
       );
@@ -156,18 +157,34 @@ class KugouLyricsSource extends LyricsSource {
     return candidates;
   }
 
-  static String _extractCoverUrl(Map<String, dynamic> item) {
+  static ({String primary, String fallback}) _extractCoverUrls(
+    Map<String, dynamic> item,
+  ) {
     final transParam = item['trans_param'];
     final unionCover = transParam is Map<String, dynamic>
         ? _string(transParam['union_cover'])
         : '';
-    final raw = unionCover.isNotEmpty ? unionCover : _string(item['img']);
-    if (raw.isEmpty) return '';
-    final sized = raw.replaceAll('{size}', '480');
-    if (sized.startsWith('http://')) {
-      return 'https://${sized.substring(7)}';
+    final raw = unionCover.isNotEmpty
+        ? unionCover
+        : _string(item['sizable_cover']).isNotEmpty
+        ? _string(item['sizable_cover'])
+        : _string(item['img']).isNotEmpty
+        ? _string(item['img'])
+        : _string(item['cover']);
+    if (raw.isEmpty) return (primary: '', fallback: '');
+    final primary = _upgradeHttps(raw.replaceAll('{size}', '400'));
+    if (primary.isEmpty) return (primary: '', fallback: '');
+    final fallback = raw.contains('{size}')
+        ? _upgradeHttps(raw.replaceAll('{size}', '240'))
+        : '';
+    return (primary: primary, fallback: fallback != primary ? fallback : '');
+  }
+
+  static String _upgradeHttps(String url) {
+    if (url.startsWith('http://')) {
+      return 'https://${url.substring(7)}';
     }
-    return sized.startsWith('https://') ? sized : '';
+    return url.startsWith('https://') ? url : '';
   }
 
   Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>

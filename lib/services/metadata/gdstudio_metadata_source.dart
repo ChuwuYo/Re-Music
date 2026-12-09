@@ -131,25 +131,34 @@ class GdStudioMetadataSource extends MetadataSource {
       },
     );
     final response = await _client.get(uri).timeout(_timeout);
-    if (response.statusCode != 200) return null;
-    try {
-      final decoded = jsonDecode(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
-      );
-      if (decoded is! Map) return null;
-      return _normalizedHttpUrl(decoded['url']);
-    } on FormatException {
+    if (response.statusCode == 404 || response.statusCode == 410) {
       return null;
     }
+    if (response.statusCode != 200) {
+      throw MetadataSourceHttpException(
+        response.statusCode,
+        'GDStudio cover lookup failed with status ${response.statusCode}',
+        uri,
+      );
+    }
+    final decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
+    if (decoded is! Map) {
+      throw const FormatException('GDStudio cover response is not a JSON map');
+    }
+    return _normalizedHttpUrl(decoded['url']);
   }
 
   static String? _normalizedHttpUrl(Object? value) {
     final raw = _nonEmpty(value);
     if (raw == null) return null;
-    final uri = Uri.tryParse(raw);
+    final upgraded = raw.startsWith('http://')
+        ? 'https://${raw.substring(7)}'
+        : raw;
+    final uri = Uri.tryParse(upgraded);
     if (uri == null ||
-        !uri.hasScheme ||
-        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.scheme != 'https' ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty) {
       return null;

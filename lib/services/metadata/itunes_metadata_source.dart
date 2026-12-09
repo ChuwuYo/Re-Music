@@ -14,7 +14,7 @@ class ItunesMetadataSource extends MetadataSource {
        _ownsClient = client == null,
        _timeout = timeout;
 
-  static final RegExp _artworkSize = RegExp(r'\d+x\d+(?=bb\.)');
+  static final RegExp _artworkSize = RegExp(r'\d+x\d+(?=bb[.-])');
 
   final http.Client _client;
   final bool _ownsClient;

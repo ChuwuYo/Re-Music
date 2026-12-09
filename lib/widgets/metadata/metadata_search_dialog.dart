@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -49,6 +51,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   bool _userUncheckedTitle = false;
   bool _userUncheckedArtist = false;
   bool _userUncheckedAlbum = false;
+  bool _userHasManuallySelected = false;
 
   int _searchSeq = 0;
   int _coverSeq = 0;
@@ -194,15 +197,16 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       _userUncheckedTitle = false;
       _userUncheckedArtist = false;
       _userUncheckedAlbum = false;
+      _userHasManuallySelected = false;
     });
     await Future.wait([
       for (final id in _enabledSources.toList())
-        _fetchSource(id, requestSeq, customKeyword),
+        _fetchSource(id, requestSeq, customKeyword, autoUpgradeSelection: true),
     ]);
     if (!mounted || requestSeq != _searchSeq) return;
     final results = _visibleCandidates;
     setState(() => _isSearching = false);
-    if (_selected == null && results.isNotEmpty) {
+    if (!_userHasManuallySelected && _selected == null && results.isNotEmpty) {
       await _selectCandidate(results.first);
     }
   }
@@ -210,8 +214,9 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   Future<List<MetadataMatchResult>> _fetchSource(
     MetadataSourceId id,
     int requestSeq,
-    String? customKeyword,
-  ) async {
+    String? customKeyword, {
+    bool autoUpgradeSelection = false,
+  }) async {
     final provider = context.read<AudioProvider>();
     try {
       final outcome = await provider.searchOnlineMetadata(
@@ -229,6 +234,24 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
         _loadingSources.remove(id);
         if (outcome.failedSourceCount > 0) _failedSources.add(id);
       });
+      // Immediately pre-select the best visible candidate and kick off loading
+      // its cover as soon as fast sources return, without waiting for slower
+      // sources. Once the user manually clicks any item, lock their choice.
+      if (autoUpgradeSelection &&
+          !_userHasManuallySelected &&
+          results.isNotEmpty) {
+        final visible = _visibleCandidates;
+        if (visible.isNotEmpty) {
+          final top = visible.first;
+          final shouldUpgrade =
+              _selected == null ||
+              (_selected != top &&
+                  MetadataRepository.compareMatchResults(top, _selected!) < 0);
+          if (shouldUpgrade) {
+            unawaited(_selectCandidate(top));
+          }
+        }
+      }
       return results;
     } on Object {
       if (!mounted || requestSeq != _searchSeq) return const [];
@@ -289,8 +312,14 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
     }
   }
 
-  Future<void> _selectCandidate(MetadataMatchResult match) async {
+  Future<void> _selectCandidate(
+    MetadataMatchResult match, {
+    bool isManual = false,
+  }) async {
     if (_isSaving) return;
+    if (isManual) {
+      _userHasManuallySelected = true;
+    }
     final requestSeq = ++_coverSeq;
     setState(() {
       _selected = match;
@@ -315,13 +344,16 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
     }
     final provider = context.read<AudioProvider>();
     try {
-      final cover = await provider.fetchOnlineCover(candidate);
+      final result = await provider.fetchOnlineCoverResult(candidate);
       if (!mounted || requestSeq != _coverSeq) return;
       setState(() {
-        _cover = cover;
-        _coverState = cover == null
-            ? _CoverLoadState.failed
-            : _CoverLoadState.loaded;
+        _cover = result.cover;
+        _coverState = switch (result.status) {
+          CoverFetchStatus.loaded when result.cover != null =>
+            _CoverLoadState.loaded,
+          CoverFetchStatus.notFound => _CoverLoadState.unavailable,
+          _ => _CoverLoadState.failed,
+        };
       });
     } on Object {
       if (!mounted || requestSeq != _coverSeq) return;
@@ -675,7 +707,9 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  onTap: _isSaving ? null : () => _selectCandidate(match),
+                  onTap: _isSaving
+                      ? null
+                      : () => _selectCandidate(match, isManual: true),
                 );
               },
             ),

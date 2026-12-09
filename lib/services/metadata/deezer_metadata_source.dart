@@ -86,7 +86,11 @@ class DeezerMetadataSource extends MetadataSource {
       if (albumData is Map<String, dynamic>) {
         for (final key in const ['cover_xl', 'cover_big', 'cover_medium']) {
           final cover = _toHttps(_nonEmpty(albumData[key]));
-          if (cover != null && !covers.contains(cover)) covers.add(cover);
+          if (cover != null &&
+              !_isPlaceholderCover(cover) &&
+              !covers.contains(cover)) {
+            covers.add(cover);
+          }
         }
       }
 
@@ -114,6 +118,10 @@ class DeezerMetadataSource extends MetadataSource {
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
   }
+
+  static bool _isPlaceholderCover(String url) =>
+      url.contains('/images/cover//') ||
+      url.contains('/images/cover/d41d8cd98f00b204e9800998ecf8427e/');
 
   static String? _toHttps(String? value) {
     if (value == null) return null;
