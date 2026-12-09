@@ -7,6 +7,7 @@ class AppConfigs {
   final String? locale;
   final ThemeMode themeMode;
   final int themeHue;
+  final String? fontFamily;
   final String sortCriteria;
   final bool sortAscending;
   final String pattern;
@@ -51,6 +52,7 @@ class AppConfigs {
     required this.locale,
     required this.themeMode,
     required this.themeHue,
+    this.fontFamily,
     required this.sortCriteria,
     required this.sortAscending,
     required this.pattern,
@@ -99,6 +101,7 @@ class AppConfigs {
       locale: AppConstants.defaultLocale,
       themeMode: AppConstants.defaultThemeMode,
       themeHue: AppConstants.defaultThemeHue,
+      fontFamily: null,
       sortCriteria: AppConstants.defaultSortCriteria,
       sortAscending: AppConstants.defaultSortAscending,
       pattern: AppConstants.defaultNamingPattern,
@@ -196,6 +199,7 @@ class AppConfigs {
       locale: locale is String && locale.isNotEmpty ? locale : null,
       themeMode: _parseThemeMode(themeModeRaw),
       themeHue: _parseThemeHue(themeHueRaw, legacySeedColor: seedColorRaw),
+      fontFamily: _parseFontFamily(json['fontFamily']),
       sortCriteria: _parseSortCriteria(sortCriteriaRaw),
       sortAscending: sortAscendingRaw is bool
           ? sortAscendingRaw
@@ -288,6 +292,7 @@ class AppConfigs {
       'locale': locale,
       'themeMode': themeMode.name,
       'themeHue': themeHue,
+      'fontFamily': fontFamily,
       'sortCriteria': sortCriteria,
       'sortAscending': sortAscending,
       'pattern': pattern,
@@ -362,6 +367,15 @@ class AppConfigs {
     }
 
     return AppConstants.defaultThemeHue;
+  }
+
+  /// 非空字符串视为自定义字体，否则回退到内置默认字体（null）。
+  static String? _parseFontFamily(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty || trimmed == AppConstants.defaultFontFamily
+        ? null
+        : trimmed;
   }
 
   static int _clampThemeHue(int hue) {
@@ -704,6 +718,7 @@ class AppConfigs {
         other.locale == locale &&
         other.themeMode == themeMode &&
         other.themeHue == themeHue &&
+        other.fontFamily == fontFamily &&
         other.sortCriteria == sortCriteria &&
         other.sortAscending == sortAscending &&
         other.pattern == pattern &&
@@ -750,6 +765,7 @@ class AppConfigs {
     locale,
     themeMode,
     themeHue,
+    fontFamily,
     sortCriteria,
     sortAscending,
     pattern,

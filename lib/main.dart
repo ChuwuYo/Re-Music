@@ -33,6 +33,7 @@ void main() async {
     );
     themeController.setThemeMode(settings.themeMode);
     themeController.setThemeHue(settings.themeHue);
+    themeController.setFontFamily(settings.fontFamily);
     audioProvider.setSortCriteria(settings.sortCriteria);
     audioProvider.setSortAscending(settings.sortAscending);
     audioProvider.setPattern(settings.pattern);
@@ -84,6 +85,7 @@ void main() async {
       locale: localeController.locale?.languageCode,
       themeMode: themeController.themeMode,
       themeHue: themeController.themeHue,
+      fontFamily: themeController.fontFamily,
       sortCriteria: audioProvider.sortCriteria,
       sortAscending: audioProvider.sortAscending,
       pattern: audioProvider.pattern,
@@ -193,6 +195,10 @@ class MyApp extends StatelessWidget {
     final isHuePreviewing = context.select<ThemeController, bool>(
       (controller) => controller.isHuePreviewing,
     );
+    final fontFamily = context.select<ThemeController, String>(
+      (controller) => controller.effectiveFontFamily,
+    );
+    const fontFamilyFallback = [AppConstants.defaultFontFamily];
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -211,7 +217,8 @@ class MyApp extends StatelessWidget {
           brightness: Brightness.light,
           dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
         ),
-        fontFamily: 'HanYiJiaShuJian',
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
@@ -220,7 +227,8 @@ class MyApp extends StatelessWidget {
           brightness: Brightness.dark,
           dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
         ),
-        fontFamily: 'HanYiJiaShuJian',
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
       themeMode: themeMode,
       builder: (context, child) =>

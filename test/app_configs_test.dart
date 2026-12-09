@@ -5,6 +5,38 @@ import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/app_configs.dart';
 
 void main() {
+  group('AppConfigs font family', () {
+    test('defaults to built-in font (null)', () {
+      expect(AppConfigs.defaults().fontFamily, isNull);
+      expect(AppConfigs.fromJson({}).fontFamily, isNull);
+    });
+
+    test('reads trimmed custom font and round-trips via json', () {
+      final config = AppConfigs.fromJson({'fontFamily': '  Segoe UI '});
+      expect(config.fontFamily, 'Segoe UI');
+      final restored = AppConfigs.fromJson(config.toJson());
+      expect(restored.fontFamily, 'Segoe UI');
+      expect(restored, config);
+    });
+
+    test('falls back to default for invalid or built-in values', () {
+      expect(AppConfigs.fromJson({'fontFamily': 42}).fontFamily, isNull);
+      expect(AppConfigs.fromJson({'fontFamily': '   '}).fontFamily, isNull);
+      expect(
+        AppConfigs.fromJson({
+          'fontFamily': AppConstants.defaultFontFamily,
+        }).fontFamily,
+        isNull,
+      );
+    });
+
+    test('participates in equality', () {
+      final a = AppConfigs.fromJson({'fontFamily': 'Arial'});
+      final b = AppConfigs.fromJson({'fontFamily': 'Consolas'});
+      expect(a == b, isFalse);
+    });
+  });
+
   group('AppConfigs theme hue', () {
     test('reads themeHue field from json', () {
       final config = AppConfigs.fromJson({'themeHue': 250});

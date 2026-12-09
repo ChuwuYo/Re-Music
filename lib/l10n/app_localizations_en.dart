@@ -309,6 +309,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeMode => 'Theme mode';
 
   @override
+  String get interfaceFont => 'Interface font';
+
+  @override
+  String get defaultFont => 'Default (built-in)';
+
+  @override
+  String get chooseFont => 'Choose font';
+
+  @override
+  String get searchFonts => 'Search installed fonts';
+
+  @override
+  String get noFontsFound => 'No fonts found';
+
+  @override
+  String get restoreDefaultFont => 'Restore default';
+
+  @override
+  String get fontPreviewSample =>
+      'The quick brown fox jumps over the lazy dog · 0123456789';
+
+  @override
   String get renameSettings => 'Tags & rename';
 
   @override

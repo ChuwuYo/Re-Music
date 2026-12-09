@@ -674,6 +674,48 @@ abstract class AppLocalizations {
   /// **'Theme mode'**
   String get themeMode;
 
+  /// No description provided for @interfaceFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Interface font'**
+  String get interfaceFont;
+
+  /// No description provided for @defaultFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Default (built-in)'**
+  String get defaultFont;
+
+  /// No description provided for @chooseFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose font'**
+  String get chooseFont;
+
+  /// No description provided for @searchFonts.
+  ///
+  /// In en, this message translates to:
+  /// **'Search installed fonts'**
+  String get searchFonts;
+
+  /// No description provided for @noFontsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No fonts found'**
+  String get noFontsFound;
+
+  /// No description provided for @restoreDefaultFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore default'**
+  String get restoreDefaultFont;
+
+  /// No description provided for @fontPreviewSample.
+  ///
+  /// In en, this message translates to:
+  /// **'The quick brown fox jumps over the lazy dog · 0123456789'**
+  String get fontPreviewSample;
+
   /// No description provided for @renameSettings.
   ///
   /// In en, this message translates to:

@@ -272,6 +272,17 @@ class AppConstants {
   static const int themeHueMin = 0;
   static const int themeHueMax = 360;
 
+  /// 内置默认界面字体（pubspec 中注册的 family），亦作为自定义字体的回退
+  static const String defaultFontFamily = 'HanYiJiaShuJian';
+
+  /// 系统字体枚举超时
+  static const Duration systemFontLoadTimeout = Duration(seconds: 15);
+
+  /// 字体选择弹窗尺寸
+  static const double fontPickerDialogWidth = 420;
+  static const double fontPickerDialogHeight = 480;
+  static const double fontPreviewTileSize = 48;
+
   /// 主题色实时预览节流间隔（避免拖动时高频重建）
   static const Duration themeHuePreviewInterval = Duration(milliseconds: 50);
 
@@ -528,7 +539,7 @@ class AppConstants {
   static const String programFilesPath = 'program files';
   static const String windowsAppsPath = 'windowsapps';
   static const String appName = 'BragiMint';
-  static const String appVersion = '0.2.7';
+  static const String appVersion = '0.2.8';
 
   /// UI 尺寸常量
   static const double defaultMenuWidth = 260.0;

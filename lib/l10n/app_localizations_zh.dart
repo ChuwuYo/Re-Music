@@ -309,6 +309,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeMode => '主题模式';
 
   @override
+  String get interfaceFont => '界面字体';
+
+  @override
+  String get defaultFont => '默认（内置字体）';
+
+  @override
+  String get chooseFont => '选择字体';
+
+  @override
+  String get searchFonts => '搜索已安装字体';
+
+  @override
+  String get noFontsFound => '未找到字体';
+
+  @override
+  String get restoreDefaultFont => '恢复默认';
+
+  @override
+  String get fontPreviewSample => '落霞与孤鹜齐飞，秋水共长天一色 · Aa 0123456789';
+
+  @override
   String get renameSettings => '标签与重命名';
 
   @override

@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/common/category_tab_bar.dart';
 import '../widgets/common/selectable_card.dart';
+import '../widgets/settings/font_family_selector.dart';
 import '../widgets/settings/general_settings.dart';
 import '../widgets/settings/lyrics_settings.dart';
 import '../widgets/settings/theme_color_selector.dart';
@@ -177,6 +178,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _ThemeModeSelector(),
           SizedBox(height: AppConstants.spacingLarge),
           ThemeColorSelector(),
+          SizedBox(height: AppConstants.spacingLarge),
+          FontFamilySelector(),
         ],
       ),
       SettingsCategory.rename => _SettingsCard(
