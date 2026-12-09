@@ -281,6 +281,12 @@ class _CoverCompressionSelector extends StatelessWidget {
     final maxDimension = context.select<AudioProvider, int>(
       (provider) => provider.coverCompressionMaxDimension,
     );
+    final sidecarNaming = context.select<AudioProvider, CoverSidecarNaming>(
+      (provider) => provider.coverSidecarNaming,
+    );
+    final coverSaveTarget = context.select<AudioProvider, CoverSaveTarget>(
+      (provider) => provider.coverSaveTarget,
+    );
     final scheme = Theme.of(context).colorScheme;
 
     Widget options({
@@ -350,6 +356,74 @@ class _CoverCompressionSelector extends StatelessWidget {
           label: (value) =>
               value == 0 ? l10n.coverCompressionUnlimited : '${value}px',
           onChanged: provider.setCoverCompressionMaxDimension,
+        ),
+        const SizedBox(height: AppConstants.spacingLarge),
+        SettingItemHeader(
+          title: l10n.coverSidecarNamingTitle,
+          helpText: l10n.coverSidecarNamingHelp,
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        Wrap(
+          spacing: AppConstants.spacingSmall,
+          runSpacing: AppConstants.spacingSmall,
+          children: CoverSidecarNaming.values.map((value) {
+            final isSelected = sidecarNaming == value;
+            final label = switch (value) {
+              CoverSidecarNaming.cover => l10n.coverSidecarNamingCover,
+              CoverSidecarNaming.folder => l10n.coverSidecarNamingFolder,
+              CoverSidecarNaming.trackName => l10n.coverSidecarNamingTrackName,
+            };
+            return SelectableCard(
+              isSelected: isSelected,
+              isActive: isSelected,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMedium,
+                vertical: AppConstants.spacingSmall,
+              ),
+              onTap: () => provider.setCoverSidecarNaming(value),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? scheme.primary : scheme.onSurface,
+                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: AppConstants.spacingLarge),
+        SettingItemHeader(
+          title: l10n.coverSaveTargetTitle,
+          helpText: l10n.coverSaveTargetHelp,
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        Wrap(
+          spacing: AppConstants.spacingSmall,
+          runSpacing: AppConstants.spacingSmall,
+          children: CoverSaveTarget.values.map((value) {
+            final isSelected = coverSaveTarget == value;
+            final label = switch (value) {
+              CoverSaveTarget.embedded => l10n.coverSaveTargetEmbedded,
+              CoverSaveTarget.sidecar => l10n.coverSaveTargetSidecar,
+              CoverSaveTarget.both => l10n.coverSaveTargetBoth,
+            };
+            return SelectableCard(
+              isSelected: isSelected,
+              isActive: isSelected,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMedium,
+                vertical: AppConstants.spacingSmall,
+              ),
+              onTap: () => provider.setCoverSaveTarget(value),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? scheme.primary : scheme.onSurface,
+                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
+                ),
+              ),
+            );
+          }).toList(),
         ),
       ],
     );

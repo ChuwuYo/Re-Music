@@ -5,14 +5,25 @@ import '../../l10n/app_localizations.dart';
 import '../../services/cover_image_service.dart';
 import '../common/selectable_card.dart';
 
+enum CoverCarrier { embedded, sidecar }
+
 enum CoverDraftState { original, replaced, compressed, pendingRemoval }
 
-/// Cover art preview and single-track actions (replace, compress, export, remove).
+/// Cover art preview and single-track actions (replace, progressive compress,
+/// export, remove, and cross-carrier sync) for both embedded and sidecar covers.
 class MetadataCoverSection extends StatelessWidget {
+  final CoverCarrier activeCarrier;
+  final ValueChanged<CoverCarrier> onCarrierChanged;
+  final bool embeddedHasCover;
+  final bool sidecarHasCover;
+  final String? sidecarFileName;
+  final String sidecarTargetFileName;
+  final bool isSidecarFolderShared;
   final CoverImageData? cover;
   final bool isLoading;
   final bool isBusy;
   final bool isCompressing;
+  final bool isCompressionExpanded;
   final bool hasPendingChanges;
   final CoverDraftState draftState;
   final CoverCompressionResult? lastCompressionResult;
@@ -20,18 +31,28 @@ class MetadataCoverSection extends StatelessWidget {
   final int compressionMaxDimension;
   final ValueChanged<int> onQualityChanged;
   final ValueChanged<int> onMaxDimensionChanged;
+  final VoidCallback onToggleCompression;
   final VoidCallback onReplace;
   final VoidCallback onExport;
   final VoidCallback onCompress;
   final VoidCallback onRemove;
   final VoidCallback onRestore;
+  final VoidCallback? onCopyFromOtherCarrier;
 
   const MetadataCoverSection({
     super.key,
+    required this.activeCarrier,
+    required this.onCarrierChanged,
+    required this.embeddedHasCover,
+    required this.sidecarHasCover,
+    required this.sidecarFileName,
+    required this.sidecarTargetFileName,
+    required this.isSidecarFolderShared,
     required this.cover,
     required this.isLoading,
     required this.isBusy,
     required this.isCompressing,
+    required this.isCompressionExpanded,
     required this.hasPendingChanges,
     required this.draftState,
     required this.lastCompressionResult,
@@ -39,11 +60,13 @@ class MetadataCoverSection extends StatelessWidget {
     required this.compressionMaxDimension,
     required this.onQualityChanged,
     required this.onMaxDimensionChanged,
+    required this.onToggleCompression,
     required this.onReplace,
     required this.onExport,
     required this.onCompress,
     required this.onRemove,
     required this.onRestore,
+    this.onCopyFromOtherCarrier,
   });
 
   @override
@@ -78,6 +101,7 @@ class MetadataCoverSection extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isSidecar = activeCarrier == CoverCarrier.sidecar;
 
     Widget content;
     if (isLoading) {
@@ -101,7 +125,7 @@ class MetadataCoverSection extends StatelessWidget {
       );
     } else if (cover == null) {
       content = Padding(
-        key: const ValueKey('cover_empty'),
+        key: ValueKey('cover_empty_${activeCarrier.name}'),
         padding: const EdgeInsets.all(AppConstants.spacingMedium),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -113,7 +137,7 @@ class MetadataCoverSection extends StatelessWidget {
             ),
             const SizedBox(height: AppConstants.spacingSmall),
             Text(
-              l10n.coverEmptyTitle,
+              isSidecar ? l10n.coverSidecarEmptyTitle : l10n.coverEmptyTitle,
               style: theme.textTheme.titleSmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -121,7 +145,9 @@ class MetadataCoverSection extends StatelessWidget {
             ),
             const SizedBox(height: AppConstants.spacingExtraSmall),
             Text(
-              l10n.coverEmptySubtitle,
+              isSidecar
+                  ? l10n.coverSidecarEmptySubtitle(sidecarTargetFileName)
+                  : l10n.coverEmptySubtitle,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
               ),
@@ -132,7 +158,9 @@ class MetadataCoverSection extends StatelessWidget {
       );
     } else {
       content = ClipRRect(
-        key: ValueKey('cover_image_${identityHashCode(cover!.bytes)}'),
+        key: ValueKey(
+          'cover_image_${activeCarrier.name}_${identityHashCode(cover!.bytes)}',
+        ),
         borderRadius: BorderRadius.circular(
           AppConstants.borderRadiusMedium - 1,
         ),
@@ -177,11 +205,42 @@ class MetadataCoverSection extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final canActOnCover = !isBusy && !isLoading && cover != null;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final showCompressionPanel = isCompressionExpanded && cover != null;
+    final isSidecar = activeCarrier == CoverCarrier.sidecar;
+    final displaySidecarName = sidecarFileName ?? sidecarTargetFileName;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Status pill + optional undo (Wrap avoids horizontal overflow on long labels)
+        // Carrier switcher: Embedded Cover | External Cover
+        Wrap(
+          spacing: AppConstants.spacingSmall,
+          runSpacing: AppConstants.spacingExtraSmall,
+          children: [
+            _buildCarrierOption(
+              context,
+              carrier: CoverCarrier.embedded,
+              icon: Icons.album_outlined,
+              title: l10n.coverCarrierEmbedded,
+              subtitle: embeddedHasCover
+                  ? l10n.coverCarrierStatusPresent
+                  : l10n.coverCarrierStatusMissing,
+            ),
+            _buildCarrierOption(
+              context,
+              carrier: CoverCarrier.sidecar,
+              icon: Icons.folder_outlined,
+              title: l10n.coverCarrierSidecar,
+              subtitle: sidecarHasCover
+                  ? (sidecarFileName ?? sidecarTargetFileName)
+                  : l10n.coverCarrierStatusMissing,
+            ),
+          ],
+        ),
+        const SizedBox(height: AppConstants.spacingMediumSmall),
+
+        // Status pill + optional undo
         SizedBox(
           width: double.infinity,
           child: Wrap(
@@ -203,7 +262,47 @@ class MetadataCoverSection extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: AppConstants.spacingMediumSmall),
+        const SizedBox(height: AppConstants.spacingSmall),
+
+        // Folder-shared sidecar warning notice
+        if (isSidecar && isSidecarFolderShared) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMediumSmall,
+              vertical: AppConstants.spacingSmall,
+            ),
+            decoration: BoxDecoration(
+              color: scheme.tertiaryContainer.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(
+                AppConstants.borderRadiusMedium,
+              ),
+              border: Border.all(
+                color: scheme.tertiary.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: AppConstants.iconSizeSmall,
+                  color: scheme.tertiary,
+                ),
+                const SizedBox(width: AppConstants.spacingSmall),
+                Expanded(
+                  child: Text(
+                    l10n.coverSidecarSharedWarning(displaySidecarName),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppConstants.spacingSmall),
+        ],
 
         // Cover technical info card
         Container(
@@ -254,7 +353,8 @@ class MetadataCoverSection extends StatelessWidget {
 
         const SizedBox(height: AppConstants.spacingMedium),
 
-        // Four core actions: Replace, Compress, Export, Remove
+        // Core actions: Replace, Compress (toggles options), Export, Remove,
+        // plus contextual cross-carrier sync.
         Wrap(
           spacing: AppConstants.spacingSmall,
           runSpacing: AppConstants.spacingSmall,
@@ -267,24 +367,24 @@ class MetadataCoverSection extends StatelessWidget {
               ),
               label: Text(l10n.coverActionReplace),
             ),
-            FilledButton.tonalIcon(
-              onPressed: canActOnCover ? onCompress : null,
-              icon: isCompressing
-                  ? const SizedBox(
-                      width: AppConstants.iconSizeSmall,
-                      height: AppConstants.iconSizeSmall,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(
-                      Icons.compress,
-                      size: AppConstants.iconSizeMedium,
-                    ),
-              label: Text(
-                isCompressing
-                    ? l10n.coverCompressing
-                    : l10n.coverActionCompress,
+            if (showCompressionPanel)
+              FilledButton.tonalIcon(
+                onPressed: canActOnCover ? onToggleCompression : null,
+                icon: const Icon(
+                  Icons.compress,
+                  size: AppConstants.iconSizeMedium,
+                ),
+                label: Text(l10n.coverActionCompress),
+              )
+            else
+              OutlinedButton.icon(
+                onPressed: canActOnCover ? onToggleCompression : null,
+                icon: const Icon(
+                  Icons.compress,
+                  size: AppConstants.iconSizeMedium,
+                ),
+                label: Text(l10n.coverActionCompress),
               ),
-            ),
             OutlinedButton.icon(
               onPressed: canActOnCover ? onExport : null,
               icon: const Icon(
@@ -307,15 +407,113 @@ class MetadataCoverSection extends StatelessWidget {
               ),
               label: Text(l10n.coverActionRemove),
             ),
+            if (onCopyFromOtherCarrier != null && !isLoading)
+              OutlinedButton.icon(
+                onPressed: isBusy ? null : onCopyFromOtherCarrier,
+                icon: Icon(
+                  isSidecar ? Icons.file_copy_outlined : Icons.move_to_inbox,
+                  size: AppConstants.iconSizeMedium,
+                ),
+                label: Text(
+                  isSidecar
+                      ? l10n.coverActionSyncToSidecar
+                      : l10n.coverActionEmbedFromSidecar,
+                ),
+              ),
           ],
         ),
 
-        const SizedBox(height: AppConstants.spacingMedium),
-        Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
-        const SizedBox(height: AppConstants.spacingMediumSmall),
+        // Progressive compression panel: only expanded when user taps Compress.
+        AnimatedSize(
+          duration: disableAnimations
+              ? Duration.zero
+              : AppConstants.settingsTabTransitionDuration,
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: showCompressionPanel
+              ? _buildCompressionPanel(context)
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
 
-        // Quick compression options (initialized from persisted settings)
-        IgnorePointer(
+  Widget _buildCarrierOption(
+    BuildContext context, {
+    required CoverCarrier carrier,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isSelected = activeCarrier == carrier;
+    return SelectableCard(
+      isSelected: isSelected,
+      isActive: isSelected,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.spacingMediumSmall,
+        vertical: AppConstants.spacingSmall,
+      ),
+      onTap: isBusy ? null : () => onCarrierChanged(carrier),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 260),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: AppConstants.iconSizeSmall,
+              color: isSelected ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppConstants.spacingSmall),
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: isSelected ? scheme.primary : scheme.onSurface,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppConstants.spacingExtraSmall),
+            Flexible(
+              child: Text(
+                '· $subtitle',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: isSelected
+                      ? scheme.primary.withValues(alpha: 0.85)
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompressionPanel(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingMedium),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppConstants.spacingMediumSmall),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        child: IgnorePointer(
           ignoring: isBusy,
           child: AnimatedOpacity(
             opacity: isBusy ? 0.55 : 1.0,
@@ -347,7 +545,7 @@ class MetadataCoverSection extends StatelessWidget {
                         horizontal: AppConstants.spacingMediumSmall,
                         vertical: AppConstants.spacingExtraSmall,
                       ),
-                      onTap: () => onQualityChanged(value),
+                      onTap: isBusy ? null : () => onQualityChanged(value),
                       child: Text(
                         '$value%',
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -385,7 +583,9 @@ class MetadataCoverSection extends StatelessWidget {
                             horizontal: AppConstants.spacingMediumSmall,
                             vertical: AppConstants.spacingExtraSmall,
                           ),
-                          onTap: () => onMaxDimensionChanged(dimension),
+                          onTap: isBusy
+                              ? null
+                              : () => onMaxDimensionChanged(dimension),
                           child: Text(
                             label,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -401,20 +601,57 @@ class MetadataCoverSection extends StatelessWidget {
                       })
                       .toList(),
                 ),
+                const SizedBox(height: AppConstants.spacingMediumSmall),
+                Wrap(
+                  spacing: AppConstants.spacingSmall,
+                  runSpacing: AppConstants.spacingExtraSmall,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: isBusy ? null : onCompress,
+                      icon: isCompressing
+                          ? const SizedBox(
+                              width: AppConstants.iconSizeSmall,
+                              height: AppConstants.iconSizeSmall,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(
+                              Icons.check,
+                              size: AppConstants.iconSizeMedium,
+                            ),
+                      label: Text(
+                        isCompressing
+                            ? l10n.coverCompressing
+                            : l10n.coverActionRunCompress,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: isBusy ? null : onToggleCompression,
+                      child: Text(l10n.coverActionCollapse),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 
   Widget _buildStatusBadge(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final isSidecar = activeCarrier == CoverCarrier.sidecar;
     final (String label, Color bg, Color fg) = switch (draftState) {
       CoverDraftState.original => (
-        cover == null ? l10n.coverEmptyTitle : l10n.coverStatusOriginal,
+        cover == null
+            ? (isSidecar ? l10n.coverSidecarEmptyTitle : l10n.coverEmptyTitle)
+            : (isSidecar
+                  ? l10n.coverSidecarCurrentBadge(
+                      sidecarFileName ?? sidecarTargetFileName,
+                    )
+                  : l10n.coverStatusOriginal),
         scheme.surfaceContainerHighest,
         scheme.onSurfaceVariant,
       ),

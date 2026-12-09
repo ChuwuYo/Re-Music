@@ -18,7 +18,7 @@ import 'overflow_text_field.dart';
 enum _MetadataDialogTab { tags, cover }
 
 /// Comprehensive audio metadata editor dialog supporting standard writable tags
-/// and single-track cover management (replace, compress, export, remove).
+/// and single-track embedded + external sidecar cover management.
 class MetadataEditDialog extends StatefulWidget {
   final AudioFile file;
 
@@ -39,12 +39,22 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   bool _isCoverLoading = true;
   bool _isCoverBusy = false;
   bool _isCompressing = false;
+  bool _isCompressionExpanded = false;
+  CoverCarrier _activeCarrier = CoverCarrier.embedded;
 
-  CoverImageData? _originalCover;
-  CoverImageData? _draftCover;
-  bool _coverDirty = false;
-  CoverDraftState _coverDraftState = CoverDraftState.original;
-  CoverCompressionResult? _lastCompressionResult;
+  // Embedded cover draft state
+  CoverImageData? _originalEmbeddedCover;
+  CoverImageData? _draftEmbeddedCover;
+  bool _embeddedDirty = false;
+  CoverDraftState _embeddedDraftState = CoverDraftState.original;
+  CoverCompressionResult? _embeddedCompressionResult;
+
+  // External sidecar cover draft state
+  SidecarCoverInfo? _originalSidecarInfo;
+  CoverImageData? _draftSidecarCover;
+  bool _sidecarDirty = false;
+  CoverDraftState _sidecarDraftState = CoverDraftState.original;
+  CoverCompressionResult? _sidecarCompressionResult;
 
   late int _compressionQuality;
   late int _compressionMaxDimension;
@@ -67,7 +77,31 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   late final TextEditingController _discTotalController;
   late final TextEditingController _bpmController;
 
-  bool get _isBusy => _isSubmitting || _isCoverBusy;
+  late final List<TextEditingController> _tagControllers;
+  late List<String> _initialTagSnapshot;
+  bool _tagsDirty = false;
+
+  bool get _isBusy => _isSubmitting || _isCoverBusy || _isCompressing;
+
+  bool get _hasUnsavedChanges => _tagsDirty || _embeddedDirty || _sidecarDirty;
+
+  CoverImageData? get _activeDraftCover =>
+      _activeCarrier == CoverCarrier.embedded
+      ? _draftEmbeddedCover
+      : _draftSidecarCover;
+
+  bool get _activeCarrierDirty =>
+      _activeCarrier == CoverCarrier.embedded ? _embeddedDirty : _sidecarDirty;
+
+  CoverDraftState get _activeDraftState =>
+      _activeCarrier == CoverCarrier.embedded
+      ? _embeddedDraftState
+      : _sidecarDraftState;
+
+  CoverCompressionResult? get _activeCompressionResult =>
+      _activeCarrier == CoverCarrier.embedded
+      ? _embeddedCompressionResult
+      : _sidecarCompressionResult;
 
   @override
   void initState() {
@@ -117,45 +151,84 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       text: file.bpm != null ? file.bpm.toString() : '',
     );
 
-    _loadInitialCover();
+    _tagControllers = [
+      _titleController,
+      _trackArtistController,
+      _albumArtistController,
+      _albumController,
+      _trackNumberController,
+      _trackTotalController,
+      _yearController,
+      _genreController,
+      _commentController,
+      _discNumberController,
+      _discTotalController,
+      _bpmController,
+    ];
+    _initialTagSnapshot = _captureTagSnapshot();
+    for (final controller in _tagControllers) {
+      controller.addListener(_onTagFieldChanged);
+    }
+
+    _loadInitialCovers();
   }
 
-  Future<void> _loadInitialCover() async {
-    try {
-      final loaded = await context.read<AudioProvider>().loadEmbeddedCover(
-        widget.file,
-      );
-      if (!mounted) return;
-      setState(() {
-        _originalCover = loaded;
-        if (!_coverDirty) {
-          _draftCover = loaded;
-        }
-        _isCoverLoading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _isCoverLoading = false;
-      });
+  List<String> _captureTagSnapshot() =>
+      _tagControllers.map((c) => c.text).toList(growable: false);
+
+  bool _computeTagsDirty() {
+    for (var i = 0; i < _tagControllers.length; i++) {
+      if (_tagControllers[i].text != _initialTagSnapshot[i]) return true;
     }
+    return false;
+  }
+
+  void _onTagFieldChanged() {
+    if (!mounted) return;
+    final nextDirty = _computeTagsDirty();
+    if (nextDirty != _tagsDirty) {
+      setState(() => _tagsDirty = nextDirty);
+    }
+  }
+
+  Future<void> _loadInitialCovers() async {
+    final provider = context.read<AudioProvider>();
+    CoverImageData? embedded;
+    SidecarCoverInfo? sidecar;
+    try {
+      final results = await Future.wait<Object?>([
+        provider.loadEmbeddedCover(widget.file).catchError((_) => null),
+        provider.loadSidecarCover(widget.file).catchError((_) => null),
+      ]);
+      embedded = results[0] as CoverImageData?;
+      sidecar = results[1] as SidecarCoverInfo?;
+    } catch (_) {
+      // Keep null defaults if initial cover read fails.
+    }
+    if (!mounted) return;
+    setState(() {
+      _originalEmbeddedCover = embedded;
+      if (!_embeddedDirty) {
+        _draftEmbeddedCover = embedded;
+      }
+      _originalSidecarInfo = sidecar;
+      if (!_sidecarDirty) {
+        _draftSidecarCover = sidecar?.cover;
+      }
+      if (embedded == null && sidecar != null && !_embeddedDirty) {
+        _activeCarrier = CoverCarrier.sidecar;
+      }
+      _isCoverLoading = false;
+    });
   }
 
   @override
   void dispose() {
     _tabAnimationController.dispose();
-    _titleController.dispose();
-    _trackArtistController.dispose();
-    _albumArtistController.dispose();
-    _albumController.dispose();
-    _trackNumberController.dispose();
-    _trackTotalController.dispose();
-    _yearController.dispose();
-    _genreController.dispose();
-    _commentController.dispose();
-    _discNumberController.dispose();
-    _discTotalController.dispose();
-    _bpmController.dispose();
+    for (final controller in _tagControllers) {
+      controller.removeListener(_onTagFieldChanged);
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -177,6 +250,43 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     }
   }
 
+  void _selectCarrier(CoverCarrier carrier) {
+    if (_isBusy || _activeCarrier == carrier) return;
+    setState(() {
+      _activeCarrier = carrier;
+      _isCompressionExpanded = false;
+    });
+  }
+
+  void _toggleCompressionPanel() {
+    if (_isBusy || _isCoverLoading || _activeDraftCover == null) return;
+    setState(() {
+      _isCompressionExpanded = !_isCompressionExpanded;
+    });
+  }
+
+  void _setActiveCoverDraft({
+    required CoverImageData? cover,
+    required bool dirty,
+    required CoverDraftState state,
+    required CoverCompressionResult? compressionResult,
+  }) {
+    if (_activeCarrier == CoverCarrier.embedded) {
+      _draftEmbeddedCover = cover;
+      _embeddedDirty = dirty;
+      _embeddedDraftState = state;
+      _embeddedCompressionResult = compressionResult;
+    } else {
+      _draftSidecarCover = cover;
+      _sidecarDirty = dirty;
+      _sidecarDraftState = state;
+      _sidecarCompressionResult = compressionResult;
+    }
+    if (cover == null) {
+      _isCompressionExpanded = false;
+    }
+  }
+
   Future<void> _handleReplaceCover() async {
     if (_isBusy || _isCoverLoading) return;
     final l10n = AppLocalizations.of(context)!;
@@ -191,10 +301,12 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       if (!mounted) return;
       if (picked != null) {
         setState(() {
-          _draftCover = picked;
-          _coverDirty = true;
-          _coverDraftState = CoverDraftState.replaced;
-          _lastCompressionResult = null;
+          _setActiveCoverDraft(
+            cover: picked,
+            dirty: true,
+            state: CoverDraftState.replaced,
+            compressionResult: null,
+          );
         });
       }
     } catch (e) {
@@ -214,7 +326,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   Future<void> _handleCompressCover() async {
-    final current = _draftCover;
+    final current = _activeDraftCover;
     if (_isBusy || _isCoverLoading || current == null) return;
     final l10n = AppLocalizations.of(context)!;
     final provider = context.read<AudioProvider>();
@@ -238,10 +350,12 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         return;
       }
       setState(() {
-        _draftCover = result.cover;
-        _coverDirty = true;
-        _coverDraftState = CoverDraftState.compressed;
-        _lastCompressionResult = result;
+        _setActiveCoverDraft(
+          cover: result.cover,
+          dirty: true,
+          state: CoverDraftState.compressed,
+          compressionResult: result,
+        );
       });
     } catch (e) {
       if (!mounted) return;
@@ -261,7 +375,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   Future<void> _handleExportCover() async {
-    final current = _draftCover;
+    final current = _activeDraftCover;
     if (_isBusy || _isCoverLoading || current == null) return;
     final l10n = AppLocalizations.of(context)!;
     final provider = context.read<AudioProvider>();
@@ -299,37 +413,115 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   void _handleRemoveCover() {
-    if (_isBusy || _isCoverLoading || _draftCover == null) return;
+    if (_isBusy || _isCoverLoading || _activeDraftCover == null) return;
     setState(() {
-      _draftCover = null;
-      _lastCompressionResult = null;
-      if (_originalCover == null) {
-        _coverDirty = false;
-        _coverDraftState = CoverDraftState.original;
-      } else {
-        _coverDirty = true;
-        _coverDraftState = CoverDraftState.pendingRemoval;
-      }
+      final hasOriginal = _activeCarrier == CoverCarrier.embedded
+          ? _originalEmbeddedCover != null
+          : _originalSidecarInfo != null;
+      _setActiveCoverDraft(
+        cover: null,
+        dirty: hasOriginal,
+        state: hasOriginal
+            ? CoverDraftState.pendingRemoval
+            : CoverDraftState.original,
+        compressionResult: null,
+      );
     });
   }
 
   void _handleRestoreCover() {
     if (_isBusy) return;
     setState(() {
-      _draftCover = _originalCover;
-      _coverDirty = false;
-      _coverDraftState = CoverDraftState.original;
-      _lastCompressionResult = null;
+      if (_activeCarrier == CoverCarrier.embedded) {
+        _draftEmbeddedCover = _originalEmbeddedCover;
+        _embeddedDirty = false;
+        _embeddedDraftState = CoverDraftState.original;
+        _embeddedCompressionResult = null;
+      } else {
+        _draftSidecarCover = _originalSidecarInfo?.cover;
+        _sidecarDirty = false;
+        _sidecarDraftState = CoverDraftState.original;
+        _sidecarCompressionResult = null;
+      }
+      _isCompressionExpanded = false;
     });
+  }
+
+  void _handleCopyFromOtherCarrier() {
+    if (_isBusy || _isCoverLoading) return;
+    final sourceCover = _activeCarrier == CoverCarrier.embedded
+        ? _draftSidecarCover
+        : _draftEmbeddedCover;
+    if (sourceCover == null) return;
+    setState(() {
+      _setActiveCoverDraft(
+        cover: sourceCover,
+        dirty: true,
+        state: CoverDraftState.replaced,
+        compressionResult: null,
+      );
+    });
+  }
+
+  Future<bool> _confirmSharedSidecarMutation(String fileName) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.coverSidecarSharedConfirmTitle),
+        content: Text(l10n.coverSidecarSharedConfirmBody(fileName)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.confirm),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
   }
 
   Future<void> _applyChanges({required bool close}) async {
     if (_isBusy) return;
+    if (!_hasUnsavedChanges) {
+      if (close) Navigator.of(context).pop();
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       if (_selectedTab != _MetadataDialogTab.tags) {
         _selectTab(_MetadataDialogTab.tags);
       }
       return;
+    }
+
+    final provider = context.read<AudioProvider>();
+    final sidecarPreview = provider.previewSidecarCoverTarget(
+      widget.file,
+      cover: _draftSidecarCover,
+      existingSidecarPath: _originalSidecarInfo?.path,
+    );
+    final sidecarIsFolderShared =
+        _originalSidecarInfo?.isFolderShared ??
+        (sidecarPreview.scope == SidecarCoverScope.folderShared);
+    final mutatesExistingSharedSidecar =
+        _sidecarDirty &&
+        _originalSidecarInfo != null &&
+        _originalSidecarInfo!.isFolderShared;
+
+    if (mutatesExistingSharedSidecar) {
+      final confirmed = await _confirmSharedSidecarMutation(
+        _originalSidecarInfo!.fileName,
+      );
+      if (!confirmed || !mounted) return;
+    } else if (_sidecarDirty &&
+        sidecarIsFolderShared &&
+        _draftSidecarCover != null) {
+      // Newly creating a folder-shared cover does not overwrite an existing file,
+      // so no blocking modal is needed; the inline notice already informs the user.
     }
 
     setState(() {
@@ -339,25 +531,63 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     final l10n = AppLocalizations.of(context)!;
     final navigator = Navigator.of(context);
     final hostContext = navigator.context;
+    final needAudioWrite = _tagsDirty || _embeddedDirty;
+    final needSidecarWrite = _sidecarDirty;
+    var audioWriteSucceeded = false;
 
     try {
-      await context.read<AudioProvider>().updateMetadata(
-        widget.file,
-        title: _titleController.text,
-        trackArtist: _trackArtistController.text,
-        albumArtist: _albumArtistController.text,
-        album: _albumController.text,
-        trackNumber: _trackNumberController.text,
-        trackTotal: _trackTotalController.text,
-        year: _yearController.text,
-        genre: _genreController.text,
-        comment: _commentController.text,
-        discNumber: int.tryParse(_discNumberController.text.trim()),
-        discTotal: int.tryParse(_discTotalController.text.trim()),
-        bpm: double.tryParse(_bpmController.text.trim()),
-        updateCover: _coverDirty,
-        cover: _draftCover,
-      );
+      if (needAudioWrite) {
+        await provider.updateMetadata(
+          widget.file,
+          title: _titleController.text,
+          trackArtist: _trackArtistController.text,
+          albumArtist: _albumArtistController.text,
+          album: _albumController.text,
+          trackNumber: _trackNumberController.text,
+          trackTotal: _trackTotalController.text,
+          year: _yearController.text,
+          genre: _genreController.text,
+          comment: _commentController.text,
+          discNumber: int.tryParse(_discNumberController.text.trim()),
+          discTotal: int.tryParse(_discTotalController.text.trim()),
+          bpm: double.tryParse(_bpmController.text.trim()),
+          updateCover: _embeddedDirty,
+          cover: _draftEmbeddedCover,
+        );
+        audioWriteSucceeded = true;
+        if (mounted) {
+          _initialTagSnapshot = _captureTagSnapshot();
+          _tagsDirty = false;
+          _originalEmbeddedCover = _draftEmbeddedCover;
+          _embeddedDirty = false;
+          _embeddedDraftState = CoverDraftState.original;
+          _embeddedCompressionResult = null;
+        }
+      }
+
+      if (needSidecarWrite) {
+        SidecarCoverInfo? committedSidecar;
+        if (_draftSidecarCover != null) {
+          committedSidecar = await provider.saveSidecarCover(
+            widget.file,
+            _draftSidecarCover!,
+            existingSidecarPath: _originalSidecarInfo?.path,
+          );
+        } else if (_originalSidecarInfo != null) {
+          await provider.removeSidecarCover(
+            widget.file,
+            _originalSidecarInfo!.path,
+          );
+          committedSidecar = null;
+        }
+        if (mounted) {
+          _originalSidecarInfo = committedSidecar;
+          _draftSidecarCover = committedSidecar?.cover;
+          _sidecarDirty = false;
+          _sidecarDraftState = CoverDraftState.original;
+          _sidecarCompressionResult = null;
+        }
+      }
 
       if (!mounted) return;
 
@@ -373,10 +603,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       } else {
         setState(() {
           _isSubmitting = false;
-          _originalCover = _draftCover;
-          _coverDirty = false;
-          _coverDraftState = CoverDraftState.original;
-          _lastCompressionResult = null;
+          _isCompressionExpanded = false;
         });
         BragiMintSnackBar.showFloating(
           context,
@@ -389,9 +616,12 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       setState(() {
         _isSubmitting = false;
       });
+      final formatted = ErrorMessageMapper.format(e, l10n);
       BragiMintSnackBar.showFloating(
         context,
-        message: ErrorMessageMapper.format(e, l10n),
+        message: audioWriteSucceeded
+            ? l10n.coverPartialSaveWarning(formatted)
+            : formatted,
         adaptiveHorizontalMargin: true,
       );
     }
@@ -450,16 +680,37 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   Widget _buildCoverTab() {
+    final provider = context.watch<AudioProvider>();
+    final sidecarTarget = provider.previewSidecarCoverTarget(
+      widget.file,
+      cover: _draftSidecarCover ?? _draftEmbeddedCover,
+      existingSidecarPath: _originalSidecarInfo?.path,
+    );
+    final isSidecarShared =
+        _originalSidecarInfo?.isFolderShared ??
+        (sidecarTarget.scope == SidecarCoverScope.folderShared);
+    final canCopyFromOther = _activeCarrier == CoverCarrier.embedded
+        ? _draftSidecarCover != null
+        : _draftEmbeddedCover != null;
+
     return SingleChildScrollView(
       key: const ValueKey(_MetadataDialogTab.cover),
       child: MetadataCoverSection(
-        cover: _draftCover,
+        activeCarrier: _activeCarrier,
+        onCarrierChanged: _selectCarrier,
+        embeddedHasCover: _draftEmbeddedCover != null,
+        sidecarHasCover: _draftSidecarCover != null,
+        sidecarFileName: _originalSidecarInfo?.fileName,
+        sidecarTargetFileName: sidecarTarget.fileName,
+        isSidecarFolderShared: isSidecarShared,
+        cover: _activeDraftCover,
         isLoading: _isCoverLoading,
         isBusy: _isBusy,
         isCompressing: _isCompressing,
-        hasPendingChanges: _coverDirty,
-        draftState: _coverDraftState,
-        lastCompressionResult: _lastCompressionResult,
+        isCompressionExpanded: _isCompressionExpanded,
+        hasPendingChanges: _activeCarrierDirty,
+        draftState: _activeDraftState,
+        lastCompressionResult: _activeCompressionResult,
         compressionQuality: _compressionQuality,
         compressionMaxDimension: _compressionMaxDimension,
         onQualityChanged: (value) {
@@ -468,11 +719,15 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         onMaxDimensionChanged: (value) {
           setState(() => _compressionMaxDimension = value);
         },
+        onToggleCompression: _toggleCompressionPanel,
         onReplace: _handleReplaceCover,
         onExport: _handleExportCover,
         onCompress: _handleCompressCover,
         onRemove: _handleRemoveCover,
         onRestore: _handleRestoreCover,
+        onCopyFromOtherCarrier: canCopyFromOther
+            ? _handleCopyFromOtherCarrier
+            : null,
       ),
     );
   }
@@ -638,7 +893,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
                     ),
                     const SizedBox(width: AppConstants.spacingSmall),
                     OutlinedButton(
-                      onPressed: _isBusy
+                      onPressed: (_isBusy || !_hasUnsavedChanges)
                           ? null
                           : () => _applyChanges(close: false),
                       child: Text(l10n.apply),

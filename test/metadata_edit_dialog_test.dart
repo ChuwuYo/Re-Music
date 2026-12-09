@@ -210,80 +210,89 @@ void main() {
     );
   });
 
-  testWidgets(
-    'MetadataEditDialog shows snackbar and stays open when update fails',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('MetadataEditDialog shows snackbar and stays open when update fails', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      final audioFile = AudioFile(
-        path: 'C:/music/test_fail.flac',
-        extension: '.flac',
-        size: 1024,
-        modified: DateTime.now(),
-        bpm: 120.5,
-      );
+    final audioFile = AudioFile(
+      path: 'C:/music/test_fail.flac',
+      extension: '.flac',
+      size: 1024,
+      modified: DateTime.now(),
+      bpm: 120.5,
+    );
 
-      final testProvider = _TestAudioProvider();
-      testProvider.throwError = Exception('Disk write failed');
+    final testProvider = _TestAudioProvider();
+    testProvider.throwError = Exception('Disk write failed');
 
-      await tester.pumpWidget(
-        ChangeNotifierProvider<AudioProvider>.value(
-          value: testProvider,
-          child: MaterialApp(
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            supportedLocales: const [Locale('zh'), Locale('en')],
-            locale: const Locale('zh'),
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: Center(
-                  child: ElevatedButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => MetadataEditDialog(file: audioFile),
-                    ),
-                    child: const Text('Open Dialog'),
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AudioProvider>.value(
+        value: testProvider,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('zh'), Locale('en')],
+          locale: const Locale('zh'),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => MetadataEditDialog(file: audioFile),
                   ),
+                  child: const Text('Open Dialog'),
                 ),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
 
-      await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
 
-      // Open dialog
-      await tester.tap(find.text('Open Dialog'));
-      await tester.pumpAndSettle();
-      expect(find.byType(MetadataEditDialog), findsOneWidget);
+    // Open dialog
+    await tester.tap(find.text('Open Dialog'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MetadataEditDialog), findsOneWidget);
 
-      // BPM should accept decimal prefilled value 120.5 without validation error
-      final bpmField = find.widgetWithText(TextFormField, 'BPM (节拍)');
-      expect(bpmField, findsOneWidget);
-      expect(find.text('120.5'), findsOneWidget);
+    // BPM should accept decimal prefilled value 120.5 without validation error
+    final bpmField = find.widgetWithText(TextFormField, 'BPM (节拍)');
+    expect(bpmField, findsOneWidget);
+    expect(find.text('120.5'), findsOneWidget);
 
-      // Tap confirm button
-      final confirmButton = find.widgetWithText(FilledButton, '确认');
-      await tester.ensureVisible(confirmButton);
-      await tester.tap(confirmButton);
-      await tester.pumpAndSettle();
+    // Apply button starts disabled until a field changes.
+    final initialApply = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, '应用'),
+    );
+    expect(initialApply.onPressed, isNull);
 
-      // Dialog should NOT be dismissed because save failed
-      expect(find.byType(MetadataEditDialog), findsOneWidget);
+    // Edit a field so Confirm performs a real write and exercises error handling.
+    await tester.enterText(find.byType(TextFormField).first, 'Edited Song');
+    await tester.pump();
 
-      // SnackBar with localized error message should be displayed (no raw Exception)
-      expect(find.text('操作失败，请查看日志了解详情'), findsOneWidget);
-      expect(find.textContaining('Exception:'), findsNothing);
-    },
-  );
+    // Tap confirm button
+    final confirmButton = find.widgetWithText(FilledButton, '确认');
+    await tester.ensureVisible(confirmButton);
+    await tester.tap(confirmButton);
+    await tester.pumpAndSettle();
+
+    // Dialog should NOT be dismissed because save failed
+    expect(find.byType(MetadataEditDialog), findsOneWidget);
+
+    // SnackBar with localized error message should be displayed (no raw Exception)
+    expect(find.text('操作失败，请查看日志了解详情'), findsOneWidget);
+    expect(find.textContaining('Exception:'), findsNothing);
+  });
 
   testWidgets(
     'OverflowTextField dynamically displays Tooltip when text exceeds 25 chars',

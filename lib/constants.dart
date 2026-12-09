@@ -581,6 +581,22 @@ class AppConstants {
     'gif',
     'webp',
   ];
+  static const List<String> sidecarCoverReadExtensions = [
+    'jpg',
+    'jpeg',
+    'png',
+    'bmp',
+    'gif',
+  ];
+  static const List<String> sidecarCoverSharedBaseNames = [
+    'cover',
+    'folder',
+    'front',
+  ];
+  static const CoverSidecarNaming defaultCoverSidecarNaming =
+      CoverSidecarNaming.cover;
+  static const CoverSaveTarget defaultCoverSaveTarget =
+      CoverSaveTarget.embedded;
   static const int coverMaxSourceBytes = 32 * 1024 * 1024;
   static const List<int> coverCompressionQualityOptions = [75, 85, 90, 95];
   static const int defaultCoverCompressionQuality = 85;
@@ -760,3 +776,9 @@ enum LyricItemFilter { all, missing, lineOnly, verbatim, saved, error }
 
 /// 本地歌词载体互转方向
 enum LyricTransferDirection { embeddedToSidecar, sidecarToEmbedded }
+
+/// 默认外挂封面命名策略（兼容 Coriander Player / MusicPlayer2 / PotPlayer / VLC）
+enum CoverSidecarNaming { cover, folder, trackName }
+
+/// 在线匹配封面保存目标
+enum CoverSaveTarget { embedded, sidecar, both }

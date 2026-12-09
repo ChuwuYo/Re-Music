@@ -52,6 +52,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   bool _userUncheckedArtist = false;
   bool _userUncheckedAlbum = false;
   bool _userHasManuallySelected = false;
+  late CoverSaveTarget _coverSaveTarget;
 
   int _searchSeq = 0;
   int _coverSeq = 0;
@@ -103,9 +104,9 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   @override
   void initState() {
     super.initState();
-    _initialKeyword = context
-        .read<AudioProvider>()
-        .buildInitialOnlineSearchKeyword(widget.file);
+    final provider = context.read<AudioProvider>();
+    _initialKeyword = provider.buildInitialOnlineSearchKeyword(widget.file);
+    _coverSaveTarget = provider.coverSaveTarget;
     _enabledSources = Set<MetadataSourceId>.from(
       AppConstants.defaultEnabledMetadataSources,
     );
@@ -385,9 +386,37 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   Future<void> _applySelected() async {
     final selected = _selected;
     if (!_canApply || selected == null) return;
-    setState(() => _isSaving = true);
     final provider = context.read<AudioProvider>();
     final l10n = AppLocalizations.of(context)!;
+
+    if (_effectiveApplyCover && _coverSaveTarget != CoverSaveTarget.embedded) {
+      final existingSidecar = await provider.loadSidecarCover(widget.file);
+      if (!mounted) return;
+      if (existingSidecar != null && existingSidecar.isFolderShared) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(l10n.coverSidecarSharedConfirmTitle),
+            content: Text(
+              l10n.coverSidecarSharedConfirmBody(existingSidecar.fileName),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(l10n.confirm),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+    }
+
+    setState(() => _isSaving = true);
     final navigator = Navigator.of(context);
     final hostContext = navigator.context;
     try {
@@ -400,6 +429,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
         album: _effectiveApplyAlbum ? selected.candidate.album : null,
         updateCover: _effectiveApplyCover,
         cover: _effectiveApplyCover ? _cover : null,
+        coverSaveTarget: _coverSaveTarget,
       );
       if (!mounted) return;
       if (!applied) {
@@ -845,6 +875,49 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                           ),
                     title: Text(l10n.metadataSearchApplyCover),
                   ),
+                  if ((_coverState == _CoverLoadState.loading ||
+                          cover != null) &&
+                      !_userUncheckedCover) ...[
+                    const SizedBox(height: AppConstants.spacingExtraSmall),
+                    Wrap(
+                      spacing: AppConstants.spacingExtraSmall,
+                      runSpacing: AppConstants.spacingExtraSmall,
+                      children: [
+                        for (final target in CoverSaveTarget.values)
+                          ChoiceChip(
+                            label: Text(_coverSaveTargetLabel(target, l10n)),
+                            selected: _coverSaveTarget == target,
+                            onSelected: _isSaving
+                                ? null
+                                : (_) =>
+                                      setState(() => _coverSaveTarget = target),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                      ],
+                    ),
+                    if (_coverSaveTarget != CoverSaveTarget.embedded)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          top: AppConstants.spacingTiny,
+                        ),
+                        child: Text(
+                          l10n.coverSidecarEmptySubtitle(
+                            context
+                                .read<AudioProvider>()
+                                .previewSidecarCoverTarget(
+                                  widget.file,
+                                  cover: cover,
+                                )
+                                .fileName,
+                          ),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -852,6 +925,14 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
         ),
       ),
     );
+  }
+
+  String _coverSaveTargetLabel(CoverSaveTarget target, AppLocalizations l10n) {
+    return switch (target) {
+      CoverSaveTarget.embedded => l10n.coverSaveTargetEmbedded,
+      CoverSaveTarget.sidecar => l10n.coverSaveTargetSidecar,
+      CoverSaveTarget.both => l10n.coverSaveTargetBoth,
+    };
   }
 
   Widget _coverPlaceholder(BuildContext context) {

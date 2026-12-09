@@ -502,10 +502,17 @@ void main() {
         missing.coverCompressionMaxDimension,
         AppConstants.defaultCoverCompressionMaxDimension,
       );
+      expect(
+        missing.coverSidecarNaming,
+        AppConstants.defaultCoverSidecarNaming,
+      );
+      expect(missing.coverSaveTarget, AppConstants.defaultCoverSaveTarget);
 
       final invalid = AppConfigs.fromJson({
         'coverCompressionQuality': 42,
         'coverCompressionMaxDimension': -100,
+        'coverSidecarNaming': 'invalid_name',
+        'coverSaveTarget': 'invalid_target',
       });
       expect(
         invalid.coverCompressionQuality,
@@ -515,22 +522,44 @@ void main() {
         invalid.coverCompressionMaxDimension,
         AppConstants.defaultCoverCompressionMaxDimension,
       );
+      expect(
+        invalid.coverSidecarNaming,
+        AppConstants.defaultCoverSidecarNaming,
+      );
+      expect(invalid.coverSaveTarget, AppConstants.defaultCoverSaveTarget);
     });
 
     test(
-      'reads, serializes, and round-trips valid cover compression values',
+      'reads, serializes, and round-trips valid cover compression and sidecar values',
       () {
         final config = AppConfigs.fromJson({
           'coverCompressionQuality': 90,
           'coverCompressionMaxDimension': 600,
+          'coverSidecarNaming': 'folder',
+          'coverSaveTarget': 'both',
         });
         expect(config.coverCompressionQuality, 90);
         expect(config.coverCompressionMaxDimension, 600);
+        expect(config.coverSidecarNaming, CoverSidecarNaming.folder);
+        expect(config.coverSaveTarget, CoverSaveTarget.both);
 
         final json = config.toJson();
         expect(json['coverCompressionQuality'], 90);
         expect(json['coverCompressionMaxDimension'], 600);
+        expect(json['coverSidecarNaming'], 'folder');
+        expect(json['coverSaveTarget'], 'both');
         expect(AppConfigs.fromJson(json), config);
+        expect(AppConfigs.fromJson(json).hashCode, config.hashCode);
+        expect(
+          config,
+          isNot(
+            AppConfigs.fromJson({...json, 'coverSidecarNaming': 'trackName'}),
+          ),
+        );
+        expect(
+          config,
+          isNot(AppConfigs.fromJson({...json, 'coverSaveTarget': 'sidecar'})),
+        );
 
         final unlimited = AppConfigs.fromJson({
           'coverCompressionQuality': '75',

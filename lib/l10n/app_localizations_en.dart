@@ -1345,4 +1345,91 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get metadataSourceDisclaimerBody =>
       'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive. All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.';
+
+  @override
+  String get coverCarrierEmbedded => 'Embedded Cover';
+
+  @override
+  String get coverCarrierSidecar => 'External Cover';
+
+  @override
+  String get coverCarrierStatusPresent => 'Embedded';
+
+  @override
+  String get coverCarrierStatusMissing => 'None';
+
+  @override
+  String coverSidecarCurrentBadge(String fileName) {
+    return 'External: $fileName';
+  }
+
+  @override
+  String get coverSidecarEmptyTitle => 'No external cover found';
+
+  @override
+  String coverSidecarEmptySubtitle(String fileName) {
+    return 'Will save as $fileName in this folder';
+  }
+
+  @override
+  String coverSidecarSharedWarning(String fileName) {
+    return 'Folder-shared cover ($fileName): modifying or removing it also affects other tracks in this folder.';
+  }
+
+  @override
+  String get coverSidecarSharedConfirmTitle => 'Modify folder-shared cover?';
+
+  @override
+  String coverSidecarSharedConfirmBody(String fileName) {
+    return '$fileName is shared by all tracks in this folder. Continue saving this change?';
+  }
+
+  @override
+  String get coverActionRunCompress => 'Run compression';
+
+  @override
+  String get coverActionCollapse => 'Hide';
+
+  @override
+  String get coverActionEmbedFromSidecar => 'Embed from external';
+
+  @override
+  String get coverActionSyncToSidecar => 'Save as external';
+
+  @override
+  String get coverSidecarNamingTitle => 'Default external cover name';
+
+  @override
+  String get coverSidecarNamingHelp =>
+      'Filename used when creating a new external cover image in the track folder (compatible with Coriander Player, MusicPlayer2, PotPlayer, and VLC).';
+
+  @override
+  String get coverSidecarNamingCover => 'cover.jpg (Universal)';
+
+  @override
+  String get coverSidecarNamingFolder => 'folder.jpg (Explorer / VLC)';
+
+  @override
+  String get coverSidecarNamingTrackName => 'Same as audio file';
+
+  @override
+  String get coverSaveTargetTitle => 'Online match cover destination';
+
+  @override
+  String get coverSaveTargetHelp =>
+      'Default destination when saving cover artwork from single-track online metadata matching.';
+
+  @override
+  String get coverSaveTargetEmbedded => 'Embedded only';
+
+  @override
+  String get coverSaveTargetSidecar => 'External only';
+
+  @override
+  String get coverSaveTargetBoth => 'Embedded + External';
+
+  @override
+  String coverPartialSaveWarning(String error) {
+    return 'Audio tags saved, but external cover update failed: $error';
+  }
 }

@@ -49,6 +49,7 @@ Uint8List _buildTestBmp(int width, int height) {
 
 class _CoverTestAudioProvider extends AudioProvider {
   CoverImageData? initialCover;
+  SidecarCoverInfo? initialSidecar;
   CoverImageData? pickedCover;
   CoverCompressionResult? compressionResult;
   String? exportedPath;
@@ -58,10 +59,48 @@ class _CoverTestAudioProvider extends AudioProvider {
   bool? lastUpdateCover;
   CoverImageData? lastWrittenCover;
   int updateCallCount = 0;
+  int sidecarSaveCount = 0;
+  int sidecarRemoveCount = 0;
+  CoverImageData? lastSavedSidecarCover;
+  String? lastRemovedSidecarPath;
 
   @override
   Future<CoverImageData?> loadEmbeddedCover(AudioFile file) async =>
       initialCover;
+
+  @override
+  Future<SidecarCoverInfo?> loadSidecarCover(AudioFile file) async =>
+      initialSidecar;
+
+  @override
+  Future<SidecarCoverInfo> saveSidecarCover(
+    AudioFile file,
+    CoverImageData cover, {
+    String? existingSidecarPath,
+  }) async {
+    sidecarSaveCount++;
+    lastSavedSidecarCover = cover;
+    final target = previewSidecarCoverTarget(
+      file,
+      cover: cover,
+      existingSidecarPath: existingSidecarPath,
+    );
+    final info = SidecarCoverInfo(
+      path: existingSidecarPath ?? 'C:/music/${target.fileName}',
+      fileName: target.fileName,
+      scope: target.scope,
+      cover: cover,
+    );
+    initialSidecar = info;
+    return info;
+  }
+
+  @override
+  Future<void> removeSidecarCover(AudioFile file, String sidecarPath) async {
+    sidecarRemoveCount++;
+    lastRemovedSidecarPath = sidecarPath;
+    initialSidecar = null;
+  }
 
   @override
   Future<CoverImageData?> pickReplacementCover({String? dialogTitle}) async =>
@@ -423,11 +462,18 @@ void main() {
         expect(find.text('已更换（保存后生效）'), findsOneWidget);
         expect(find.text('80 × 80 px'), findsOneWidget);
 
-        // 2) Compress cover with custom quality & max dimension.
+        // 2) Compression panel is collapsed by default; clicking 压缩 expands it.
+        expect(find.text('90%'), findsNothing);
+        expect(find.text('600px'), findsNothing);
+        await tester.tap(find.text('压缩'));
+        await tester.pumpAndSettle();
+        expect(find.text('90%'), findsOneWidget);
+        expect(find.text('600px'), findsOneWidget);
+
         await tester.tap(find.text('90%'));
         await tester.tap(find.text('600px'));
         await tester.pump();
-        await tester.tap(find.text('压缩'));
+        await tester.tap(find.text('执行压缩'));
         await tester.pumpAndSettle();
         expect(provider.lastCompressQuality, 90);
         expect(provider.lastCompressMaxDimension, 600);
@@ -500,6 +546,8 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('压缩'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('执行压缩'));
         await tester.pumpAndSettle();
 
         expect(find.text('当前封面已足够精简，无需进一步压缩'), findsOneWidget);
@@ -607,12 +655,195 @@ void main() {
 
         await tester.tap(find.text('Cover'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Remove'));
         await tester.tap(find.text('Remove'));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
         expect(find.text('Marked for removal (pending save)'), findsOneWidget);
         expect(find.text('Restore original'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Apply button starts disabled when unchanged and Confirm closes without disk write',
+      (tester) async {
+        final origBytes = _buildTestBmp(64, 64);
+        final provider = _CoverTestAudioProvider()
+          ..initialCover = CoverImageData(
+            bytes: origBytes,
+            mimeType: at.MimeType.bmp,
+            width: 64,
+            height: 64,
+          );
+        addTearDown(provider.dispose);
+        final file = AudioFile(
+          path: 'C:/music/clean.flac',
+          extension: '.flac',
+          size: 1024,
+          modified: DateTime(2026),
+          status: ProcessingStatus.success,
+        );
+
+        await pumpDialog(tester, provider: provider, file: file);
+
+        final applyBtn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, '应用'),
+        );
+        expect(applyBtn.onPressed, isNull);
+
+        await tester.tap(find.widgetWithText(FilledButton, '确认'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MetadataEditDialog), findsNothing);
+        expect(provider.updateCallCount, 0);
+        expect(provider.sidecarSaveCount, 0);
+      },
+    );
+
+    testWidgets(
+      'supports sidecar cover switching, folder-shared confirmation, and sidecar-only save without rewriting audio file',
+      (tester) async {
+        final sidecarBytes = _buildTestBmp(64, 64);
+        final replacementBytes = _buildTestBmp(80, 80);
+        final sidecarCover = CoverImageData(
+          bytes: sidecarBytes,
+          mimeType: at.MimeType.bmp,
+          width: 64,
+          height: 64,
+        );
+        final provider = _CoverTestAudioProvider()
+          ..initialCover = null
+          ..initialSidecar = SidecarCoverInfo(
+            path: 'C:/music/cover.bmp',
+            fileName: 'cover.bmp',
+            scope: SidecarCoverScope.folderShared,
+            cover: sidecarCover,
+          )
+          ..pickedCover = CoverImageData(
+            bytes: replacementBytes,
+            mimeType: at.MimeType.bmp,
+            width: 80,
+            height: 80,
+          );
+        addTearDown(provider.dispose);
+
+        final file = AudioFile(
+          path: 'C:/music/demo.flac',
+          extension: '.flac',
+          size: 1024,
+          modified: DateTime(2026),
+          status: ProcessingStatus.success,
+        );
+
+        await pumpDialog(tester, provider: provider, file: file);
+        await tester.tap(find.text('封面'));
+        await tester.pumpAndSettle();
+
+        // Embedded is missing while sidecar exists -> defaults to sidecar view.
+        expect(find.text('当前外挂：cover.bmp'), findsOneWidget);
+        expect(find.textContaining('目录共享封面（cover.bmp）'), findsOneWidget);
+
+        // Replace sidecar cover, press Confirm -> asks confirmation for shared cover.
+        await tester.tap(find.text('更换'));
+        await tester.pumpAndSettle();
+
+        final applyBtn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, '应用'),
+        );
+        expect(applyBtn.onPressed, isNotNull);
+
+        await tester.tap(find.widgetWithText(FilledButton, '确认'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('确认修改目录共享封面？'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, '确认').last);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MetadataEditDialog), findsNothing);
+        expect(provider.updateCallCount, 0);
+        expect(provider.sidecarSaveCount, 1);
+      },
+    );
+  });
+
+  group('CoverImageService sidecar detection and atomic writes', () {
+    test(
+      'detects track-named over folder-shared cover and cleans up old extension on format change',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'bragimint_sidecar_test_',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+
+        final audioPath = '${tempDir.path}\\song.flac';
+        await File(audioPath).writeAsBytes(const [0, 1, 2]);
+        final bmpBytes = _buildTestBmp(32, 32);
+        final bmpCover = CoverImageService.inspectBytes(bmpBytes)!;
+
+        // 1) Folder-shared cover.bmp detected when track-named is absent.
+        await File('${tempDir.path}\\cover.bmp').writeAsBytes(bmpBytes);
+        final shared = await CoverImageService.detectSidecarCover(audioPath);
+        expect(shared, isNotNull);
+        expect(shared!.fileName, 'cover.bmp');
+        expect(shared.scope, SidecarCoverScope.folderShared);
+
+        // 2) Track-named song.bmp takes priority over cover.bmp.
+        await File('${tempDir.path}\\song.bmp').writeAsBytes(bmpBytes);
+        final trackNamed = await CoverImageService.detectSidecarCover(
+          audioPath,
+        );
+        expect(trackNamed, isNotNull);
+        expect(trackNamed!.fileName, 'song.bmp');
+        expect(trackNamed.scope, SidecarCoverScope.trackNamed);
+
+        // 3) Replacing cover.bmp with JPEG writes cover.jpg and removes cover.bmp.
+        final jpegBytes = Uint8List.fromList([
+          0xff,
+          0xd8,
+          0xff,
+          0xc0,
+          0x00,
+          0x11,
+          0x08,
+          0x00,
+          0x10,
+          0x00,
+          0x10,
+          0x03,
+          0x01,
+          0x11,
+          0x00,
+          0xff,
+          0xd9,
+        ]);
+        final jpegCover = CoverImageService.inspectBytes(jpegBytes)!;
+        final saved = await CoverImageService.writeSidecarCover(
+          audioPath,
+          jpegCover,
+          naming: CoverSidecarNaming.cover,
+          existingSidecarPath: shared.path,
+        );
+        expect(saved.fileName, 'cover.jpg');
+        expect(await File('${tempDir.path}\\cover.jpg').exists(), isTrue);
+        expect(await File('${tempDir.path}\\cover.bmp').exists(), isFalse);
+
+        // 4) Reject deleting outside directory or the audio file itself.
+        await expectLater(
+          CoverImageService.deleteSidecarCover(
+            audioPath,
+            audioFilePath: audioPath,
+          ),
+          throwsArgumentError,
+        );
+        await expectLater(
+          CoverImageService.deleteSidecarCover(
+            '${tempDir.parent.path}\\outside.jpg',
+            audioFilePath: audioPath,
+          ),
+          throwsArgumentError,
+        );
+        expect(bmpCover.width, 32);
       },
     );
   });

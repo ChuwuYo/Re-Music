@@ -162,12 +162,41 @@ class _FakeOnlineAudioProvider extends AudioProvider {
     String? album,
     CoverImageData? cover,
     bool updateCover,
+    CoverSaveTarget coverSaveTarget,
   })?
   onApply;
 
   final List<Set<MetadataSourceId>> searchCalls = [];
   _CapturedUpdate? lastCapturedUpdate;
   int updateCallCount = 0;
+  SidecarCoverInfo? existingSidecar;
+  int sidecarSaveCount = 0;
+  CoverImageData? lastSavedSidecarCover;
+
+  @override
+  Future<SidecarCoverInfo?> loadSidecarCover(AudioFile file) async =>
+      existingSidecar;
+
+  @override
+  Future<SidecarCoverInfo> saveSidecarCover(
+    AudioFile file,
+    CoverImageData cover, {
+    String? existingSidecarPath,
+  }) async {
+    sidecarSaveCount++;
+    lastSavedSidecarCover = cover;
+    final target = previewSidecarCoverTarget(
+      file,
+      cover: cover,
+      existingSidecarPath: existingSidecarPath,
+    );
+    return SidecarCoverInfo(
+      path: existingSidecarPath ?? 'C:/music/${target.fileName}',
+      fileName: target.fileName,
+      scope: target.scope,
+      cover: cover,
+    );
+  }
 
   @override
   List<AudioFile> get files => _injectedFiles ?? super.files;
@@ -222,6 +251,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
     String? album,
     CoverImageData? cover,
     bool updateCover = false,
+    CoverSaveTarget coverSaveTarget = CoverSaveTarget.embedded,
   }) {
     if (onApply != null) {
       return onApply!(
@@ -231,6 +261,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
         album: album,
         cover: cover,
         updateCover: updateCover,
+        coverSaveTarget: coverSaveTarget,
       );
     }
     return super.applyOnlineMetadata(
@@ -240,6 +271,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
       album: album,
       cover: cover,
       updateCover: updateCover,
+      coverSaveTarget: coverSaveTarget,
     );
   }
 
@@ -664,6 +696,7 @@ void main() {
                 String? album,
                 CoverImageData? cover,
                 bool updateCover = false,
+                CoverSaveTarget coverSaveTarget = CoverSaveTarget.embedded,
               }) async {
                 appliedTitle = title;
                 appliedArtist = trackArtist;
@@ -1044,6 +1077,127 @@ void main() {
         expect(provider.searchCalls.last, {MetadataSourceId.musicbrainz});
         expect(find.text('MusicBrainz Recovered'), findsOneWidget);
         expect(find.textContaining('1/5'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'online match forwards external-only cover save target and prompts before overwriting folder-shared sidecar',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/song.flac');
+        CoverSaveTarget? capturedTarget;
+        bool? capturedUpdateCover;
+        String? capturedTitle;
+
+        const candidate = MetadataCandidate(
+          sourceId: MetadataSourceId.itunes,
+          id: 'it-cover-only',
+          title: 'Matched Title',
+          artists: ['Artist A'],
+          album: 'Album A',
+          coverUrl: 'https://example.com/cover.png',
+        );
+
+        final provider =
+            _FakeOnlineAudioProvider(
+                initialFiles: [file],
+                onSearch: (_, _, sources) async => MetadataSearchOutcome(
+                  results: (sources?.contains(MetadataSourceId.itunes) ?? false)
+                      ? const [
+                          MetadataMatchResult(
+                            candidate: candidate,
+                            score: 0.95,
+                          ),
+                        ]
+                      : const [],
+                  totalSourceCount: 1,
+                  failedSourceCount: 0,
+                ),
+                onApply:
+                    (
+                      _, {
+                      String? title,
+                      String? trackArtist,
+                      String? album,
+                      CoverImageData? cover,
+                      bool updateCover = false,
+                      CoverSaveTarget coverSaveTarget =
+                          CoverSaveTarget.embedded,
+                    }) async {
+                      capturedTitle = title;
+                      capturedUpdateCover = updateCover;
+                      capturedTarget = coverSaveTarget;
+                      return true;
+                    },
+              )
+              ..existingSidecar = SidecarCoverInfo(
+                path: 'C:/music/cover.png',
+                fileName: 'cover.png',
+                scope: SidecarCoverScope.folderShared,
+                cover: CoverImageService.inspectBytes(_samplePng)!,
+              );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        // Switch cover destination to external-only ("仅外挂") and uncheck text fields.
+        await tester.tap(find.widgetWithText(ChoiceChip, '仅外挂'));
+        await tester.pump();
+        await tester.tap(find.text('标题'));
+        await tester.tap(find.text('曲目艺术家'));
+        await tester.tap(find.text('专辑'));
+        await tester.pump();
+
+        await tester.tap(find.text('应用并保存'));
+        await tester.pumpAndSettle();
+
+        // Folder-shared existing sidecar triggers confirmation dialog first.
+        expect(find.text('确认修改目录共享封面？'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, '确认'));
+        await tester.pumpAndSettle();
+
+        expect(capturedTitle, isNull);
+        expect(capturedUpdateCover, isTrue);
+        expect(capturedTarget, CoverSaveTarget.sidecar);
+        expect(provider.updateCallCount, 0);
+      },
+    );
+
+    test(
+      'AudioProvider.applyOnlineMetadata writes external-only cover to disk without rewriting audio tags',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'bragimint_online_sidecar_unit_',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final audioPath = '${tempDir.path}\\track.flac';
+        await File(audioPath).writeAsBytes(const [0, 1, 2, 3]);
+        final file = _createTestFile(audioPath);
+
+        final provider = AudioProvider();
+        addTearDown(provider.dispose);
+        await provider.addFiles([audioPath]);
+        final managedFile = provider.files.single;
+        final cover = CoverImageService.inspectBytes(_samplePng)!;
+
+        final applied = await provider.applyOnlineMetadata(
+          managedFile,
+          cover: cover,
+          updateCover: true,
+          coverSaveTarget: CoverSaveTarget.sidecar,
+        );
+        expect(applied, isTrue);
+        final written = File('${tempDir.path}\\cover.png');
+        expect(await written.exists(), isTrue);
+        expect(await written.readAsBytes(), orderedEquals(_samplePng));
+        expect(file.path, audioPath);
       },
     );
   });

@@ -1299,4 +1299,90 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get metadataSourceDisclaimerBody =>
       '单曲在线元数据与封面检索仅限手动按需使用（不用于批量扫库）。数据来源于公开与第三方接口：网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、iTunes Search API、Deezer Public API 以及 MusicBrainz / Cover Art Archive（社区开放库）。相关元数据与封面著作权归原权利人及对应平台所有，仅限个人整理本地自有音频使用。';
+
+  @override
+  String get coverCarrierEmbedded => '内嵌封面';
+
+  @override
+  String get coverCarrierSidecar => '外挂封面';
+
+  @override
+  String get coverCarrierStatusPresent => '已内嵌';
+
+  @override
+  String get coverCarrierStatusMissing => '无';
+
+  @override
+  String coverSidecarCurrentBadge(String fileName) {
+    return '当前外挂：$fileName';
+  }
+
+  @override
+  String get coverSidecarEmptyTitle => '未检测到外挂封面';
+
+  @override
+  String coverSidecarEmptySubtitle(String fileName) {
+    return '新建时将保存为同目录 $fileName';
+  }
+
+  @override
+  String coverSidecarSharedWarning(String fileName) {
+    return '目录共享封面（$fileName）：修改或删除会同时影响该文件夹内的其他曲目。';
+  }
+
+  @override
+  String get coverSidecarSharedConfirmTitle => '确认修改目录共享封面？';
+
+  @override
+  String coverSidecarSharedConfirmBody(String fileName) {
+    return '$fileName 为当前文件夹内多首曲目共用的外挂封面，确定要保存此次修改吗？';
+  }
+
+  @override
+  String get coverActionRunCompress => '执行压缩';
+
+  @override
+  String get coverActionCollapse => '收起';
+
+  @override
+  String get coverActionEmbedFromSidecar => '从外挂嵌入';
+
+  @override
+  String get coverActionSyncToSidecar => '生成外挂封面';
+
+  @override
+  String get coverSidecarNamingTitle => '默认外挂封面命名';
+
+  @override
+  String get coverSidecarNamingHelp =>
+      '新建外挂封面时使用的文件名，兼容香菜播放器、MusicPlayer2、PotPlayer 与 VLC 等主流播放器。';
+
+  @override
+  String get coverSidecarNamingCover => 'cover.jpg（通用推荐）';
+
+  @override
+  String get coverSidecarNamingFolder => 'folder.jpg（资源管理器 / VLC）';
+
+  @override
+  String get coverSidecarNamingTrackName => '与音频同名（单曲独立）';
+
+  @override
+  String get coverSaveTargetTitle => '在线匹配封面保存方式';
+
+  @override
+  String get coverSaveTargetHelp => '在单曲在线匹配弹窗勾选保存封面时的默认写入载体。';
+
+  @override
+  String get coverSaveTargetEmbedded => '仅内嵌';
+
+  @override
+  String get coverSaveTargetSidecar => '仅外挂';
+
+  @override
+  String get coverSaveTargetBoth => '内嵌 + 外挂';
+
+  @override
+  String coverPartialSaveWarning(String error) {
+    return '音频标签已保存，但外挂封面写入失败：$error';
+  }
 }

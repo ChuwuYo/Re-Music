@@ -18,6 +18,8 @@ class AppConfigs {
   final String artistOverflowSuffix;
   final int coverCompressionQuality;
   final int coverCompressionMaxDimension;
+  final CoverSidecarNaming coverSidecarNaming;
+  final CoverSaveTarget coverSaveTarget;
   final FileAddMode singleFileAddMode;
   final FileAddMode directoryAddMode;
   final bool sidebarExpanded;
@@ -61,6 +63,8 @@ class AppConfigs {
     this.coverCompressionQuality = AppConstants.defaultCoverCompressionQuality,
     this.coverCompressionMaxDimension =
         AppConstants.defaultCoverCompressionMaxDimension,
+    this.coverSidecarNaming = AppConstants.defaultCoverSidecarNaming,
+    this.coverSaveTarget = AppConstants.defaultCoverSaveTarget,
     required this.singleFileAddMode,
     required this.directoryAddMode,
     required this.sidebarExpanded,
@@ -107,6 +111,8 @@ class AppConfigs {
       coverCompressionQuality: AppConstants.defaultCoverCompressionQuality,
       coverCompressionMaxDimension:
           AppConstants.defaultCoverCompressionMaxDimension,
+      coverSidecarNaming: AppConstants.defaultCoverSidecarNaming,
+      coverSaveTarget: AppConstants.defaultCoverSaveTarget,
       singleFileAddMode: AppConstants.defaultSingleFileAddMode,
       directoryAddMode: AppConstants.defaultDirectoryAddMode,
       sidebarExpanded: AppConstants.defaultSidebarExpanded,
@@ -167,6 +173,10 @@ class AppConfigs {
     final coverCompressionMaxDimension = _parseCoverCompressionMaxDimension(
       json['coverCompressionMaxDimension'],
     );
+    final coverSidecarNaming = _parseCoverSidecarNaming(
+      json['coverSidecarNaming'],
+    );
+    final coverSaveTarget = _parseCoverSaveTarget(json['coverSaveTarget']);
     final singleFileAddModeRaw = json['singleFileAddMode'];
     final directoryAddModeRaw = json['directoryAddMode'];
     final sidebarExpandedRaw = json['sidebarExpanded'];
@@ -201,6 +211,8 @@ class AppConfigs {
       artistOverflowSuffix: artistOverflowSuffix,
       coverCompressionQuality: coverCompressionQuality,
       coverCompressionMaxDimension: coverCompressionMaxDimension,
+      coverSidecarNaming: coverSidecarNaming,
+      coverSaveTarget: coverSaveTarget,
       singleFileAddMode: _parseFileAddMode(
         singleFileAddModeRaw,
         AppConstants.defaultSingleFileAddMode,
@@ -287,6 +299,8 @@ class AppConfigs {
       'artistOverflowSuffix': artistOverflowSuffix,
       'coverCompressionQuality': coverCompressionQuality,
       'coverCompressionMaxDimension': coverCompressionMaxDimension,
+      'coverSidecarNaming': coverSidecarNaming.name,
+      'coverSaveTarget': coverSaveTarget.name,
       'singleFileAddMode': singleFileAddMode.name,
       'directoryAddMode': directoryAddMode.name,
       'sidebarExpanded': sidebarExpanded,
@@ -653,6 +667,24 @@ class AppConfigs {
     return AppConstants.defaultLyricItemFilter;
   }
 
+  static CoverSidecarNaming _parseCoverSidecarNaming(Object? raw) {
+    if (raw is String) {
+      for (final v in CoverSidecarNaming.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultCoverSidecarNaming;
+  }
+
+  static CoverSaveTarget _parseCoverSaveTarget(Object? raw) {
+    if (raw is String) {
+      for (final v in CoverSaveTarget.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultCoverSaveTarget;
+  }
+
   static String _parseLyricSortCriteria(Object? raw) {
     if (raw is String) {
       switch (raw) {
@@ -683,6 +715,8 @@ class AppConfigs {
         other.artistOverflowSuffix == artistOverflowSuffix &&
         other.coverCompressionQuality == coverCompressionQuality &&
         other.coverCompressionMaxDimension == coverCompressionMaxDimension &&
+        other.coverSidecarNaming == coverSidecarNaming &&
+        other.coverSaveTarget == coverSaveTarget &&
         other.singleFileAddMode == singleFileAddMode &&
         other.directoryAddMode == directoryAddMode &&
         other.sidebarExpanded == sidebarExpanded &&
@@ -727,6 +761,8 @@ class AppConfigs {
     artistOverflowSuffix,
     coverCompressionQuality,
     coverCompressionMaxDimension,
+    coverSidecarNaming,
+    coverSaveTarget,
     singleFileAddMode,
     directoryAddMode,
     sidebarExpanded,

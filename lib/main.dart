@@ -45,6 +45,8 @@ void main() async {
     audioProvider.setCoverCompressionMaxDimension(
       settings.coverCompressionMaxDimension,
     );
+    audioProvider.setCoverSidecarNaming(settings.coverSidecarNaming);
+    audioProvider.setCoverSaveTarget(settings.coverSaveTarget);
     audioProvider.setSingleFileAddMode(settings.singleFileAddMode);
     audioProvider.setDirectoryAddMode(settings.directoryAddMode);
     navigationController.setSidebarExpanded(settings.sidebarExpanded);
@@ -93,6 +95,8 @@ void main() async {
       artistOverflowSuffix: audioProvider.artistOverflowSuffix,
       coverCompressionQuality: audioProvider.coverCompressionQuality,
       coverCompressionMaxDimension: audioProvider.coverCompressionMaxDimension,
+      coverSidecarNaming: audioProvider.coverSidecarNaming,
+      coverSaveTarget: audioProvider.coverSaveTarget,
       singleFileAddMode: audioProvider.singleFileAddMode,
       directoryAddMode: audioProvider.directoryAddMode,
       sidebarExpanded: navigationController.sidebarExpanded,

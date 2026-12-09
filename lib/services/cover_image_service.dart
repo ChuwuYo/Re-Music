@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 
 import '../constants.dart';
 import 'ffmpeg_binary_service.dart';
+import 'file_service.dart';
 
 class CoverImageData {
   final Uint8List bytes;
@@ -80,6 +81,27 @@ class CoverCompressionResult {
   bool get wasReduced => compressedBytes < originalBytes;
 
   bool get shouldApply => wasReduced || wasResized;
+}
+
+/// Indicates whether an external cover file applies only to one track or is
+/// shared by all tracks in the same folder.
+enum SidecarCoverScope { trackNamed, folderShared }
+
+/// Metadata and image payload for a detected or saved external cover file.
+class SidecarCoverInfo {
+  final String path;
+  final String fileName;
+  final SidecarCoverScope scope;
+  final CoverImageData cover;
+
+  const SidecarCoverInfo({
+    required this.path,
+    required this.fileName,
+    required this.scope,
+    required this.cover,
+  });
+
+  bool get isFolderShared => scope == SidecarCoverScope.folderShared;
 }
 
 class CoverImageService {
@@ -186,6 +208,270 @@ class CoverImageService {
       stem = 'cover';
     }
     return '${stem}_cover.${cover.fileExtension}';
+  }
+
+  /// Detects an external sidecar cover image in the same folder as
+  /// [audioFilePath] using deterministic priority compatible with Coriander
+  /// Player, MusicPlayer2, PotPlayer, and VLC:
+  /// `<audioBasename>.*` > `cover.*` > `folder.*` > `front.*`,
+  /// then `jpg > jpeg > png > bmp > gif`.
+  static Future<SidecarCoverInfo?> detectSidecarCover(
+    String audioFilePath,
+  ) async {
+    final dirPath = p.dirname(audioFilePath);
+    final dir = Directory(dirPath);
+    if (!await dir.exists()) return null;
+
+    final trackBaseLower = p
+        .basenameWithoutExtension(audioFilePath)
+        .toLowerCase();
+    final candidates =
+        <({String path, int nameRank, int extRank, SidecarCoverScope scope})>[];
+
+    try {
+      await for (final entity in dir.list(
+        recursive: false,
+        followLinks: false,
+      )) {
+        if (entity is! File) continue;
+        if (_sameFilePath(entity.path, audioFilePath)) continue;
+        final rawExt = p.extension(entity.path).toLowerCase();
+        if (!rawExt.startsWith('.') || rawExt.length <= 1) continue;
+        final ext = rawExt.substring(1);
+        final extRank = AppConstants.sidecarCoverReadExtensions.indexOf(ext);
+        if (extRank < 0) continue;
+
+        final baseLower = p.basenameWithoutExtension(entity.path).toLowerCase();
+        int? nameRank;
+        SidecarCoverScope? scope;
+        if (trackBaseLower.isNotEmpty && baseLower == trackBaseLower) {
+          nameRank = 0;
+          scope = SidecarCoverScope.trackNamed;
+        } else {
+          final sharedIndex = AppConstants.sidecarCoverSharedBaseNames.indexOf(
+            baseLower,
+          );
+          if (sharedIndex >= 0) {
+            nameRank = sharedIndex + 1;
+            scope = SidecarCoverScope.folderShared;
+          }
+        }
+        if (nameRank != null && scope != null) {
+          candidates.add((
+            path: entity.path,
+            nameRank: nameRank,
+            extRank: extRank,
+            scope: scope,
+          ));
+        }
+      }
+    } on FileSystemException {
+      return null;
+    }
+
+    candidates.sort((a, b) {
+      final nameCmp = a.nameRank.compareTo(b.nameRank);
+      if (nameCmp != 0) return nameCmp;
+      final extCmp = a.extRank.compareTo(b.extRank);
+      if (extCmp != 0) return extCmp;
+      return a.path.toLowerCase().compareTo(b.path.toLowerCase());
+    });
+
+    for (final candidate in candidates) {
+      try {
+        final file = File(candidate.path);
+        final length = await file.length();
+        if (length <= 0 || length > AppConstants.coverMaxSourceBytes) {
+          continue;
+        }
+        final bytes = await file.readAsBytes();
+        final inspected = inspectBytes(bytes);
+        if (inspected == null) continue;
+        return SidecarCoverInfo(
+          path: candidate.path,
+          fileName: p.basename(candidate.path),
+          scope: candidate.scope,
+          cover: inspected,
+        );
+      } on Object {
+        continue;
+      }
+    }
+    return null;
+  }
+
+  /// Resolves the target on-disk path and scope for saving an external cover
+  /// alongside [audioFilePath].
+  static ({String path, SidecarCoverScope scope}) resolveSidecarCoverTarget(
+    String audioFilePath, {
+    required CoverSidecarNaming naming,
+    required String extension,
+    String? existingSidecarPath,
+  }) {
+    final dirPath = p.dirname(audioFilePath);
+    final normalizedExt = extension.trim().toLowerCase().replaceAll('.', '');
+    final safeExt =
+        AppConstants.sidecarCoverReadExtensions.contains(normalizedExt)
+        ? normalizedExt
+        : 'jpg';
+
+    if (existingSidecarPath != null &&
+        existingSidecarPath.trim().isNotEmpty &&
+        _isInsideDirectory(existingSidecarPath, dirPath) &&
+        !_sameFilePath(existingSidecarPath, audioFilePath)) {
+      final existingBase = p.basenameWithoutExtension(existingSidecarPath);
+      if (existingBase.isNotEmpty &&
+          existingBase != '.' &&
+          existingBase != '..' &&
+          !AppConstants.invalidFilenameChars.hasMatch(existingBase)) {
+        final targetPath = p.join(dirPath, '$existingBase.$safeExt');
+        final baseLower = existingBase.toLowerCase();
+        final scope =
+            AppConstants.sidecarCoverSharedBaseNames.contains(baseLower)
+            ? SidecarCoverScope.folderShared
+            : SidecarCoverScope.trackNamed;
+        return (path: targetPath, scope: scope);
+      }
+    }
+
+    final String baseName;
+    final SidecarCoverScope scope;
+    switch (naming) {
+      case CoverSidecarNaming.cover:
+        baseName = 'cover';
+        scope = SidecarCoverScope.folderShared;
+      case CoverSidecarNaming.folder:
+        baseName = 'folder';
+        scope = SidecarCoverScope.folderShared;
+      case CoverSidecarNaming.trackName:
+        final rawBase = p.basenameWithoutExtension(audioFilePath).trim();
+        final sanitized = rawBase.replaceAll(
+          AppConstants.invalidFilenameChars,
+          AppConstants.invalidFilenameReplacement,
+        );
+        if (sanitized.isEmpty || sanitized == '.' || sanitized == '..') {
+          baseName = 'cover';
+          scope = SidecarCoverScope.folderShared;
+        } else {
+          baseName = sanitized;
+          scope = SidecarCoverScope.trackNamed;
+        }
+    }
+    return (path: p.join(dirPath, '$baseName.$safeExt'), scope: scope);
+  }
+
+  /// Atomically writes [cover] as an external sidecar file alongside
+  /// [audioFilePath]. When updating an existing sidecar whose format extension
+  /// changed (for example `cover.png` -> `cover.jpg`), cleans up the old file
+  /// only after the new target has committed.
+  static Future<SidecarCoverInfo> writeSidecarCover(
+    String audioFilePath,
+    CoverImageData cover, {
+    required CoverSidecarNaming naming,
+    String? existingSidecarPath,
+  }) async {
+    final dirPath = p.dirname(audioFilePath);
+    final dir = Directory(dirPath);
+    if (!await dir.exists()) {
+      throw PathNotFoundException(
+        dirPath,
+        const OSError('Directory not found', 2),
+      );
+    }
+
+    final target = resolveSidecarCoverTarget(
+      audioFilePath,
+      naming: naming,
+      extension: cover.fileExtension,
+      existingSidecarPath: existingSidecarPath,
+    );
+    if (!_isInsideDirectory(target.path, dirPath) ||
+        _sameFilePath(target.path, audioFilePath)) {
+      throw ArgumentError.value(
+        target.path,
+        'targetPath',
+        'Invalid cover path',
+      );
+    }
+
+    final tempPath = p.join(
+      dirPath,
+      '.bragimint_cover_${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+    final tempFile = File(tempPath);
+    try {
+      await tempFile.writeAsBytes(cover.bytes, flush: true);
+      await FileService.replaceFileAtomically(tempPath, target.path);
+    } catch (_) {
+      if (await tempFile.exists()) {
+        try {
+          await tempFile.delete();
+        } on Object {
+          // Best-effort temp cleanup.
+        }
+      }
+      rethrow;
+    }
+
+    if (existingSidecarPath != null &&
+        _isInsideDirectory(existingSidecarPath, dirPath) &&
+        !_sameFilePath(existingSidecarPath, target.path) &&
+        !_sameFilePath(existingSidecarPath, audioFilePath)) {
+      final oldFile = File(existingSidecarPath);
+      if (await oldFile.exists()) {
+        try {
+          await oldFile.delete();
+        } on Object {
+          // New target is already committed; ignore stale extension cleanup error.
+        }
+      }
+    }
+
+    return SidecarCoverInfo(
+      path: target.path,
+      fileName: p.basename(target.path),
+      scope: target.scope,
+      cover: cover,
+    );
+  }
+
+  /// Safely removes an external sidecar cover file located in [audioFilePath]'s
+  /// directory without ever touching the audio file itself or outside paths.
+  static Future<void> deleteSidecarCover(
+    String sidecarPath, {
+    required String audioFilePath,
+  }) async {
+    final dirPath = p.dirname(audioFilePath);
+    if (!_isInsideDirectory(sidecarPath, dirPath) ||
+        _sameFilePath(sidecarPath, audioFilePath)) {
+      throw ArgumentError.value(
+        sidecarPath,
+        'sidecarPath',
+        'Invalid cover path',
+      );
+    }
+    final file = File(sidecarPath);
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
+  static bool _isInsideDirectory(String filePath, String directoryPath) {
+    final normalizedDir = p.normalize(p.absolute(directoryPath));
+    final normalizedParent = p.normalize(p.dirname(p.absolute(filePath)));
+    if (Platform.isWindows) {
+      return normalizedDir.toLowerCase() == normalizedParent.toLowerCase();
+    }
+    return normalizedDir == normalizedParent;
+  }
+
+  static bool _sameFilePath(String a, String b) {
+    final normA = p.normalize(p.absolute(a));
+    final normB = p.normalize(p.absolute(b));
+    if (Platform.isWindows) {
+      return normA.toLowerCase() == normB.toLowerCase();
+    }
+    return normA == normB;
   }
 
   static Future<CoverImageData?> readEmbeddedCover(String filePath) async {

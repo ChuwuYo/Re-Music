@@ -118,6 +118,9 @@ class AudioProvider extends ChangeNotifier {
   int _coverCompressionQuality = AppConstants.defaultCoverCompressionQuality;
   int _coverCompressionMaxDimension =
       AppConstants.defaultCoverCompressionMaxDimension;
+  CoverSidecarNaming _coverSidecarNaming =
+      AppConstants.defaultCoverSidecarNaming;
+  CoverSaveTarget _coverSaveTarget = AppConstants.defaultCoverSaveTarget;
   FileAddMode _singleFileAddMode = AppConstants.defaultSingleFileAddMode;
   FileAddMode _directoryAddMode = AppConstants.defaultDirectoryAddMode;
 
@@ -161,6 +164,10 @@ class AudioProvider extends ChangeNotifier {
   int get coverCompressionQuality => _coverCompressionQuality;
 
   int get coverCompressionMaxDimension => _coverCompressionMaxDimension;
+
+  CoverSidecarNaming get coverSidecarNaming => _coverSidecarNaming;
+
+  CoverSaveTarget get coverSaveTarget => _coverSaveTarget;
 
   FileAddMode get singleFileAddMode => _singleFileAddMode;
   FileAddMode get directoryAddMode => _directoryAddMode;
@@ -226,8 +233,58 @@ class AudioProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setCoverSidecarNaming(CoverSidecarNaming naming) {
+    if (_coverSidecarNaming == naming) return;
+    _coverSidecarNaming = naming;
+    notifyListeners();
+  }
+
+  void setCoverSaveTarget(CoverSaveTarget target) {
+    if (_coverSaveTarget == target) return;
+    _coverSaveTarget = target;
+    notifyListeners();
+  }
+
   Future<CoverImageData?> loadEmbeddedCover(AudioFile file) {
     return CoverImageService.readEmbeddedCover(file.path);
+  }
+
+  Future<SidecarCoverInfo?> loadSidecarCover(AudioFile file) {
+    return CoverImageService.detectSidecarCover(file.path);
+  }
+
+  ({String fileName, SidecarCoverScope scope}) previewSidecarCoverTarget(
+    AudioFile file, {
+    CoverImageData? cover,
+    String? existingSidecarPath,
+  }) {
+    final resolved = CoverImageService.resolveSidecarCoverTarget(
+      file.path,
+      naming: _coverSidecarNaming,
+      extension: cover?.fileExtension ?? 'jpg',
+      existingSidecarPath: existingSidecarPath,
+    );
+    return (fileName: p.basename(resolved.path), scope: resolved.scope);
+  }
+
+  Future<SidecarCoverInfo> saveSidecarCover(
+    AudioFile file,
+    CoverImageData cover, {
+    String? existingSidecarPath,
+  }) {
+    return CoverImageService.writeSidecarCover(
+      file.path,
+      cover,
+      naming: _coverSidecarNaming,
+      existingSidecarPath: existingSidecarPath,
+    );
+  }
+
+  Future<void> removeSidecarCover(AudioFile file, String sidecarPath) {
+    return CoverImageService.deleteSidecarCover(
+      sidecarPath,
+      audioFilePath: file.path,
+    );
   }
 
   Future<CoverImageData?> pickReplacementCover({String? dialogTitle}) async {
@@ -659,6 +716,7 @@ class AudioProvider extends ChangeNotifier {
     String? album,
     CoverImageData? cover,
     bool updateCover = false,
+    CoverSaveTarget coverSaveTarget = CoverSaveTarget.embedded,
   }) async {
     if (_disposed ||
         _isProcessing ||
@@ -667,10 +725,20 @@ class AudioProvider extends ChangeNotifier {
       return false;
     }
     final effectiveUpdateCover = updateCover && cover != null;
-    if (title == null &&
-        trackArtist == null &&
-        album == null &&
-        !effectiveUpdateCover) {
+    final writeEmbeddedCover =
+        effectiveUpdateCover &&
+        (coverSaveTarget == CoverSaveTarget.embedded ||
+            coverSaveTarget == CoverSaveTarget.both);
+    final writeSidecarCover =
+        effectiveUpdateCover &&
+        (coverSaveTarget == CoverSaveTarget.sidecar ||
+            coverSaveTarget == CoverSaveTarget.both);
+    final hasAudioTagWrite =
+        title != null ||
+        trackArtist != null ||
+        album != null ||
+        writeEmbeddedCover;
+    if (!hasAudioTagWrite && !writeSidecarCover) {
       return false;
     }
     _isApplyingOnlineMetadata = true;
@@ -682,64 +750,79 @@ class AudioProvider extends ChangeNotifier {
         );
       }
 
-      final existingTags = await _readExistingTag(file.path);
+      if (hasAudioTagWrite) {
+        final existingTags = await _readExistingTag(file.path);
 
-      if (_disposed || _isProcessing || !_files.contains(file)) {
-        return false;
+        if (_disposed || _isProcessing || !_files.contains(file)) {
+          return false;
+        }
+
+        final resolvedTitle = title ?? existingTags?.title ?? file.title;
+        // Prefer structured multi-value artists already parsed by MetadataService
+        // over audiotags' single-value artist getters so secondary artists are
+        // never truncated when untouched.
+        final existingTrackArtist = file.trackArtist.isNotEmpty
+            ? file.trackArtist
+            : (existingTags?.trackArtist ?? '');
+        final existingAlbumArtist = file.albumArtist.isNotEmpty
+            ? file.albumArtist
+            : (existingTags?.albumArtist ?? '');
+        final resolvedTrackArtist = trackArtist ?? existingTrackArtist;
+        final resolvedAlbumArtist = existingAlbumArtist;
+        final resolvedAlbum = album ?? existingTags?.album ?? file.album;
+        final resolvedTrackNumber =
+            (existingTags?.trackNumber ?? file.metadata?.trackNumber)
+                ?.toString() ??
+            '';
+        final resolvedTrackTotal =
+            (existingTags?.trackTotal ?? file.metadata?.trackTotal)
+                ?.toString() ??
+            '';
+        final resolvedYear =
+            (existingTags?.year ?? file.metadata?.year?.year)?.toString() ?? '';
+        final resolvedGenre =
+            existingTags?.genre ??
+            (file.metadata?.genres ?? const <String>[]).join(', ');
+
+        _preloadedExistingTag = (path: file.path, tag: existingTags);
+        try {
+          await updateMetadata(
+            file,
+            title: resolvedTitle,
+            trackArtist: resolvedTrackArtist,
+            albumArtist: resolvedAlbumArtist,
+            album: resolvedAlbum,
+            trackNumber: resolvedTrackNumber,
+            trackTotal: resolvedTrackTotal,
+            year: resolvedYear,
+            genre: resolvedGenre,
+            comment: file.comment ?? '',
+            discNumber: existingTags?.discNumber ?? file.discNumber,
+            discTotal: existingTags?.discTotal ?? file.discTotal,
+            bpm: existingTags?.bpm ?? file.bpm,
+            lyrics: existingTags?.lyrics ?? file.lyrics,
+            composer: file.composer,
+            lyricist: file.lyricist,
+            publisher: file.publisher,
+            customTags: file.customTags,
+            updateCover: writeEmbeddedCover,
+            cover: writeEmbeddedCover ? cover : null,
+          );
+        } finally {
+          _preloadedExistingTag = null;
+        }
       }
 
-      final resolvedTitle = title ?? existingTags?.title ?? file.title;
-      // Prefer structured multi-value artists already parsed by MetadataService
-      // over audiotags' single-value artist getters so secondary artists are
-      // never truncated when untouched.
-      final existingTrackArtist = file.trackArtist.isNotEmpty
-          ? file.trackArtist
-          : (existingTags?.trackArtist ?? '');
-      final existingAlbumArtist = file.albumArtist.isNotEmpty
-          ? file.albumArtist
-          : (existingTags?.albumArtist ?? '');
-      final resolvedTrackArtist = trackArtist ?? existingTrackArtist;
-      final resolvedAlbumArtist = existingAlbumArtist;
-      final resolvedAlbum = album ?? existingTags?.album ?? file.album;
-      final resolvedTrackNumber =
-          (existingTags?.trackNumber ?? file.metadata?.trackNumber)
-              ?.toString() ??
-          '';
-      final resolvedTrackTotal =
-          (existingTags?.trackTotal ?? file.metadata?.trackTotal)?.toString() ??
-          '';
-      final resolvedYear =
-          (existingTags?.year ?? file.metadata?.year?.year)?.toString() ?? '';
-      final resolvedGenre =
-          existingTags?.genre ??
-          (file.metadata?.genres ?? const <String>[]).join(', ');
-
-      _preloadedExistingTag = (path: file.path, tag: existingTags);
-      try {
-        await updateMetadata(
+      if (writeSidecarCover) {
+        if (_disposed || _isProcessing || !_files.contains(file)) {
+          return false;
+        }
+        final existingSidecar = await loadSidecarCover(file);
+        await saveSidecarCover(
           file,
-          title: resolvedTitle,
-          trackArtist: resolvedTrackArtist,
-          albumArtist: resolvedAlbumArtist,
-          album: resolvedAlbum,
-          trackNumber: resolvedTrackNumber,
-          trackTotal: resolvedTrackTotal,
-          year: resolvedYear,
-          genre: resolvedGenre,
-          comment: file.comment ?? '',
-          discNumber: existingTags?.discNumber ?? file.discNumber,
-          discTotal: existingTags?.discTotal ?? file.discTotal,
-          bpm: existingTags?.bpm ?? file.bpm,
-          lyrics: existingTags?.lyrics ?? file.lyrics,
-          composer: file.composer,
-          lyricist: file.lyricist,
-          publisher: file.publisher,
-          customTags: file.customTags,
-          updateCover: effectiveUpdateCover,
-          cover: effectiveUpdateCover ? cover : null,
+          cover,
+          existingSidecarPath: existingSidecar?.path,
         );
-      } finally {
-        _preloadedExistingTag = null;
       }
       return true;
     } finally {

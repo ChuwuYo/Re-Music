@@ -2503,6 +2503,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive. All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.'**
   String get metadataSourceDisclaimerBody;
+
+  /// No description provided for @coverCarrierEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded Cover'**
+  String get coverCarrierEmbedded;
+
+  /// No description provided for @coverCarrierSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'External Cover'**
+  String get coverCarrierSidecar;
+
+  /// No description provided for @coverCarrierStatusPresent.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get coverCarrierStatusPresent;
+
+  /// No description provided for @coverCarrierStatusMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get coverCarrierStatusMissing;
+
+  /// No description provided for @coverSidecarCurrentBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'External: {fileName}'**
+  String coverSidecarCurrentBadge(String fileName);
+
+  /// No description provided for @coverSidecarEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No external cover found'**
+  String get coverSidecarEmptyTitle;
+
+  /// No description provided for @coverSidecarEmptySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Will save as {fileName} in this folder'**
+  String coverSidecarEmptySubtitle(String fileName);
+
+  /// No description provided for @coverSidecarSharedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder-shared cover ({fileName}): modifying or removing it also affects other tracks in this folder.'**
+  String coverSidecarSharedWarning(String fileName);
+
+  /// No description provided for @coverSidecarSharedConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Modify folder-shared cover?'**
+  String get coverSidecarSharedConfirmTitle;
+
+  /// No description provided for @coverSidecarSharedConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{fileName} is shared by all tracks in this folder. Continue saving this change?'**
+  String coverSidecarSharedConfirmBody(String fileName);
+
+  /// No description provided for @coverActionRunCompress.
+  ///
+  /// In en, this message translates to:
+  /// **'Run compression'**
+  String get coverActionRunCompress;
+
+  /// No description provided for @coverActionCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get coverActionCollapse;
+
+  /// No description provided for @coverActionEmbedFromSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'Embed from external'**
+  String get coverActionEmbedFromSidecar;
+
+  /// No description provided for @coverActionSyncToSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as external'**
+  String get coverActionSyncToSidecar;
+
+  /// No description provided for @coverSidecarNamingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Default external cover name'**
+  String get coverSidecarNamingTitle;
+
+  /// No description provided for @coverSidecarNamingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Filename used when creating a new external cover image in the track folder (compatible with Coriander Player, MusicPlayer2, PotPlayer, and VLC).'**
+  String get coverSidecarNamingHelp;
+
+  /// No description provided for @coverSidecarNamingCover.
+  ///
+  /// In en, this message translates to:
+  /// **'cover.jpg (Universal)'**
+  String get coverSidecarNamingCover;
+
+  /// No description provided for @coverSidecarNamingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'folder.jpg (Explorer / VLC)'**
+  String get coverSidecarNamingFolder;
+
+  /// No description provided for @coverSidecarNamingTrackName.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as audio file'**
+  String get coverSidecarNamingTrackName;
+
+  /// No description provided for @coverSaveTargetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Online match cover destination'**
+  String get coverSaveTargetTitle;
+
+  /// No description provided for @coverSaveTargetHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Default destination when saving cover artwork from single-track online metadata matching.'**
+  String get coverSaveTargetHelp;
+
+  /// No description provided for @coverSaveTargetEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded only'**
+  String get coverSaveTargetEmbedded;
+
+  /// No description provided for @coverSaveTargetSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'External only'**
+  String get coverSaveTargetSidecar;
+
+  /// No description provided for @coverSaveTargetBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded + External'**
+  String get coverSaveTargetBoth;
+
+  /// No description provided for @coverPartialSaveWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio tags saved, but external cover update failed: {error}'**
+  String coverPartialSaveWarning(String error);
 }
 
 class _AppLocalizationsDelegate

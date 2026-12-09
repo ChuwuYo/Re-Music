@@ -681,6 +681,66 @@
   "metadataSourceDeezer": "Deezer",
   "metadataSourceMusicBrainz": "MusicBrainz",
   "metadataSourceDisclaimerTitle": "Online Match Notice & Credits",
-  "metadataSourceDisclaimerBody": "Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive. All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only."
+  "metadataSourceDisclaimerBody": "Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive. All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.",
+  "coverCarrierEmbedded": "Embedded Cover",
+  "coverCarrierSidecar": "External Cover",
+  "coverCarrierStatusPresent": "Embedded",
+  "coverCarrierStatusMissing": "None",
+  "coverSidecarCurrentBadge": "External: {fileName}",
+  "@coverSidecarCurrentBadge": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverSidecarEmptyTitle": "No external cover found",
+  "coverSidecarEmptySubtitle": "Will save as {fileName} in this folder",
+  "@coverSidecarEmptySubtitle": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverSidecarSharedWarning": "Folder-shared cover ({fileName}): modifying or removing it also affects other tracks in this folder.",
+  "@coverSidecarSharedWarning": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverSidecarSharedConfirmTitle": "Modify folder-shared cover?",
+  "coverSidecarSharedConfirmBody": "{fileName} is shared by all tracks in this folder. Continue saving this change?",
+  "@coverSidecarSharedConfirmBody": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverActionRunCompress": "Run compression",
+  "coverActionCollapse": "Hide",
+  "coverActionEmbedFromSidecar": "Embed from external",
+  "coverActionSyncToSidecar": "Save as external",
+  "coverSidecarNamingTitle": "Default external cover name",
+  "coverSidecarNamingHelp": "Filename used when creating a new external cover image in the track folder (compatible with Coriander Player, MusicPlayer2, PotPlayer, and VLC).",
+  "coverSidecarNamingCover": "cover.jpg (Universal)",
+  "coverSidecarNamingFolder": "folder.jpg (Explorer / VLC)",
+  "coverSidecarNamingTrackName": "Same as audio file",
+  "coverSaveTargetTitle": "Online match cover destination",
+  "coverSaveTargetHelp": "Default destination when saving cover artwork from single-track online metadata matching.",
+  "coverSaveTargetEmbedded": "Embedded only",
+  "coverSaveTargetSidecar": "External only",
+  "coverSaveTargetBoth": "Embedded + External",
+  "coverPartialSaveWarning": "Audio tags saved, but external cover update failed: {error}",
+  "@coverPartialSaveWarning": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }
 
