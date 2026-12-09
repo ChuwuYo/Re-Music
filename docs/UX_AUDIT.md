@@ -1,7 +1,8 @@
 # BragiMint 全量使用体验审计与待修复清单
 
 > 审计视角：以桌面端真实用户操作路径为主（UI 视觉、焦点/交互反馈、跨页一致性、文案准确度与重大功能/数据预期缺陷），不深挖无关紧要的底层代码风格。  
-> 审计基线：分支 `feat/lyrics`（`5c53d8a`）
+> 审计基线：分支 `feat/lyrics`（`5c53d8a`）  
+> **当前状态（`v0.2.7`）**：高优先级（一）、中优先级（二）及架构演进 Phase A / Phase B 已全部修复并合入 `feat/lyrics`；仅剩按需保留的 Phase C（轻量单源可配置项）。
 
 ---
 
@@ -199,10 +200,10 @@
   - **单源高度隔离**：所有在线源仅实现极简抽象接口 `LyricsSource`（`id`、`search`、`fetchLyrics`、`close`，见 `lib/services/lyrics/lyrics_source.dart`），每个源独立一个 170–390 行文件，修复单个源的 API 字段、请求头或解密逻辑不会影响其他源。
   - **聚合与容错解耦**：并发拉取、单源异常隔离、评分排序、逐字优先与模糊回退统一收口在 `LyricsRepository` 与 `LyricsMatcher`，各源不重复实现调度逻辑，且均支持注入 `http.Client` 做单测。
 
-- **长期维护的 3 个痛点**：
-  1. **源失效完全静默**：`LyricsRepository.searchAll` 将单源网络/接口异常直接吞成空列表 `[]`，一旦网易云/QQ/酷狗风控、403 或改字段，用户与维护者无法第一时间知道具体是哪个源挂了。
-  2. **增删新源需改动多处分散 `switch`**：`LyricSourceId` 为静态枚举，目前在 `constants.dart`、`app_configs.dart`、`lyrics_repository.dart`、`lyrics_settings.dart`、`lyrics_item_card.dart`、`lyrics_search_dialog.dart` 及两份 `.arb` 中存在 7–8 处手写映射。
-  3. **接口配置全硬编码**：第三方非官方 API 域名、UA、镜像地址写死在客户端中，变动必须改代码发版。
+- **长期维护的 3 个痛点（基线状态与当前进展）**：
+  1. **源失效完全静默**（*已通过 Phase B 解决*）：基线版 `LyricsRepository.searchAll` 将单源网络/接口异常直接吞成空列表 `[]`，现已保留单源最近诊断状态并在设置页提供「检测可用性」。
+  2. **增删新源需改动多处分散 `switch`**（*已通过 Phase A 解决*）：基线版在 7–8 处手写映射，现已收口到 `LyricSourceRegistry`（并以此模式落地了酷我歌词源及 `MetadataSourceRegistry`）。
+  3. **接口配置全硬编码**（*保留于 Phase C 按需演进*）：第三方非官方 API 域名、UA、镜像地址写死在客户端中，后续仅在高频变动时按需开放轻量配置。
 
 ### 2. 务实演进计划（避免过度设计）
 

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <b>A Windows desktop audio management tool for batch renaming, tag editing, lyrics workflows, and audio transcoding</b>
+  <b>A Windows desktop audio management tool for batch renaming, tag & cover management, online metadata/lyrics workflows, and audio transcoding</b>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ## Introduction
 
-**BragiMint** is a Windows desktop audio file management tool built with Flutter. It brings together metadata-based batch renaming, track tag editing, multi-source lyrics retrieval and editing (with verbatim and translation support), and FFmpeg-powered audio downsampling/transcoding in one clean Material 3 interface.
+**BragiMint** is a Windows desktop audio file management tool built with Flutter. It brings together metadata-based batch renaming, per-track tag and embedded cover management, on-demand single-track online metadata matching, multi-source lyrics retrieval and offline editing (with verbatim and translation support), and FFmpeg-powered audio downsampling/transcoding in one clean Material 3 interface.
 
 ## Preview
 
@@ -31,10 +31,10 @@
 
 *   **Batch Renaming**: Reads audio metadata with customizable naming templates (`{artist}`, `{albumArtist}`, `{title}`, `{album}`, `{track}`, `{index}`), multi-artist splitting, preferred separators, and artist count limits
 *   **Music Tag & Cover Management**: Edits track metadata per file (separate Track Artist and Album Artist, album, track/disc numbers, year, genre, BPM), manages embedded single-track covers (replace, export, quick JPEG compression, remove), and supports on-demand single-track online metadata & cover matching (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, MusicBrainz / Cover Art Archive, and opt-in GD Studio Open API)
-*   **Lyrics Workbench**: Concurrent multi-source matching and manual search/download (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, AMLL-TTML-DB, LRCLIB), verbatim/Enhanced/line LRC and TTML export, translation/romanization layouts, embedded or custom-folder sidecar saving, offline editing with offset shifting, and batch Embedded ↔ Sidecar conversion
-*   **Audio Transcoding**: FFprobe/FFmpeg-based downsampling and conversion to FLAC, WAV, ALAC (`.m4a`), or MP3 (`128–320 kbps`) with lossless presets (`48kHz/24bit`, `44.1kHz/24bit`, `44.1kHz/16bit`), smart skip rules, optional triangular dither, artwork/metadata preservation, and concurrent queues
-*   **File Management**: Supports single-file picking and recursive folder scanning (append or replace mode), plus list filtering and sorting
-*   **Personalization**: Built-in light, dark, and system themes with Material 3 hue tuning and English/Chinese localization
+*   **Lyrics Workbench**: Concurrent multi-source matching, manual search/download, and per-source availability diagnostics (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, AMLL-TTML-DB, LRCLIB), verbatim/Enhanced/line LRC and TTML export, translation/romanization layouts, embedded or custom-folder sidecar saving, offline editing with offset shifting, and batch Embedded ↔ Sidecar conversion
+*   **Audio Transcoding**: FFprobe/FFmpeg-based downsampling and conversion to FLAC, WAV, ALAC (`.m4a`), or MP3 (`128–320 kbps`) with lossless presets (`48kHz/24bit`, `44.1kHz/24bit`, `44.1kHz/16bit`), smart skip rules, optional triangular dither, artwork/metadata preservation, concurrent queues, and task cancellation/retry
+*   **File Management**: Supports single-file picking and recursive folder scanning (global append or replace mode across all pages), per-item removal, plus list filtering and sorting
+*   **Personalization & Settings**: Built-in light, dark, and system themes with Material 3 hue tuning, English/Chinese localization, and categorized settings (General, Appearance, Tags & Rename, Transcode, Lyrics)
 *   **Responsive Layout**: Left sidebar that auto-collapses on narrow windows
 
 ## Constants Management
@@ -54,6 +54,7 @@ All constants used in the application are centrally managed in `lib/constants.da
 *   **WavPack** (`.wv`)
 *   **DSD** (`.dsf`, `.dff`)
 *   **Lyrics** (`.lrc`, `.ttml` sidecar & import)
+*   **Cover Artwork** (`.jpg`/`.jpeg`, `.png`, `.bmp`, `.gif`, `.tiff`, `.webp` import with JPEG quick compression and export)
 
 ## Tech Stack
 
@@ -62,9 +63,11 @@ This project is built with **Flutter** and primarily uses the following technolo
 *   **Framework**: [Flutter](https://flutter.dev/) (Windows Desktop)
 *   **Language**: Dart
 *   **State Management**: `provider`
-*   **Core Dependencies**:
+*   **Core Dependencies & Native Tooling**:
     *   `audio_metadata_reader`: Fast cross-format metadata parsing
-    *   `audiotags`: Detailed metadata reading and writing (e.g., track artist and album artist)
+    *   `audiotags`: Detailed metadata & cover artwork reading and writing (e.g., separate track/album artists, embedded covers)
+    *   `http`: Online lyrics, metadata, and on-demand cover retrieval
+    *   Windows GDI+ (`dart:ffi`) & `FFmpeg` / `FFprobe`: Zero-dependency cover JPEG compression and audio transcoding/resampling
 
 ## Getting Started
 
@@ -143,7 +146,7 @@ To generate an installer like `.exe`, you need to use third-party tools (such as
 
 ## Disclaimer & Acknowledgements
 
-*   **Community Databases & Upstream References**: Online community lyric datasets and protocol/format compatibility conventions rely on or reference these open-source projects:
+*   **Community Databases & Upstream References**: Online community lyric/metadata/artwork datasets and protocol/format compatibility conventions rely on or reference these open-source projects:
     *   **[AMLL-TTML-DB](https://github.com/amll-dev/amll-ttml-db)** — Open-source community TTML synced lyric repository
     *   **[LRCLIB](https://lrclib.net/)** ([tranxuanthang/lrclib](https://github.com/tranxuanthang/lrclib)) — Open community synced lyric database and public API
     *   **[MusicBrainz](https://musicbrainz.org/)** & **[Cover Art Archive](https://coverartarchive.org/)** — Open community music encyclopedia and cover art archive
@@ -152,7 +155,7 @@ To generate an installer like `.exe`, you need to use third-party tools (such as
     *   **[WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder)** — Reference for QRC decryption tables and key schedule details
     *   **[163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)** & **[MusicPlayer2](https://github.com/zhongyang219/MusicPlayer2)** — Reference for translation line formatting conventions
 *   **Third-Party Platforms & Copyright**: Third-party music platforms and public metadata endpoints (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, iTunes Search API, Deezer Public API, GD Studio) and all lyric, translation, cover artwork, and metadata copyrights belong strictly to their respective authors, rights holders, and service providers. BragiMint has no official affiliation with any of these platforms.
-*   **No Hosting & Intended Use**: BragiMint acts solely as a local client querying public endpoints on demand. It does not host, store, mirror, or redistribute any copyrighted lyrics. All online features are intended strictly for personal learning and managing audio files you locally own—commercial use, bulk scraping, or redistribution is prohibited.
+*   **No Hosting & Intended Use**: BragiMint acts solely as a local client querying public endpoints on demand. It does not host, store, mirror, or redistribute any copyrighted lyrics, cover artwork, or music content. All online features are intended strictly for personal learning and managing audio files you locally own—commercial use, bulk scraping, or redistribution is prohibited.
 *   **Warranty & Takedown**: Provided "AS IS" without any warranty regarding third-party API availability or accuracy. If any rights holder or upstream maintainer believes an integration infringes on their rights, please open an issue on GitHub and it will be addressed or removed promptly.
 
 ## License
