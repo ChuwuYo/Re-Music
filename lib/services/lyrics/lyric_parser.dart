@@ -352,28 +352,36 @@ class LyricParser {
     final leadingTimes = leadingMatches.map(_parseLrcMatch).toList();
     final body = line.substring(leadingEnd);
 
+    final baseStartMs = leadingTimes.first;
+
     // 1. 尖括号增强 LRC: [00:12.00]<00:12.00>Hel<00:12.40>lo<00:12.90>
     final angleMatches = _angleTimestamp.allMatches(body).toList();
     if (angleMatches.isNotEmpty) {
       return [
-        _parseEnhancedLrcLine(
-          leadingTimes.first,
-          body,
-          angleMatches,
-          splitInlineTranslation: splitInlineTranslation,
-        ),
+        for (final startMs in leadingTimes)
+          _parseEnhancedLrcLine(
+            startMs,
+            body,
+            angleMatches,
+            timestampDeltaMs: startMs - baseStartMs,
+            splitInlineTranslation: splitInlineTranslation,
+          ),
       ];
     }
 
     // 2. 方括号逐字 LRC: body 中仍存在 [mm:ss.xx]
-    if (_lrcTimestamp.hasMatch(body)) {
-      final allMatches = _lrcTimestamp.allMatches(line).toList();
-      final parsed = _parseBracketVerbatimLine(
-        line,
-        allMatches,
-        splitInlineTranslation: splitInlineTranslation,
-      );
-      return parsed == null ? const [] : [parsed];
+    final bodyBracketMatches = _lrcTimestamp.allMatches(body).toList();
+    if (bodyBracketMatches.isNotEmpty) {
+      return [
+        for (final startMs in leadingTimes)
+          _parseBracketVerbatimLine(
+            startMs,
+            body,
+            bodyBracketMatches,
+            timestampDeltaMs: startMs - baseStartMs,
+            splitInlineTranslation: splitInlineTranslation,
+          ),
+      ];
     }
 
     // 3. 标准行级 LRC（支持 [00:12.00][01:12.00]副歌 多时间戳展开）
@@ -391,6 +399,7 @@ class LyricParser {
     int lineStartMs,
     String body,
     List<RegExpMatch> angleMatches, {
+    int timestampDeltaMs = 0,
     required bool splitInlineTranslation,
   }) {
     final syllables = <LyricSyllable>[];
@@ -401,7 +410,10 @@ class LyricParser {
     // 处理首字未带尖括号的情况: [00:12.00]Hel<00:12.40>lo<00:12.90>
     final prefix = body.substring(0, angleMatches.first.start);
     if (prefix.trim().isNotEmpty) {
-      final firstAngleMs = _parseLrcMatch(angleMatches.first);
+      final firstAngleMs = math.max(
+        0,
+        _parseLrcMatch(angleMatches.first) + timestampDeltaMs,
+      );
       final clampedEnd = math.max(lineStartMs, firstAngleMs);
       syllables.add(
         LyricSyllable(startMs: lineStartMs, endMs: clampedEnd, text: prefix),
@@ -411,7 +423,7 @@ class LyricParser {
 
     for (var i = 0; i < angleMatches.length; i++) {
       final match = angleMatches[i];
-      final rawTs = _parseLrcMatch(match);
+      final rawTs = math.max(0, _parseLrcMatch(match) + timestampDeltaMs);
       final segStart = match.end;
       final segEnd = i + 1 < angleMatches.length
           ? angleMatches[i + 1].start
@@ -460,25 +472,38 @@ class LyricParser {
     );
   }
 
-  static LyricLine? _parseBracketVerbatimLine(
-    String line,
+  static LyricLine _parseBracketVerbatimLine(
+    int lineStartMs,
+    String body,
     List<RegExpMatch> matches, {
+    int timestampDeltaMs = 0,
     required bool splitInlineTranslation,
   }) {
-    if (matches.isEmpty) return null;
-    final lineStartMs = _parseLrcMatch(matches.first);
     final syllables = <LyricSyllable>[];
     var lastTimeMs = lineStartMs;
     int? lineEndMs;
     String? translation;
 
+    final prefix = body.substring(0, matches.first.start);
+    if (prefix.trim().isNotEmpty) {
+      final firstInlineMs = math.max(
+        0,
+        _parseLrcMatch(matches.first) + timestampDeltaMs,
+      );
+      final clampedEnd = math.max(lineStartMs, firstInlineMs);
+      syllables.add(
+        LyricSyllable(startMs: lineStartMs, endMs: clampedEnd, text: prefix),
+      );
+      lastTimeMs = clampedEnd;
+    }
+
     for (var i = 0; i < matches.length; i++) {
-      final rawTs = _parseLrcMatch(matches[i]);
+      final rawTs = math.max(0, _parseLrcMatch(matches[i]) + timestampDeltaMs);
       final segStart = matches[i].end;
       final segEnd = i + 1 < matches.length
           ? matches[i + 1].start
-          : line.length;
-      final segText = line.substring(segStart, segEnd);
+          : body.length;
+      final segText = body.substring(segStart, segEnd);
       final isLast = i == matches.length - 1;
 
       if (isLast) {
