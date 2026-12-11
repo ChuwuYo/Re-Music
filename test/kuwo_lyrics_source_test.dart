@@ -590,6 +590,31 @@ void main() {
       );
       expect(requests, 0);
     });
+
+    test(
+      'throws LyricSourceHttpException when both attempts fail with retryable HTTP status',
+      () async {
+        final source = KuwoLyricsSource(
+          client: MockClient(
+            (_) async => http.Response(
+              'rate limited',
+              429,
+              headers: {'retry-after': '2'},
+            ),
+          ),
+        );
+        addTearDown(source.close);
+
+        await expectLater(
+          source.fetchLyrics(_candidate(LyricSourceId.kuwo)),
+          throwsA(
+            isA<LyricSourceHttpException>()
+                .having((e) => e.statusCode, 'statusCode', 429)
+                .having((e) => e.retryAfterHeader, 'retryAfterHeader', '2'),
+          ),
+        );
+      },
+    );
   });
 
   group('LyricSourceRegistry', () {
@@ -797,6 +822,23 @@ void main() {
 
       expect(diagnostic.state, LyricSourceHealthState.parseError);
       expect(diagnostic.errorMessage, contains('bad JSON'));
+    });
+
+    test('records unexpected non-network StateError as unknown', () async {
+      final repository = LyricsRepository(
+        sources: [
+          _StubSource(
+            id: LyricSourceId.kuwo,
+            onSearch: (_, _) async => throw StateError('unexpected state'),
+          ),
+        ],
+      );
+
+      final diagnostic = (await repository
+          .checkSourcesHealth())[LyricSourceId.kuwo]!;
+
+      expect(diagnostic.state, LyricSourceHealthState.unknown);
+      expect(diagnostic.errorMessage, contains('unexpected state'));
     });
 
     test(
