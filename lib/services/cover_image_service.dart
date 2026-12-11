@@ -158,7 +158,7 @@ class CoverImageService {
     Uint8List bytes, {
     at.MimeType? fallbackMimeType,
   }) {
-    if (bytes.isEmpty) return null;
+    if (bytes.isEmpty || isWebpBytes(bytes)) return null;
     final mime = detectMimeType(bytes) ?? fallbackMimeType;
     if (mime == null) return null;
     final dims = readImageDimensions(bytes);
@@ -214,7 +214,7 @@ class CoverImageService {
   /// [audioFilePath] using deterministic priority compatible with Coriander
   /// Player, MusicPlayer2, PotPlayer, and VLC:
   /// `<audioBasename>.*` > `cover.*` > `folder.*` > `front.*`,
-  /// then `jpg > jpeg > png > bmp > gif`.
+  /// then `jpg > jpeg > png > bmp > gif > webp`.
   static Future<SidecarCoverInfo?> detectSidecarCover(
     String audioFilePath,
   ) async {
@@ -238,7 +238,7 @@ class CoverImageService {
         final rawExt = p.extension(entity.path).toLowerCase();
         if (!rawExt.startsWith('.') || rawExt.length <= 1) continue;
         final ext = rawExt.substring(1);
-        final extRank = AppConstants.sidecarCoverReadExtensions.indexOf(ext);
+        final extRank = AppConstants.supportedCoverImageExtensions.indexOf(ext);
         if (extRank < 0) continue;
 
         final baseLower = p.basenameWithoutExtension(entity.path).toLowerCase();
@@ -285,7 +285,7 @@ class CoverImageService {
           continue;
         }
         final bytes = await file.readAsBytes();
-        final inspected = inspectBytes(bytes);
+        final inspected = await _inspectOrConvertBytes(bytes);
         if (inspected == null) continue;
         return SidecarCoverInfo(
           path: candidate.path,
@@ -474,6 +474,26 @@ class CoverImageService {
     return normA == normB;
   }
 
+  static Future<CoverImageData?> _inspectOrConvertBytes(
+    Uint8List bytes, {
+    at.MimeType? fallbackMimeType,
+  }) async {
+    if (bytes.isEmpty) return null;
+    if (isWebpBytes(bytes)) {
+      try {
+        final converted = await compressToJpeg(
+          bytes,
+          quality: 95,
+          maxDimension: 0,
+        );
+        return converted.cover;
+      } on Object {
+        return null;
+      }
+    }
+    return inspectBytes(bytes, fallbackMimeType: fallbackMimeType);
+  }
+
   static Future<CoverImageData?> readEmbeddedCover(String filePath) async {
     try {
       final tag = await at.AudioTags.read(filePath);
@@ -483,7 +503,7 @@ class CoverImageService {
       if (pictures != null && pictures.isNotEmpty) {
         CoverImageData? firstValid;
         for (final pic in pictures) {
-          final parsed = inspectBytes(
+          final parsed = await _inspectOrConvertBytes(
             pic.bytes,
             fallbackMimeType: pic.mimeType,
           );
@@ -504,7 +524,7 @@ class CoverImageService {
       );
       for (final picture in pictures) {
         if (picture.bytes.isEmpty) continue;
-        final parsed = inspectBytes(picture.bytes);
+        final parsed = await _inspectOrConvertBytes(picture.bytes);
         if (parsed != null) return parsed;
       }
     } catch (_) {
