@@ -14,6 +14,16 @@ param (
     [string]$ZipPath = ""
 )
 
+if ($SkipVersionBump -and -not [string]::IsNullOrWhiteSpace($Version)) {
+    Write-Host "Error: -Version cannot be combined with -SkipVersionBump" -ForegroundColor Red
+    exit 1
+}
+
+if (-not $PackageZip -and -not [string]::IsNullOrWhiteSpace($ZipPath)) {
+    Write-Host "Error: -ZipPath requires -PackageZip" -ForegroundColor Red
+    exit 1
+}
+
 if (-not $SkipVersionBump) {
     if ([string]::IsNullOrWhiteSpace($Version) -or $Version -notmatch '^\d+\.\d+\.\d+$') {
         Write-Host "Error: invalid version format, expected x.y.z (for example 0.3.1), or pass -SkipVersionBump" -ForegroundColor Red
@@ -85,6 +95,7 @@ if (-not $constantsMatched) {
 $oldAppVersion = $Matches[1]
 
 $resolvedVersion = $oldVersionName
+$versionBumped = $false
 if (-not $SkipVersionBump) {
     # Auto-increment the build number
     $newBuildNumber = $oldBuildNumber + 1
@@ -98,20 +109,37 @@ if (-not $SkipVersionBump) {
     [System.IO.File]::WriteAllText((Resolve-Path $constantsPath), $newConstantsContent, $utf8NoBom)
 
     $resolvedVersion = $Version
+    $versionBumped = $true
     Write-Host "[OK] Version updated: $oldVersionName+$oldBuildNumber -> $newFullVersion (AppConstants.appVersion: $oldAppVersion -> $Version)" -ForegroundColor Green
 } else {
     Write-Host "[INFO] Skipping version bump (current version: $oldVersionName+$oldBuildNumber)" -ForegroundColor Yellow
 }
 
-# 5. Run the Flutter build
+function Restore-VersionFiles {
+    if (-not $versionBumped) { return }
+    Write-Host "Rolling back version..." -ForegroundColor Yellow
+    $oldFullVersion = "$oldVersionName+$oldBuildNumber"
+    $rollbackPubspec = (Get-Content $pubspecPath -Raw -Encoding UTF8) -replace "version:\s*[\d\.]+\+\d+", "version: $oldFullVersion"
+    $rollbackConstants = (Get-Content $constantsPath -Raw -Encoding UTF8) -replace "static const String appVersion = '[^']+';", "static const String appVersion = '$oldAppVersion';"
+    [System.IO.File]::WriteAllText((Resolve-Path $pubspecPath), $rollbackPubspec, $utf8NoBom)
+    [System.IO.File]::WriteAllText((Resolve-Path $constantsPath), $rollbackConstants, $utf8NoBom)
+    Write-Host "[OK] Version rolled back: $oldFullVersion (AppConstants.appVersion: $oldAppVersion)" -ForegroundColor Yellow
+}
+
+# 5. Run the Flutter build and optional zip packaging
 Write-Host "Running flutter build windows --release..." -ForegroundColor Cyan
 
 # Record the start time
 $startTime = Get-Date
+$exitCode = 1
 
-flutter build windows --release
+try {
+    flutter build windows --release
+    if ($LASTEXITCODE -ne 0) {
+        $exitCode = $LASTEXITCODE
+        throw "flutter build windows --release failed with exit code $LASTEXITCODE"
+    }
 
-if ($LASTEXITCODE -eq 0) {
     $endTime = Get-Date
     $duration = $endTime - $startTime
     $releaseDir = (Resolve-Path "build\windows\x64\runner\Release" -ErrorAction Stop).Path
@@ -139,20 +167,8 @@ if ($LASTEXITCODE -eq 0) {
         Write-Host "[OK] Archive created: $resolvedZip" -ForegroundColor Green
         Write-Host "SHA-256: $sha256" -ForegroundColor Gray
     }
-} else {
-    Write-Host "`n[ERROR] Build failed." -ForegroundColor Red
-
-    if (-not $SkipVersionBump) {
-        Write-Host "Rolling back version..." -ForegroundColor Yellow
-
-        # Roll back pubspec.yaml and lib/constants.dart
-        $oldFullVersion = "$oldVersionName+$oldBuildNumber"
-        $rollbackPubspec = (Get-Content $pubspecPath -Raw -Encoding UTF8) -replace "version:\s*[\d\.]+\+\d+", "version: $oldFullVersion"
-        $rollbackConstants = (Get-Content $constantsPath -Raw -Encoding UTF8) -replace "static const String appVersion = '[^']+';", "static const String appVersion = '$oldAppVersion';"
-        [System.IO.File]::WriteAllText((Resolve-Path $pubspecPath), $rollbackPubspec, $utf8NoBom)
-        [System.IO.File]::WriteAllText((Resolve-Path $constantsPath), $rollbackConstants, $utf8NoBom)
-
-        Write-Host "[OK] Version rolled back: $oldFullVersion (AppConstants.appVersion: $oldAppVersion)" -ForegroundColor Yellow
-    }
-    exit $LASTEXITCODE
+} catch {
+    Write-Host "`n[ERROR] $($_.Exception.Message)" -ForegroundColor Red
+    Restore-VersionFiles
+    exit $exitCode
 }
