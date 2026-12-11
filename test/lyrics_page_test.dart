@@ -194,6 +194,7 @@ void main() {
       expect(io.written['/music/sunny.flac'], expectedOutput);
       expect(find.text('逐字'), findsOneWidget);
       expect(find.text('已保存'), findsOneWidget);
+      expect(find.text('已保存歌词：晴天'), findsOneWidget);
     },
   );
 
@@ -329,6 +330,7 @@ void main() {
       expect(io.written['/music/dual.flac'], contains('begin="00:01.100"'));
       expect(io.writeLog.single.format, LyricOutputFormat.ttml);
       expect(io.writeLog.single.target, LyricSaveTarget.sidecar);
+      expect(find.text('已保存歌词：Dual'), findsOneWidget);
     },
   );
 

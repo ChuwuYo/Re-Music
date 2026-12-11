@@ -50,6 +50,9 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   bool _hasLocalCover = false;
   bool _userToggledCover = false;
   bool _userUncheckedCover = false;
+  bool _userToggledTitle = false;
+  bool _userToggledArtist = false;
+  bool _userToggledAlbum = false;
   bool _userUncheckedTitle = false;
   bool _userUncheckedArtist = false;
   bool _userUncheckedAlbum = false;
@@ -225,6 +228,9 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       _coverState = _CoverLoadState.loading;
       _userToggledCover = false;
       _userUncheckedCover = _hasLocalCover;
+      _userToggledTitle = false;
+      _userToggledArtist = false;
+      _userToggledAlbum = false;
       _userUncheckedTitle = false;
       _userUncheckedArtist = false;
       _userUncheckedAlbum = false;
@@ -357,14 +363,29 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       _userHasManuallySelected = true;
     }
     final requestSeq = ++_coverSeq;
+    final provider = context.read<AudioProvider>();
+    final sameTitle = _sameText(match.candidate.title, widget.file.title);
+    // Compare both sides through the same formatter: trackArtist always joins
+    // with ';', while the candidate uses the user's configured separator.
+    final sameArtist = _sameText(
+      provider.formatCandidateTrackArtist(match.candidate.artists),
+      provider.formatCandidateTrackArtist(widget.file.trackArtistParts),
+    );
+    final sameAlbum = _sameText(match.candidate.album, widget.file.album);
     setState(() {
       _selected = match;
       _cover = null;
       _coverRequested = false;
       _coverState = _CoverLoadState.loading;
+      if (!_userToggledTitle) _userUncheckedTitle = sameTitle;
+      if (!_userToggledArtist) _userUncheckedArtist = sameArtist;
+      if (!_userToggledAlbum) _userUncheckedAlbum = sameAlbum;
     });
     await _loadCover(match.candidate, requestSeq);
   }
+
+  bool _sameText(String candidate, String current) =>
+      candidate.trim() == current.trim();
 
   Future<void> _loadCover(MetadataCandidate candidate, int requestSeq) async {
     if (_coverRequested) return;
@@ -448,7 +469,6 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
 
     setState(() => _isSaving = true);
     final navigator = Navigator.of(context);
-    final hostContext = navigator.context;
     try {
       final applied = await provider.applyOnlineMetadata(
         widget.file,
@@ -466,18 +486,16 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
         setState(() => _isSaving = false);
         return;
       }
+      BragiMintSnackBar.showFloating(
+        context,
+        message: l10n.metadataSearchAppliedSuccess(
+          _effectiveApplyTitle
+              ? selected.candidate.title
+              : widget.file.originalFileName,
+        ),
+        adaptiveHorizontalMargin: true,
+      );
       navigator.pop();
-      if (hostContext.mounted) {
-        BragiMintSnackBar.showFloating(
-          hostContext,
-          message: l10n.metadataSearchAppliedSuccess(
-            _effectiveApplyTitle
-                ? selected.candidate.title
-                : widget.file.originalFileName,
-          ),
-          adaptiveHorizontalMargin: true,
-        );
-      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -992,8 +1010,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
           currentValue: widget.file.title,
           candidateValue: candidate.title,
           value: _effectiveApplyTitle,
-          onChanged: (checked) =>
-              setState(() => _userUncheckedTitle = !checked),
+          onChanged: (checked) => setState(() {
+            _userToggledTitle = true;
+            _userUncheckedTitle = !checked;
+          }),
         ),
         _buildFieldRow(
           context,
@@ -1003,8 +1023,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
               .read<AudioProvider>()
               .formatCandidateTrackArtist(candidate.artists),
           value: _effectiveApplyArtist,
-          onChanged: (checked) =>
-              setState(() => _userUncheckedArtist = !checked),
+          onChanged: (checked) => setState(() {
+            _userToggledArtist = true;
+            _userUncheckedArtist = !checked;
+          }),
         ),
         _buildFieldRow(
           context,
@@ -1012,8 +1034,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
           currentValue: widget.file.album,
           candidateValue: candidate.album,
           value: _effectiveApplyAlbum,
-          onChanged: (checked) =>
-              setState(() => _userUncheckedAlbum = !checked),
+          onChanged: (checked) => setState(() {
+            _userToggledAlbum = true;
+            _userUncheckedAlbum = !checked;
+          }),
         ),
       ],
     );

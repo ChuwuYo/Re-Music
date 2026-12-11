@@ -530,7 +530,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
 
     final l10n = AppLocalizations.of(context)!;
     final navigator = Navigator.of(context);
-    final hostContext = navigator.context;
     final needAudioWrite = _tagsDirty || _embeddedDirty;
     final needSidecarWrite = _sidecarDirty;
     var audioWriteSucceeded = false;
@@ -592,14 +591,12 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       if (!mounted) return;
 
       if (close) {
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.metadataSavedSuccess,
+          adaptiveHorizontalMargin: true,
+        );
         navigator.pop();
-        if (hostContext.mounted) {
-          BragiMintSnackBar.showFloating(
-            hostContext,
-            message: l10n.metadataSavedSuccess,
-            adaptiveHorizontalMargin: true,
-          );
-        }
       } else {
         setState(() {
           _isSubmitting = false;

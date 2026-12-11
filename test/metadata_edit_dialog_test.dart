@@ -197,6 +197,7 @@ void main() {
 
     // Dialog should be dismissed
     expect(find.byType(MetadataEditDialog), findsNothing);
+    expect(find.text('标签已保存'), findsOneWidget);
 
     // Provider should have received updated values
     expect(testProvider.updatedFile, equals(audioFile));

@@ -420,7 +420,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     final provider = context.read<LyricsProvider>();
     final l10n = AppLocalizations.of(context)!;
     final navigator = Navigator.of(context);
-    final hostContext = navigator.context;
     final effectiveTarget = _effectiveSaveTarget(provider);
     try {
       final saved = await provider.saveRawLyricsToItem(
@@ -434,14 +433,12 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
         setState(() => _isSaving = false);
         return;
       }
+      BragiMintSnackBar.showFloating(
+        context,
+        message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
+        adaptiveHorizontalMargin: true,
+      );
       navigator.pop();
-      if (hostContext.mounted) {
-        BragiMintSnackBar.showFloating(
-          hostContext,
-          message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
-          adaptiveHorizontalMargin: true,
-        );
-      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);

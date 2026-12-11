@@ -374,6 +374,15 @@ Widget _wrapWithApp(
   );
 }
 
+Finder _fieldCheckbox(String label) {
+  return find.descendant(
+    of: find
+        .ancestor(of: find.text(label), matching: find.byType(InkWell))
+        .first,
+    matching: find.byType(Checkbox),
+  );
+}
+
 void main() {
   group('AudioProvider online metadata invariants', () {
     test(
@@ -741,6 +750,7 @@ void main() {
         expect(appliedArtist, 'Artist A');
         expect(appliedAlbum, 'iTunes Album');
         expect(appliedUpdateCover, isFalse);
+        expect(find.text('已写入在线元数据：iTunes Song'), findsOneWidget);
       },
     );
 
@@ -1176,6 +1186,150 @@ void main() {
         expect(await written.exists(), isTrue);
         expect(await written.readAsBytes(), orderedEquals(_samplePng));
         expect(file.path, audioPath);
+      },
+    );
+
+    testWidgets(
+      'unchecks tag fields that already match the current metadata and disables apply',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/same_tags.flac');
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, _) async => const MetadataSearchOutcome(
+            results: [
+              MetadataMatchResult(
+                candidate: MetadataCandidate(
+                  sourceId: MetadataSourceId.netease,
+                  id: 'same',
+                  title: 'Old Title',
+                  artists: ['Old Artist'],
+                  album: 'Old Album',
+                ),
+                score: 1.0,
+              ),
+            ],
+            totalSourceCount: 1,
+            failedSourceCount: 0,
+          ),
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        for (final label in const ['标题', '曲目艺术家', '专辑']) {
+          final checkbox = tester.widget<Checkbox>(_fieldCheckbox(label));
+          expect(
+            checkbox.value,
+            isFalse,
+            reason: '$label already matches the current metadata',
+          );
+        }
+
+        final applyButton = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, '应用并保存'),
+        );
+        expect(applyButton.onPressed, isNull);
+      },
+    );
+
+    testWidgets(
+      'defaults each tag field independently based on whether it differs from current metadata',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/mixed_tags.flac');
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, _) async => const MetadataSearchOutcome(
+            results: [
+              MetadataMatchResult(
+                candidate: MetadataCandidate(
+                  sourceId: MetadataSourceId.netease,
+                  id: 'mixed',
+                  title: 'Old Title',
+                  artists: ['New Artist'],
+                  album: 'Old Album',
+                ),
+                score: 1.0,
+              ),
+            ],
+            totalSourceCount: 1,
+            failedSourceCount: 0,
+          ),
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<Checkbox>(_fieldCheckbox('标题')).value, isFalse);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isTrue);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('专辑')).value, isFalse);
+
+        final applyButton = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, '应用并保存'),
+        );
+        expect(applyButton.onPressed, isNotNull);
+      },
+    );
+
+    testWidgets(
+      'treats equivalent artist lists as unchanged when custom split delimiters change the display separator',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile(
+          'C:/music/custom_separator.flac',
+          artist: 'Old Artist; Second Artist',
+        );
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, _) async => const MetadataSearchOutcome(
+            results: [
+              MetadataMatchResult(
+                candidate: MetadataCandidate(
+                  sourceId: MetadataSourceId.netease,
+                  id: 'custom-separator',
+                  title: 'Old Title',
+                  artists: ['Old Artist', 'Second Artist'],
+                  album: 'Old Album',
+                ),
+                score: 1.0,
+              ),
+            ],
+            totalSourceCount: 1,
+            failedSourceCount: 0,
+          ),
+        )..setArtistSplitDelimiters(const ['/']);
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isFalse);
+
+        final applyButton = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, '应用并保存'),
+        );
+        expect(applyButton.onPressed, isNull);
       },
     );
 
