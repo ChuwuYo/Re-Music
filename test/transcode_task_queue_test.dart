@@ -616,6 +616,137 @@ void main() {
         }
       },
     );
+
+    test(
+      'resets all runnable error items to queued before starting workers and restores unstarted queued items on cancel',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
+        try {
+          final inputA = p.join(dir.path, 'a.flac');
+          final inputB = p.join(dir.path, 'b.flac');
+          await File(inputA).writeAsString('a');
+          await File(inputB).writeAsString('b');
+
+          final startedFirst = Completer<void>();
+          final firstExit = Completer<int>();
+          late TranscodeTaskQueue queue;
+
+          final itemA = TranscodeItem(
+            inputPath: inputA,
+            probeInfo: _inputProbe(
+              path: inputA,
+              kind: AudioEncodingKind.flac,
+              sampleRate: 96000,
+              bitDepth: 24,
+              durationSeconds: 10,
+            ),
+            decision: const TranscodeDecision(
+              shouldTranscode: true,
+              outputFormat: TranscodeOutputFormat.mp3,
+              targetSampleRate: 44100,
+              targetBitDepth: null,
+              targetBitRateKbps: 320,
+              requiresFormatChange: true,
+              requiresSampleRateChange: true,
+              requiresBitDepthChange: false,
+            ),
+            status: TranscodeItemStatus.error,
+            message: 'previous error A',
+          );
+          final itemB = TranscodeItem(
+            inputPath: inputB,
+            probeInfo: _inputProbe(
+              path: inputB,
+              kind: AudioEncodingKind.flac,
+              sampleRate: 96000,
+              bitDepth: 24,
+              durationSeconds: 10,
+            ),
+            decision: const TranscodeDecision(
+              shouldTranscode: true,
+              outputFormat: TranscodeOutputFormat.mp3,
+              targetSampleRate: 44100,
+              targetBitDepth: null,
+              targetBitRateKbps: 320,
+              requiresFormatChange: true,
+              requiresSampleRateChange: true,
+              requiresBitDepthChange: false,
+            ),
+            status: TranscodeItemStatus.error,
+            message: 'previous error B',
+          );
+
+          TranscodeItemStatus? itemBStatusWhenAStarted;
+          double? itemBProgressWhenAStarted;
+          String? itemBMessageWhenAStarted;
+
+          queue = TranscodeTaskQueue(
+            ffmpegExecutablePath: 'ffmpeg',
+            probeService: ProbeService(
+              ffprobeExecutablePath: 'ffprobe',
+              runner: (executable, arguments) async => _probeJson(
+                codecName: 'mp3',
+                sampleRate: 44100,
+                bitRate: 320000,
+                durationSeconds: 10,
+              ),
+            ),
+            commandBuilder: const TranscodeCommandBuilder(),
+            processStarter: (executable, arguments) async {
+              itemBStatusWhenAStarted = itemB.status;
+              itemBProgressWhenAStarted = itemB.progress;
+              itemBMessageWhenAStarted = itemB.message;
+              if (!startedFirst.isCompleted) {
+                startedFirst.complete();
+              }
+              return _FakeProcessHandle(
+                stderr: const Stream<List<int>>.empty(),
+                exitCodeFuture: firstExit.future,
+                onKill: () {
+                  if (!firstExit.isCompleted) {
+                    firstExit.complete(-1);
+                  }
+                },
+              );
+            },
+          );
+
+          final runFuture = queue.run(
+            items: [itemA, itemB],
+            request: const TranscodeRequest(
+              outputFormat: TranscodeOutputFormat.mp3,
+              losslessPreset: TranscodeLosslessPreset.cd16,
+              mp3BitRateKbps: 320,
+              allowFormatOnlyConversion: false,
+              enableDither: false,
+              outputMode: TranscodeOutputMode.keepOriginal,
+              outputDirectory: null,
+              concurrency: 1,
+            ),
+            onItemUpdated: (_) {},
+          );
+
+          await startedFirst.future;
+          // While itemA is running, previously errored itemB must already be
+          // queued at progress 0.0 so aggregate progress is not inflated.
+          expect(itemBStatusWhenAStarted, TranscodeItemStatus.queued);
+          expect(itemBProgressWhenAStarted, 0.0);
+          expect(itemBMessageWhenAStarted, isNull);
+
+          queue.cancel();
+          final results = await runFuture;
+
+          expect(results, isEmpty);
+          expect(itemA.status, TranscodeItemStatus.ready);
+          expect(itemA.progress, isNull);
+          expect(itemB.status, TranscodeItemStatus.ready);
+          expect(itemB.progress, isNull);
+          expect(itemB.canRun, isTrue);
+        } finally {
+          await dir.delete(recursive: true);
+        }
+      },
+    );
   });
 }
 
