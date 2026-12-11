@@ -20,16 +20,25 @@ class SystemFontService {
   /// 读取系统字体族列表；任何失败均返回空列表（调用方回退到内置字体）。
   Future<List<String>> loadFamilies() async {
     if (!Platform.isWindows) return const [];
+    Process? process;
     try {
-      final result = await Process.run(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', _enumerateScript],
-        stdoutEncoding: utf8,
-        stderrEncoding: utf8,
-      ).timeout(AppConstants.systemFontLoadTimeout);
-      if (result.exitCode != 0) return const [];
-      return parseFamilies(result.stdout as String);
+      process = await Process.start('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        _enumerateScript,
+      ]);
+      process.stdin.close().ignore();
+      process.stderr.drain<void>().ignore();
+      final stdout = process.stdout.transform(utf8.decoder).join();
+      final exitCode = await process.exitCode.timeout(
+        AppConstants.systemFontLoadTimeout,
+      );
+      if (exitCode != 0) return const [];
+      return parseFamilies(await stdout);
     } catch (_) {
+      // 超时或异常时结束子进程，避免残留 PowerShell。
+      process?.kill();
       return const [];
     }
   }

@@ -283,6 +283,12 @@ class AppConstants {
   static const double fontPickerDialogHeight = 480;
   static const double fontPreviewTileSize = 48;
 
+  /// 封面载体切换卡最大宽度
+  static const double coverCarrierOptionMaxWidth = 260;
+
+  /// 封面扩展名未知时的默认值（用于外挂文件名预览）
+  static const String defaultCoverFileExtension = 'jpg';
+
   /// 主题色实时预览节流间隔（避免拖动时高频重建）
   static const Duration themeHuePreviewInterval = Duration(milliseconds: 50);
 

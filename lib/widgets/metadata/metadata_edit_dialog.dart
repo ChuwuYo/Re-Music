@@ -680,7 +680,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   Widget _buildCoverTab() {
-    final provider = context.watch<AudioProvider>();
+    final provider = context.read<AudioProvider>();
     final sidecarTarget = provider.previewSidecarCoverTarget(
       widget.file,
       cover: _draftSidecarCover ?? _draftEmbeddedCover,
@@ -768,6 +768,11 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final textTheme = Theme.of(context).textTheme;
+    context.select<AudioProvider, CoverSidecarNaming>(
+      (p) => p.coverSidecarNaming,
+    );
+    final tagsTab = _buildTagsTab(l10n);
+    final coverTab = _buildCoverTab();
 
     final tabItems = <CategoryTabItem<_MetadataDialogTab>>[
       CategoryTabItem(
@@ -865,13 +870,13 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
                               tab: _MetadataDialogTab.tags,
                               visibility: 1.0 - t,
                               slideX: -t * offset,
-                              child: _buildTagsTab(l10n),
+                              child: tagsTab,
                             ),
                             _buildTabPane(
                               tab: _MetadataDialogTab.cover,
                               visibility: t,
                               slideX: (1.0 - t) * offset,
-                              child: _buildCoverTab(),
+                              child: coverTab,
                             ),
                           ],
                         );

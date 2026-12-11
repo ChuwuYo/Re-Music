@@ -457,7 +457,9 @@ class MetadataCoverSection extends StatelessWidget {
       ),
       onTap: isBusy ? null : () => onCarrierChanged(carrier),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 260),
+        constraints: const BoxConstraints(
+          maxWidth: AppConstants.coverCarrierOptionMaxWidth,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

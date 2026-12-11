@@ -261,7 +261,7 @@ class AudioProvider extends ChangeNotifier {
     final resolved = CoverImageService.resolveSidecarCoverTarget(
       file.path,
       naming: _coverSidecarNaming,
-      extension: cover?.fileExtension ?? 'jpg',
+      extension: cover?.fileExtension ?? AppConstants.defaultCoverFileExtension,
       existingSidecarPath: existingSidecarPath,
     );
     return (fileName: p.basename(resolved.path), scope: resolved.scope);
