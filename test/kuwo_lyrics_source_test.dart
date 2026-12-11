@@ -786,6 +786,9 @@ void main() {
 
     for (final error in [
       const SocketException('offline'),
+      const HandshakeException('tls handshake failed'),
+      const CertificateException('invalid certificate'),
+      const HttpException('broken pipe'),
       http.ClientException('connection refused'),
     ]) {
       test('records ${error.runtimeType} as networkError', () async {

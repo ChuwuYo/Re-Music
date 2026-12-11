@@ -770,20 +770,20 @@ void main() {
         );
         addTearDown(() => tempDir.delete(recursive: true));
 
-        final audioPath = '${tempDir.path}\\song.flac';
+        final audioPath = p.join(tempDir.path, 'song.flac');
         await File(audioPath).writeAsBytes(const [0, 1, 2]);
         final bmpBytes = _buildTestBmp(32, 32);
         final bmpCover = CoverImageService.inspectBytes(bmpBytes)!;
 
         // 1) Folder-shared cover.bmp detected when track-named is absent.
-        await File('${tempDir.path}\\cover.bmp').writeAsBytes(bmpBytes);
+        await File(p.join(tempDir.path, 'cover.bmp')).writeAsBytes(bmpBytes);
         final shared = await CoverImageService.detectSidecarCover(audioPath);
         expect(shared, isNotNull);
         expect(shared!.fileName, 'cover.bmp');
         expect(shared.scope, SidecarCoverScope.folderShared);
 
         // 2) Track-named song.bmp takes priority over cover.bmp.
-        await File('${tempDir.path}\\song.bmp').writeAsBytes(bmpBytes);
+        await File(p.join(tempDir.path, 'song.bmp')).writeAsBytes(bmpBytes);
         final trackNamed = await CoverImageService.detectSidecarCover(
           audioPath,
         );
@@ -819,8 +819,8 @@ void main() {
           existingSidecarPath: shared.path,
         );
         expect(saved.fileName, 'cover.jpg');
-        expect(await File('${tempDir.path}\\cover.jpg').exists(), isTrue);
-        expect(await File('${tempDir.path}\\cover.bmp').exists(), isFalse);
+        expect(await File(p.join(tempDir.path, 'cover.jpg')).exists(), isTrue);
+        expect(await File(p.join(tempDir.path, 'cover.bmp')).exists(), isFalse);
 
         // 4) Reject deleting outside directory or the audio file itself.
         await expectLater(
@@ -832,7 +832,7 @@ void main() {
         );
         await expectLater(
           CoverImageService.deleteSidecarCover(
-            '${tempDir.parent.path}\\outside.jpg',
+            p.join(tempDir.parent.path, 'outside.jpg'),
             audioFilePath: audioPath,
           ),
           throwsArgumentError,
