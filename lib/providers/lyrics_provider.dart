@@ -85,6 +85,7 @@ class LyricsProvider with ChangeNotifier {
   final List<LyricTaskItem> _items = [];
   List<LyricTaskItem>? _cachedDisplayItems;
   bool _isBusy = false;
+  bool _pendingLocalRescan = false;
   bool _isCheckingSources = false;
   bool _isCancellableTask = false;
   bool _cancelRequested = false;
@@ -165,7 +166,20 @@ class LyricsProvider with ChangeNotifier {
     _sidecarDirectory = normalized;
     _rescanGeneration++;
     notifyListeners();
-    if (_items.isNotEmpty && !_isBusy) {
+    if (_items.isNotEmpty) {
+      if (_isBusy) {
+        _pendingLocalRescan = true;
+      } else {
+        unawaited(refreshLocalLyricsStatus());
+      }
+    }
+  }
+
+  void _finishBusy() {
+    _isBusy = false;
+    final shouldRescan = _pendingLocalRescan;
+    _pendingLocalRescan = false;
+    if (shouldRescan && !_disposed && _items.isNotEmpty) {
       unawaited(refreshLocalLyricsStatus());
     }
   }
@@ -173,6 +187,7 @@ class LyricsProvider with ChangeNotifier {
   /// Re-inspects local lyric carriers after the sidecar directory changes.
   Future<void> refreshLocalLyricsStatus() async {
     if (_disposed || _items.isEmpty || _isBusy) return;
+    _pendingLocalRescan = false;
     final generation = ++_rescanGeneration;
     final sidecarDir = _sidecarDirectory;
     final paths = _items.map((item) => item.filePath).toList();
@@ -404,7 +419,7 @@ class LyricsProvider with ChangeNotifier {
         _safeNotifyListeners();
       }
     } finally {
-      _isBusy = false;
+      _finishBusy();
       _progress = 0.0;
       _safeNotifyListeners();
     }
@@ -505,10 +520,10 @@ class LyricsProvider with ChangeNotifier {
         }
       }
     } finally {
-      _isBusy = false;
       _isCancellableTask = false;
       _cancelRequested = false;
       _progress = 0.0;
+      _finishBusy();
       _safeNotifyListeners();
     }
 
@@ -754,7 +769,7 @@ class LyricsProvider with ChangeNotifier {
         score: score,
       );
     } finally {
-      _isBusy = false;
+      _finishBusy();
       _safeNotifyListeners();
     }
   }
@@ -894,7 +909,7 @@ class LyricsProvider with ChangeNotifier {
       );
       return true;
     } finally {
-      _isBusy = false;
+      _finishBusy();
       _safeNotifyListeners();
     }
   }
@@ -909,6 +924,12 @@ class LyricsProvider with ChangeNotifier {
 
     final policy = _conflictPolicy;
     final sidecarDir = _sidecarDirectory;
+    final formatOptions = LyricFormatOptions(
+      outputFormat: LyricOutputFormat.verbatimLrc,
+      translationLayout: _translationLayout,
+      trackOrder: _trackOrder,
+      includeMetadataHeaders: _includeMetadataHeaders,
+    );
     final targetPaths = [for (final item in _items) item.filePath];
 
     _rescanGeneration++;
@@ -936,6 +957,7 @@ class LyricsProvider with ChangeNotifier {
           direction,
           policy,
           sidecarDir,
+          formatOptions,
         );
         if (_disposed) break;
         switch (outcome) {
@@ -962,10 +984,10 @@ class LyricsProvider with ChangeNotifier {
         }
       }
     } finally {
-      _isBusy = false;
       _isCancellableTask = false;
       _cancelRequested = false;
       _progress = 0.0;
+      _finishBusy();
       _safeNotifyListeners();
     }
 
@@ -982,6 +1004,7 @@ class LyricsProvider with ChangeNotifier {
     LyricTransferDirection direction,
     LyricConflictPolicy policy,
     String? sidecarDirectory,
+    LyricFormatOptions sidecarFormatOptions,
   ) async {
     final index = _items.indexWhere((item) => item.filePath == filePath);
     if (index < 0 || _disposed) return LyricItemStatus.skipped;
@@ -1014,13 +1037,29 @@ class LyricsProvider with ChangeNotifier {
           );
           return LyricItemStatus.skipped;
         }
-        final sidecarFormat =
-            LyricParser.detectFormat(embedded) == LyricFormat.ttml
+        final detectedFormat = LyricParser.detectFormat(embedded);
+        final sidecarFormat = detectedFormat == LyricFormat.ttml
             ? LyricOutputFormat.ttml
             : LyricOutputFormat.verbatimLrc;
+        var sidecarPayload = embedded;
+        if (detectedFormat == LyricFormat.yrc ||
+            detectedFormat == LyricFormat.qrc ||
+            detectedFormat == LyricFormat.krc ||
+            detectedFormat == LyricFormat.lrcx) {
+          final parsed = LyricParser.parse(
+            embedded,
+            formatHint: detectedFormat,
+          );
+          if (parsed.isNotEmpty) {
+            sidecarPayload = LyricFormatter.format(
+              parsed,
+              options: sidecarFormatOptions,
+            );
+          }
+        }
         final writtenSidecar = await _ioService.writeLyrics(
           audioFilePath: filePath,
-          formattedText: embedded,
+          formattedText: sidecarPayload,
           saveTarget: LyricSaveTarget.sidecar,
           outputFormat: sidecarFormat,
           sidecarDirectory: sidecarDirectory,
@@ -1215,6 +1254,7 @@ class LyricsProvider with ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _pendingLocalRescan = false;
     if (_ownsRepository) _repository.close();
     super.dispose();
   }
