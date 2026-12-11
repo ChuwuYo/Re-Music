@@ -312,6 +312,27 @@ void main() {
         zh.errorNetworkFailed,
       );
       expect(
+        ErrorMessageMapper.format(
+          const CertificateException('Invalid certificate'),
+          zh,
+        ),
+        zh.errorNetworkFailed,
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          'TlsException: TLS handshake failed',
+          en,
+        ),
+        en.errorNetworkFailed,
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          'CertificateException: Invalid certificate',
+          en,
+        ),
+        en.errorNetworkFailed,
+      );
+      expect(
         ErrorMessageMapper.format(TimeoutException('timed out'), en),
         en.errorTimeout,
       );

@@ -108,6 +108,8 @@ class ErrorMessageMapper {
     if (_containsAny(lower, [
       'socketexception',
       'handshakeexception',
+      'tlsexception',
+      'certificateexception',
       'clientexception',
       'failed host lookup',
       'connection refused',
