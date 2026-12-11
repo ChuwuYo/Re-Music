@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -983,6 +984,87 @@ void main() {
             .checkSourcesHealth())[LyricSourceId.migu]!;
         expect(miguHealth.state, LyricSourceHealthState.ok);
         expect(miguHealth.candidateCount, 1);
+      },
+    );
+
+    test(
+      'LyricSourceHelpers.decodeSearchJsonResponse reports parseError for non-object JSON',
+      () {
+        final arrayResult = LyricSourceHelpers.decodeSearchJsonResponse(
+          http.Response('[1, 2, 3]', 200),
+          sourceLabel: 'TestSource',
+        );
+        expect(arrayResult.json, isNull);
+        expect(arrayResult.issue?.state, LyricSourceHealthState.parseError);
+
+        final scalarResult = LyricSourceHelpers.decodeSearchJsonResponse(
+          http.Response('"hello"', 200),
+          sourceLabel: 'TestSource',
+        );
+        expect(scalarResult.json, isNull);
+        expect(scalarResult.issue?.state, LyricSourceHealthState.parseError);
+      },
+    );
+
+    test(
+      'LyricSourceHelpers.fetchTrustedText rejects oversized responses by maxBytes',
+      () async {
+        final client = MockClient.streaming((request, _) async {
+          return http.StreamedResponse(
+            Stream.fromIterable([utf8.encode('12345'), utf8.encode('67890')]),
+            200,
+          );
+        });
+        addTearDown(client.close);
+
+        final rejected = await LyricSourceHelpers.fetchTrustedText(
+          client,
+          Uri.parse('https://cdn.example.com/lyric.lrc'),
+          allowedHostSuffixes: const ['example.com'],
+          headers: const {},
+          timeout: const Duration(seconds: 2),
+          sourceLabel: 'TestSource',
+          maxBytes: 8,
+        );
+        expect(rejected, isNull);
+
+        final accepted = await LyricSourceHelpers.fetchTrustedText(
+          client,
+          Uri.parse('https://cdn.example.com/lyric.lrc'),
+          allowedHostSuffixes: const ['example.com'],
+          headers: const {},
+          timeout: const Duration(seconds: 2),
+          sourceLabel: 'TestSource',
+          maxBytes: 10,
+        );
+        expect(accepted, '1234567890');
+
+        var canceled = false;
+        final contentLengthClient = MockClient.streaming((request, _) async {
+          final controller = StreamController<List<int>>(
+            onCancel: () {
+              canceled = true;
+            },
+          );
+          return http.StreamedResponse(
+            controller.stream,
+            200,
+            contentLength: 100,
+          );
+        });
+        addTearDown(contentLengthClient.close);
+
+        final rejectedByHeader = await LyricSourceHelpers.fetchTrustedText(
+          contentLengthClient,
+          Uri.parse('https://cdn.example.com/lyric.lrc'),
+          allowedHostSuffixes: const ['example.com'],
+          headers: const {},
+          timeout: const Duration(seconds: 2),
+          sourceLabel: 'TestSource',
+          maxBytes: 10,
+        );
+        expect(rejectedByHeader, isNull);
+        expect(canceled, isTrue);
       },
     );
   });
