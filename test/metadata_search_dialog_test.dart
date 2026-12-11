@@ -6,6 +6,7 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:audiotags/audiotags.dart' as at;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import 'package:bragimint/constants.dart';
@@ -469,8 +470,7 @@ void main() {
           readExistingTag: (_) => throw const FileSystemException('locked'),
         );
         addTearDown(failingReadProvider.dispose);
-        // Add directly via files list? Use addFiles or inspect behavior:
-        // Note: applyOnlineMetadata checks internal `_files.contains(file)`.
+        // Register via addFiles so applyOnlineMetadata recognizes the tracked item.
         await failingReadProvider.addFiles([audioPath]);
         final trackedFile = failingReadProvider.files.isNotEmpty
             ? failingReadProvider.files.first
@@ -755,7 +755,7 @@ void main() {
     );
 
     testWidgets(
-      'shows all-failed state and stays overflow-free at narrow 600px English viewport',
+      'shows all-failed state and stays overflow-free at narrow 640px English viewport',
       (tester) async {
         tester.view.physicalSize = const Size(640, 620);
         tester.view.devicePixelRatio = 1.0;
@@ -1165,9 +1165,8 @@ void main() {
           'bragimint_online_sidecar_unit_',
         );
         addTearDown(() => tempDir.delete(recursive: true));
-        final audioPath = '${tempDir.path}\\track.flac';
+        final audioPath = p.join(tempDir.path, 'track.flac');
         await File(audioPath).writeAsBytes(const [0, 1, 2, 3]);
-        final file = _createTestFile(audioPath);
 
         final provider = AudioProvider();
         addTearDown(provider.dispose);
@@ -1182,10 +1181,13 @@ void main() {
           coverSaveTarget: CoverSaveTarget.sidecar,
         );
         expect(applied, isTrue);
-        final written = File('${tempDir.path}\\cover.png');
+        final written = File(p.join(tempDir.path, 'cover.png'));
         expect(await written.exists(), isTrue);
         expect(await written.readAsBytes(), orderedEquals(_samplePng));
-        expect(file.path, audioPath);
+        expect(
+          await File(audioPath).readAsBytes(),
+          orderedEquals(const [0, 1, 2, 3]),
+        );
       },
     );
 
