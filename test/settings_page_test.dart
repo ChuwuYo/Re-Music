@@ -104,7 +104,9 @@ void main() {
     await gesture.moveBy(const Offset(80, 0));
     await tester.pump();
     final liveText = tester.widget<TextField>(hueField).controller?.text;
+    final sliderHue = tester.widget<Slider>(slider).value.round().toString();
     expect(liveText, isNot('80'));
+    expect(liveText, sliderHue);
     await gesture.up();
     await tester.pumpAndSettle();
 
@@ -223,6 +225,7 @@ void main() {
     await tester.tap(switches.last);
     await tester.pumpAndSettle();
     expect(find.text('已停用音源'), findsOneWidget);
+    expect(find.text('1'), findsAtLeastNWidgets(1));
 
     await tester.ensureVisible(find.text('免责声明与开源致谢'));
     final disclaimerRow = find.ancestor(

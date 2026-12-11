@@ -173,12 +173,10 @@ void main() {
         );
         expect(singlePartialScore, lessThan(twoPartialScore));
 
-        // Unrelated extra artist sharing characters still incurs extraPenalty.
-        final withWrongExtra = LyricsMatcher.score(
-          const LyricSearchQuery(
-            title: 'Hello',
-            artists: ['Taylor Swift', 'Ed Sheeran'],
-          ),
+        // Extra unmatched candidate artist incurs extraPenalty even when all
+        // query artists match exactly.
+        final withExtraArtist = LyricsMatcher.score(
+          const LyricSearchQuery(title: 'Hello', artists: ['Taylor Swift']),
           candidate(
             title: 'Hello',
             artists: ['Taylor Swift', 'Drake'],
@@ -186,19 +184,16 @@ void main() {
             durationMs: null,
           ),
         );
-        final withoutWrongExtra = LyricsMatcher.score(
-          const LyricSearchQuery(
-            title: 'Hello',
-            artists: ['Taylor Swift', 'Ed Sheeran'],
-          ),
+        final exactArtist = LyricsMatcher.score(
+          const LyricSearchQuery(title: 'Hello', artists: ['Taylor Swift']),
           candidate(
             title: 'Hello',
-            artists: ['Taylor Swift', 'Ed Sheeran'],
+            artists: ['Taylor Swift'],
             album: '',
             durationMs: null,
           ),
         );
-        expect(withWrongExtra, lessThan(withoutWrongExtra));
+        expect(withExtraArtist, lessThan(exactArtist));
       },
     );
 

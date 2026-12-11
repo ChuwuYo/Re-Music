@@ -158,7 +158,7 @@ void main() {
         expect(fakeProcess.killed, isTrue);
 
         // Emit truncated UTF-8 and close after timeout cleanup to confirm no
-        // unhandled async FormatException escapes.
+        // unhandled async stream error escapes from the cancelled subscription.
         stdoutController.add(const [0xe5, 0xbe]);
         await stdoutController.close();
         exitCompleter.complete(-1);

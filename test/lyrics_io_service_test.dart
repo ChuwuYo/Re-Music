@@ -85,6 +85,24 @@ void main() {
         expect(gbkResult.sidecarPath, p.join(dir.path, 'gbk.lrc'));
         expect(gbkResult.hasDecodingWarning, isTrue);
 
+        // UTF-16 BE BOM
+        final utf16BeAudio = p.join(dir.path, 'utf16be.mp3');
+        final utf16BeBytes = <int>[0xFE, 0xFF];
+        for (final unit in lrcText.codeUnits) {
+          utf16BeBytes
+            ..add((unit >> 8) & 0xFF)
+            ..add(unit & 0xFF);
+        }
+        await File(p.join(dir.path, 'utf16be.lrc')).writeAsBytes(utf16BeBytes);
+        final utf16BeResult = await service.inspectLocalLyrics(
+          utf16BeAudio,
+          hasPreloadedEmbeddedLyrics: true,
+        );
+        expect(utf16BeResult.syncType, LyricSyncType.line);
+        expect(utf16BeResult.sidecarPath, p.join(dir.path, 'utf16be.lrc'));
+        expect(utf16BeResult.hasDecodingWarning, isFalse);
+        expect(utf16BeResult.sidecarText, lrcText);
+
         // Odd-length UTF-16 LE triggers decoding warning
         final oddUtf16File = File(p.join(dir.path, 'odd_utf16.lrc'));
         await oddUtf16File.writeAsBytes([...utf16Bytes, 0x41]);
@@ -93,19 +111,42 @@ void main() {
       },
     );
 
-    test('writeLyrics writes sidecar atomically', () async {
-      final dir = await Directory.systemTemp.createTemp('lyrics_io_write_');
-      addTearDown(() => dir.delete(recursive: true));
-      final audioPath = p.join(dir.path, 'song.flac');
-      final sidecarPath = await service.writeLyrics(
-        audioFilePath: audioPath,
-        formattedText: '[00:01.00]New lyrics',
-        saveTarget: LyricSaveTarget.sidecar,
-        outputFormat: LyricOutputFormat.lineLrc,
-      );
-      expect(sidecarPath, p.join(dir.path, 'song.lrc'));
-      expect(await File(sidecarPath!).readAsString(), '[00:01.00]New lyrics');
-    });
+    test(
+      'writeLyrics writes and overwrites sidecar atomically without temp leftovers',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('lyrics_io_write_');
+        addTearDown(() => dir.delete(recursive: true));
+        final audioPath = p.join(dir.path, 'song.flac');
+        final sidecarPath = await service.writeLyrics(
+          audioFilePath: audioPath,
+          formattedText: '[00:01.00]New lyrics',
+          saveTarget: LyricSaveTarget.sidecar,
+          outputFormat: LyricOutputFormat.lineLrc,
+        );
+        expect(sidecarPath, p.join(dir.path, 'song.lrc'));
+        expect(await File(sidecarPath!).readAsString(), '[00:01.00]New lyrics');
+        expect(
+          dir.listSync().where((e) => p.basename(e.path).contains('.tmp')),
+          isEmpty,
+        );
+
+        final overwrittenPath = await service.writeLyrics(
+          audioFilePath: audioPath,
+          formattedText: '[00:02.00]Updated lyrics',
+          saveTarget: LyricSaveTarget.sidecar,
+          outputFormat: LyricOutputFormat.lineLrc,
+        );
+        expect(overwrittenPath, sidecarPath);
+        expect(
+          await File(sidecarPath).readAsString(),
+          '[00:02.00]Updated lyrics',
+        );
+        expect(
+          dir.listSync().where((e) => p.basename(e.path).contains('.tmp')),
+          isEmpty,
+        );
+      },
+    );
 
     test(
       'custom sidecarDirectory writes to missing folder and takes inspection priority',
@@ -176,17 +217,45 @@ void main() {
         addTearDown(() => tempDir.delete(recursive: true));
         final missingAudio = p.join(tempDir.path, 'missing.flac');
         final sidecarPath = p.join(tempDir.path, 'missing.lrc');
+        var embeddedWriteAttempts = 0;
+        String? capturedPath;
+        String? capturedText;
+        final failingService = LyricsIoService(
+          embeddedWriter: (path, text) async {
+            embeddedWriteAttempts++;
+            capturedPath = path;
+            capturedText = text;
+            throw FileSystemException('Missing audio file', path);
+          },
+        );
 
         await expectLater(
-          service.writeLyrics(
+          failingService.writeLyrics(
             audioFilePath: missingAudio,
             formattedText: '[00:01.00]Hello',
             saveTarget: LyricSaveTarget.both,
             outputFormat: LyricOutputFormat.lineLrc,
           ),
-          throwsA(anything),
+          throwsA(isA<FileSystemException>()),
         );
+        expect(embeddedWriteAttempts, 1);
+        expect(capturedPath, missingAudio);
+        expect(capturedText, '[00:01.00]Hello');
         expect(await File(sidecarPath).exists(), isFalse);
+
+        // Pre-existing sidecar must remain untouched when embedded write fails.
+        final existingSidecar = File(sidecarPath);
+        await existingSidecar.writeAsString('[00:00.50]Existing');
+        await expectLater(
+          failingService.writeLyrics(
+            audioFilePath: missingAudio,
+            formattedText: '[00:01.00]Hello',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(await existingSidecar.readAsString(), '[00:00.50]Existing');
       },
     );
   });
