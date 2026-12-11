@@ -52,9 +52,7 @@ class LyricTaskItem {
       .where((a) => a.trim().isNotEmpty)
       .join(AppConstants.internalArtistDisplaySeparator);
 
-  LyricSyncType get effectiveSyncType => status == LyricItemStatus.saved
-      ? localSyncType
-      : (fetchedDocument?.syncType ?? localSyncType);
+  LyricSyncType get effectiveSyncType => localSyncType;
 
   LyricTaskItem copyWith({
     String? filePath,

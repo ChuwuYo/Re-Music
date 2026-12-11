@@ -349,7 +349,7 @@ void main() {
       );
     });
 
-    test('plain lyrics are emitted without fake timestamps', () {
+    test('plain lyrics are emitted without fake timestamps including TTML', () {
       final document = LyricDocument(
         lines: const [
           LyricLine(startMs: -1, originalText: 'first'),
@@ -366,7 +366,55 @@ void main() {
         ),
         'first\nsecond',
       );
+      expect(
+        LyricFormatter.format(
+          document,
+          options: const LyricFormatOptions(
+            outputFormat: LyricOutputFormat.ttml,
+          ),
+        ),
+        'first\nsecond',
+      );
     });
+
+    test(
+      'sameTimestamp keeps original track first for lossless round-trip',
+      () {
+        const document = LyricDocument(
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 2000,
+              originalText: '你好',
+              translationText: 'hello',
+              romanizationText: 'ni hao',
+              syllables: [
+                LyricSyllable(startMs: 1000, endMs: 1500, text: '你'),
+                LyricSyllable(startMs: 1500, endMs: 2000, text: '好'),
+              ],
+            ),
+          ],
+        );
+        final formatted = LyricFormatter.format(
+          document,
+          options: const LyricFormatOptions(
+            translationLayout: LyricTranslationLayout.sameTimestamp,
+            trackOrder: [
+              LyricTrackType.romanization,
+              LyricTrackType.translation,
+              LyricTrackType.original,
+            ],
+          ),
+        );
+        expect(
+          formatted,
+          '[00:01.00]你[00:01.50]好[00:02.00]\n[00:01.00]ni hao\n[00:01.00]hello',
+        );
+        final reparsed = LyricParser.parse(formatted);
+        expect(reparsed.lines, hasLength(1));
+        expect(reparsed.lines.single.originalText, '你好');
+      },
+    );
 
     test('empty document formats to empty string', () {
       expect(LyricFormatter.format(LyricDocument.empty), '');

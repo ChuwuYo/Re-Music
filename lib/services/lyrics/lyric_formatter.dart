@@ -49,21 +49,23 @@ class LyricFormatter {
     LyricFormatOptions options = const LyricFormatOptions(),
   }) {
     if (document.isEmpty) return '';
+    final lines = _prepareLines(document, options);
+    if (lines.isEmpty) return '';
+
+    // 纯文本未同步歌词直接输出原文，不伪造 LRC 或 TTML 时间戳
+    if (document.syncType == LyricSyncType.plain ||
+        document.syncType == LyricSyncType.none) {
+      return lines.map((line) => line.originalText.trim()).join('\n');
+    }
+
+    if (options.outputFormat == LyricOutputFormat.ttml) {
+      return _formatTtml(document, lines, options);
+    }
+
     final precision = options.timestampPrecision.clamp(
       AppConstants.lyricTimestampPrecisionMin,
       AppConstants.lyricTimestampPrecisionMax,
     );
-    if (options.outputFormat == LyricOutputFormat.ttml) {
-      return _formatTtml(document, options);
-    }
-
-    final lines = _prepareLines(document, options);
-    if (lines.isEmpty) return '';
-
-    // 纯文本未同步歌词直接输出原文，不伪造 [00:00.00]
-    if (document.syncType == LyricSyncType.plain) {
-      return lines.map((line) => line.originalText.trim()).join('\n');
-    }
 
     final buffer = <String>[];
     if (options.includeMetadataHeaders || document.metadata.offsetMs != 0) {
@@ -195,8 +197,15 @@ class LyricFormatter {
 
     if (options.translationLayout == LyricTranslationLayout.sameTimestamp ||
         options.translationLayout == LyricTranslationLayout.none) {
+      // 同时间戳 LRC 解析约定首行为原文、后续行为辅助轨道；确保原文始终排在首位以保证无损往返。
+      final orderedTracks = tracks.contains(LyricTrackType.original)
+          ? [
+              LyricTrackType.original,
+              ...tracks.where((track) => track != LyricTrackType.original),
+            ]
+          : tracks;
       final output = <String>[];
-      for (final track in tracks) {
+      for (final track in orderedTracks) {
         final text = _trackText(line, track);
         if (text == null) continue;
         if (track == LyricTrackType.original) {
@@ -332,11 +341,10 @@ class LyricFormatter {
 
   static String _formatTtml(
     LyricDocument document,
+    List<LyricLine> lineList,
     LyricFormatOptions options,
   ) {
     final tracks = _orderedTracks(options);
-    final lineList = _prepareLines(document, options);
-    if (lineList.isEmpty) return '';
 
     final buffer = StringBuffer()
       ..writeln('<?xml version="1.0" encoding="UTF-8"?>')

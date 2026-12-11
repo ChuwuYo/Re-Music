@@ -14,10 +14,15 @@ class LyricSyllable {
 
   bool get isValid => startMs >= 0 && (endMs == null || endMs! >= startMs);
 
-  LyricSyllable copyWith({int? startMs, int? endMs, String? text}) {
+  LyricSyllable copyWith({
+    int? startMs,
+    int? endMs,
+    bool clearEndMs = false,
+    String? text,
+  }) {
     return LyricSyllable(
       startMs: startMs ?? this.startMs,
-      endMs: endMs ?? this.endMs,
+      endMs: clearEndMs ? null : (endMs ?? this.endMs),
       text: text ?? this.text,
     );
   }
@@ -72,19 +77,26 @@ class LyricLine {
   LyricLine copyWith({
     int? startMs,
     int? endMs,
+    bool clearEndMs = false,
     String? originalText,
     List<LyricSyllable>? syllables,
     String? translationText,
+    bool clearTranslationText = false,
     String? romanizationText,
+    bool clearRomanizationText = false,
     bool? isBackgroundVocal,
   }) {
     return LyricLine(
       startMs: startMs ?? this.startMs,
-      endMs: endMs ?? this.endMs,
+      endMs: clearEndMs ? null : (endMs ?? this.endMs),
       originalText: originalText ?? this.originalText,
       syllables: syllables ?? this.syllables,
-      translationText: translationText ?? this.translationText,
-      romanizationText: romanizationText ?? this.romanizationText,
+      translationText: clearTranslationText
+          ? null
+          : (translationText ?? this.translationText),
+      romanizationText: clearRomanizationText
+          ? null
+          : (romanizationText ?? this.romanizationText),
       isBackgroundVocal: isBackgroundVocal ?? this.isBackgroundVocal,
     );
   }
@@ -145,20 +157,25 @@ class LyricMetadata {
 
   LyricMetadata copyWith({
     String? title,
+    bool clearTitle = false,
     String? artist,
+    bool clearArtist = false,
     String? album,
+    bool clearAlbum = false,
     String? by,
+    bool clearBy = false,
     int? offsetMs,
     String? source,
+    bool clearSource = false,
     LyricFormat? rawFormat,
   }) {
     return LyricMetadata(
-      title: title ?? this.title,
-      artist: artist ?? this.artist,
-      album: album ?? this.album,
-      by: by ?? this.by,
+      title: clearTitle ? null : (title ?? this.title),
+      artist: clearArtist ? null : (artist ?? this.artist),
+      album: clearAlbum ? null : (album ?? this.album),
+      by: clearBy ? null : (by ?? this.by),
       offsetMs: offsetMs ?? this.offsetMs,
-      source: source ?? this.source,
+      source: clearSource ? null : (source ?? this.source),
       rawFormat: rawFormat ?? this.rawFormat,
     );
   }
@@ -239,7 +256,7 @@ class LyricDocument {
   }
 
   /// 将文档中所有同步时间戳整体平移 [deltaMs] 毫秒（正数延后，负数提前，不低于 0）。
-  /// 保持纯文本行不变、音节与行起止单调关系合法，并清除冗余的 [metadata.offsetMs]。
+  /// 保持纯文本行不变、音节与行起止单调关系合法，并保留原有 [metadata]（含 [metadata.offsetMs]）。
   LyricDocument shiftTimestamps(int deltaMs) {
     if (deltaMs == 0 || lines.isEmpty) return this;
     final shiftedLines = lines
@@ -281,12 +298,7 @@ class LyricDocument {
         })
         .toList(growable: false);
 
-    return copyWith(
-      metadata: metadata.offsetMs == 0
-          ? metadata
-          : metadata.copyWith(offsetMs: 0),
-      lines: shiftedLines,
-    );
+    return copyWith(lines: shiftedLines);
   }
 
   LyricSyncType get syncType {
