@@ -150,7 +150,7 @@ class LyricsRepository {
         errorMessage: error.toString(),
         checkedAt: DateTime.now(),
       );
-    } on HandshakeException catch (error) {
+    } on TlsException catch (error) {
       diagnostic = LyricSourceDiagnostic(
         sourceId: source.id,
         state: LyricSourceHealthState.networkError,

@@ -24,7 +24,7 @@ class ErrorMessageMapper {
   static String format(Object error, AppLocalizations l10n) {
     if (error is PathAccessException) return l10n.errorPermissionDenied;
     if (error is PathNotFoundException) return l10n.errorFileNotFound;
-    if (error is SocketException || error is HandshakeException) {
+    if (error is SocketException || error is TlsException) {
       return l10n.errorNetworkFailed;
     }
     if (error is TimeoutException) return l10n.errorTimeout;

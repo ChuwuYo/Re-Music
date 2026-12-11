@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audiotags/audiotags.dart' as at;
-import 'package:flutter/foundation.dart' show debugPrint, immutable;
+import 'package:flutter/foundation.dart'
+    show debugPrint, immutable, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_task_item.dart';
@@ -33,9 +34,16 @@ class LocalLyricInspection {
   final bool hasDecodingWarning;
 }
 
+typedef EmbeddedLyricWriter =
+    Future<void> Function(String audioFilePath, String formattedText);
+
 /// 歌词本地 I/O 服务：读取内嵌/外挂歌词状态、加载曲目信息、写入内嵌标签或外挂文件。
 class LyricsIoService {
-  const LyricsIoService();
+  const LyricsIoService({
+    @visibleForTesting EmbeddedLyricWriter? embeddedWriter,
+  }) : _embeddedWriter = embeddedWriter;
+
+  final EmbeddedLyricWriter? _embeddedWriter;
 
   static int _tempWriteCounter = 0;
 
@@ -264,23 +272,28 @@ class LyricsIoService {
   }) async {
     if (saveTarget == LyricSaveTarget.embedded ||
         saveTarget == LyricSaveTarget.both) {
-      final existing = await at.AudioTags.read(audioFilePath);
-      final updatedTag = at.Tag(
-        title: existing?.title,
-        trackArtist: existing?.trackArtist,
-        album: existing?.album,
-        albumArtist: existing?.albumArtist,
-        trackNumber: existing?.trackNumber,
-        trackTotal: existing?.trackTotal,
-        discNumber: existing?.discNumber,
-        discTotal: existing?.discTotal,
-        bpm: existing?.bpm,
-        lyrics: formattedText,
-        year: existing?.year,
-        genre: existing?.genre,
-        pictures: existing?.pictures ?? const [],
-      );
-      await MetadataService.writeTag(audioFilePath, updatedTag);
+      final writer = _embeddedWriter;
+      if (writer != null) {
+        await writer(audioFilePath, formattedText);
+      } else {
+        final existing = await at.AudioTags.read(audioFilePath);
+        final updatedTag = at.Tag(
+          title: existing?.title,
+          trackArtist: existing?.trackArtist,
+          album: existing?.album,
+          albumArtist: existing?.albumArtist,
+          trackNumber: existing?.trackNumber,
+          trackTotal: existing?.trackTotal,
+          discNumber: existing?.discNumber,
+          discTotal: existing?.discTotal,
+          bpm: existing?.bpm,
+          lyrics: formattedText,
+          year: existing?.year,
+          genre: existing?.genre,
+          pictures: existing?.pictures ?? const [],
+        );
+        await MetadataService.writeTag(audioFilePath, updatedTag);
+      }
     }
 
     String? writtenSidecarPath;

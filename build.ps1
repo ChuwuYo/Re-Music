@@ -53,8 +53,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 4. Read and sync the version in pubspec.yaml and lib/constants.dart
-$pubspecContent = Get-Content $pubspecPath -Raw
-$constantsContent = Get-Content $constantsPath -Raw
+$pubspecContent = Get-Content $pubspecPath -Raw -Encoding UTF8
+$constantsContent = Get-Content $constantsPath -Raw -Encoding UTF8
 $pubspecMatched = $pubspecContent -match "version:\s*([\d\.]+)\+(\d+)"
 if (-not $pubspecMatched) {
     Write-Host "[ERROR] No valid version (x.y.z+n) found in pubspec.yaml" -ForegroundColor Red
@@ -103,8 +103,8 @@ if ($LASTEXITCODE -eq 0) {
 
     # Roll back pubspec.yaml and lib/constants.dart
     $oldFullVersion = "$oldVersionName+$oldBuildNumber"
-    $rollbackPubspec = (Get-Content $pubspecPath -Raw) -replace "version:\s*[\d\.]+\+\d+", "version: $oldFullVersion"
-    $rollbackConstants = (Get-Content $constantsPath -Raw) -replace "static const String appVersion = '[^']+';", "static const String appVersion = '$oldAppVersion';"
+    $rollbackPubspec = (Get-Content $pubspecPath -Raw -Encoding UTF8) -replace "version:\s*[\d\.]+\+\d+", "version: $oldFullVersion"
+    $rollbackConstants = (Get-Content $constantsPath -Raw -Encoding UTF8) -replace "static const String appVersion = '[^']+';", "static const String appVersion = '$oldAppVersion';"
     [System.IO.File]::WriteAllText((Resolve-Path $pubspecPath), $rollbackPubspec, $utf8NoBom)
     [System.IO.File]::WriteAllText((Resolve-Path $constantsPath), $rollbackConstants, $utf8NoBom)
 
