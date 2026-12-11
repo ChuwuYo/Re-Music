@@ -277,6 +277,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       );
       navigator.pop();
     } catch (error) {
+      debugPrint('Error applying lyrics for ${widget.item.filePath}: $error');
       if (!mounted) return;
       setState(() => _isSaving = false);
       BragiMintSnackBar.showFloating(

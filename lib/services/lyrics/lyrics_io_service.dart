@@ -276,7 +276,7 @@ class LyricsIoService {
       if (writer != null) {
         await writer(audioFilePath, formattedText);
       } else {
-        final existing = await at.AudioTags.read(audioFilePath);
+        final existing = await MetadataService.readTagForWrite(audioFilePath);
         final updatedTag = at.Tag(
           title: existing?.title,
           trackArtist: existing?.trackArtist,

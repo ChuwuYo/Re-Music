@@ -17,7 +17,7 @@ class AudioProvider extends ChangeNotifier {
     Future<at.Tag?> Function(String path)? readExistingTag,
   }) : _metadataRepository = metadataRepository,
        _ownsMetadataRepository = metadataRepository == null,
-       _readExistingTag = readExistingTag ?? at.AudioTags.read;
+       _readExistingTag = readExistingTag ?? MetadataService.readTagForWrite;
 
   bool _disposed = false;
   bool _isApplyingOnlineMetadata = false;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:audiotags/audiotags.dart' as at;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/audio_file.dart';
@@ -848,6 +849,93 @@ void main() {
         expect(
           await MetadataService.repairFlacLastMetadataBlockFlag(mp3File.path),
           isFalse,
+        );
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag auto-repair corrupted FLAC isLast flag and retry',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-retry-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/broken_seektable.flac');
+        // Matches STREAMINFO + SEEKTABLE + PADDING (isLast=false) before audio sync.
+        final brokenBytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+            (type: 3, isLast: false, payload: List<int>.filled(18, 0)),
+            (type: 1, isLast: false, payload: List<int>.filled(16, 0)),
+          ],
+        );
+        await file.writeAsBytes(brokenBytes, flush: true);
+
+        var readCalls = 0;
+        final tag = await MetadataService.readTagForWrite(
+          file.path,
+          reader: (path) async {
+            readCalls++;
+            final bytes = await File(path).readAsBytes();
+            final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+            if ((bytes[paddingHeaderOffset] & 0x80) == 0) {
+              throw StateError('Simulated lofty EOF on broken isLast flag');
+            }
+            return at.Tag(title: 'Repaired', pictures: const []);
+          },
+        );
+        expect(readCalls, 2);
+        expect(tag?.title, 'Repaired');
+
+        // Corrupt again, then verify writeTag repairs before retrying and after writing.
+        await file.writeAsBytes(brokenBytes, flush: true);
+        var writeCalls = 0;
+        await MetadataService.writeTag(
+          file.path,
+          at.Tag(title: 'Updated', pictures: const []),
+          writer: (path, tag) async {
+            writeCalls++;
+            final bytes = await File(path).readAsBytes();
+            final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+            if ((bytes[paddingHeaderOffset] & 0x80) == 0) {
+              throw StateError('Simulated lofty EOF before write');
+            }
+            // Simulate lofty clearing isLast again during write.
+            bytes[paddingHeaderOffset] = bytes[paddingHeaderOffset] & 0x7F;
+            await File(path).writeAsBytes(bytes, flush: true);
+          },
+        );
+        expect(writeCalls, 2);
+        final finalBytes = await file.readAsBytes();
+        final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+        expect(finalBytes[paddingHeaderOffset], 0x81);
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag rethrow when file cannot be repaired',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-unrepairable-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final mp3File = File('${tempDir.path}/audio.mp3');
+        await mp3File.writeAsBytes(const [0xFF, 0xFB, 0x90, 0x64], flush: true);
+
+        await expectLater(
+          MetadataService.readTagForWrite(
+            mp3File.path,
+            reader: (_) => throw StateError('read failed'),
+          ),
+          throwsStateError,
+        );
+        await expectLater(
+          MetadataService.writeTag(
+            mp3File.path,
+            at.Tag(title: 'X', pictures: const []),
+            writer: (_, _) => throw StateError('write failed'),
+          ),
+          throwsStateError,
         );
       },
     );

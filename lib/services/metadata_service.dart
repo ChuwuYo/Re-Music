@@ -54,11 +54,44 @@ class MetadataService {
   static const int _flacMaxMetadataBlocks = 256;
   static int _flacRepairTempCounter = 0;
 
-  /// Writes audio tags via `audiotags` and repairs FLAC `last_metadata_block`
-  /// header flags that `lofty 0.18.2` can leave cleared during in-place padding
-  /// rewrites.
-  static Future<void> writeTag(String filePath, at.Tag tag) async {
-    await at.AudioTags.write(filePath, tag);
+  /// Reads existing tags as the read-modify-write step before a tag write.
+  /// If reading fails on a FLAC file with a corrupted `last_metadata_block`
+  /// flag, repairs the flag once and retries. Pure read-only paths should call
+  /// `AudioTags.read` directly to avoid mutating files on disk.
+  static Future<at.Tag?> readTagForWrite(
+    String filePath, {
+    @visibleForTesting Future<at.Tag?> Function(String path)? reader,
+  }) async {
+    final readFn = reader ?? at.AudioTags.read;
+    try {
+      return await readFn(filePath);
+    } catch (_) {
+      if (await repairFlacLastMetadataBlockFlag(filePath)) {
+        return await readFn(filePath);
+      }
+      rethrow;
+    }
+  }
+
+  /// Writes audio tags via `audiotags`, repairing a corrupted FLAC
+  /// `last_metadata_block` header flag before retrying if the initial write
+  /// fails, and again afterward to guard against `lofty 0.18.2` clearing it
+  /// during in-place padding rewrites.
+  static Future<void> writeTag(
+    String filePath,
+    at.Tag tag, {
+    @visibleForTesting Future<void> Function(String path, at.Tag tag)? writer,
+  }) async {
+    final writeFn = writer ?? at.AudioTags.write;
+    try {
+      await writeFn(filePath, tag);
+    } catch (_) {
+      if (await repairFlacLastMetadataBlockFlag(filePath)) {
+        await writeFn(filePath, tag);
+      } else {
+        rethrow;
+      }
+    }
     await repairFlacLastMetadataBlockFlag(filePath);
   }
 
