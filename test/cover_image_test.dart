@@ -11,6 +11,7 @@ import 'package:bragimint/widgets/common/bragimint_snack_bar.dart';
 import 'package:bragimint/widgets/metadata/metadata_edit_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 /// Builds a valid uncompressed 24-bit BMP image in memory (no external tools).
@@ -202,6 +203,13 @@ void main() {
       webpVp8x[28] = 0x01;
       webpVp8x[29] = 0x00;
       expect(CoverImageService.isWebpBytes(webpVp8x), isTrue);
+      expect(
+        CoverImageService.inspectBytes(
+          webpVp8x,
+          fallbackMimeType: at.MimeType.jpeg,
+        ),
+        isNull,
+      );
       expect(CoverImageService.readImageDimensions(webpVp8x), (
         width: 1000,
         height: 500,
@@ -830,6 +838,47 @@ void main() {
           throwsArgumentError,
         );
         expect(bmpCover.width, 32);
+      },
+    );
+
+    test(
+      'detectSidecarCover skips unconvertible webp and falls back to lower-priority valid cover',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'bragimint_webp_sidecar_',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+
+        final audioPath = p.join(tempDir.path, 'song.flac');
+        await File(audioPath).writeAsBytes(const [0, 1, 2]);
+        // Corrupt WebP header with higher filename priority (song.webp).
+        await File(p.join(tempDir.path, 'song.webp')).writeAsBytes([
+          0x52,
+          0x49,
+          0x46,
+          0x46,
+          0x10,
+          0x00,
+          0x00,
+          0x00,
+          0x57,
+          0x45,
+          0x42,
+          0x50,
+          0x56,
+          0x50,
+          0x38,
+          0x20,
+        ]);
+        // Lower-priority valid BMP fallback (cover.bmp).
+        await File(
+          p.join(tempDir.path, 'cover.bmp'),
+        ).writeAsBytes(_buildTestBmp(16, 16));
+
+        final detected = await CoverImageService.detectSidecarCover(audioPath);
+        expect(detected, isNotNull);
+        expect(detected!.fileName, 'cover.bmp');
+        expect(detected.scope, SidecarCoverScope.folderShared);
       },
     );
   });
