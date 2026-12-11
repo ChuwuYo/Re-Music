@@ -28,6 +28,10 @@ on:
 
 jobs:
   reuse-ffmpeg:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.release.prerelease != true &&
+       github.event.release.tag_name != 'nightly')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
