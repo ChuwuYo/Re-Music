@@ -150,6 +150,43 @@ void main() {
         );
         expect(fallback.sidecarPath, otherSidecar);
         expect(fallback.syncType, LyricSyncType.line);
+
+        // Configured sidecarDirectory stays authoritative even if audio folder has higher sync.
+        final authAudio = p.join(audioDir.path, 'auth.flac');
+        final customLine = p.join(customDir, 'auth.lrc');
+        final audioVerbatim = p.join(audioDir.path, 'auth.ttml');
+        await File(customLine).writeAsString('[00:01.00]CustomLine');
+        await File(audioVerbatim).writeAsString(
+          '<tt><body><div><p begin="1s" end="2s"><span begin="1s" end="2s">AudioVerb</span></p></div></body></tt>',
+        );
+        final authInspection = await service.inspectLocalLyrics(
+          authAudio,
+          hasPreloadedEmbeddedLyrics: true,
+          sidecarDirectory: customDir,
+        );
+        expect(authInspection.sidecarPath, customLine);
+        expect(authInspection.syncType, LyricSyncType.line);
+      },
+    );
+
+    test(
+      'writeLyrics in both mode does not write sidecar when embedded write fails',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('lyrics_both_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final missingAudio = p.join(tempDir.path, 'missing.flac');
+        final sidecarPath = p.join(tempDir.path, 'missing.lrc');
+
+        await expectLater(
+          service.writeLyrics(
+            audioFilePath: missingAudio,
+            formattedText: '[00:01.00]Hello',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(anything),
+        );
+        expect(await File(sidecarPath).exists(), isFalse);
       },
     );
   });

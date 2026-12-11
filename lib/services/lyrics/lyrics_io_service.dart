@@ -96,6 +96,9 @@ class LyricsIoService {
           debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
         }
       }
+      // Configured sidecarDirectory takes precedence over audioDir fallback
+      // once any valid sidecar lyric is found in the higher-priority directory.
+      if (sidecarPath != null) break;
     }
 
     var embeddedSync = LyricParser.classifySyncType(embeddedText);
@@ -250,7 +253,8 @@ class LyricsIoService {
   }
 
   /// 按保存载体策略将格式化后的歌词写入音频内嵌标签和/或外挂文件。
-  /// 当选择双写（`both`）时先原子写入外挂文件再写入音频内嵌标签，避免外挂写入失败时误改音频文件。
+  /// 当选择双写（`both`）时先写入音频内嵌标签，成功后再原子写入外挂文件，
+  /// 避免音频标签写入失败时外挂文件已被静默覆盖。
   Future<String?> writeLyrics({
     required String audioFilePath,
     required String formattedText,
@@ -258,17 +262,6 @@ class LyricsIoService {
     required LyricOutputFormat outputFormat,
     String? sidecarDirectory,
   }) async {
-    String? writtenSidecarPath;
-    if (saveTarget == LyricSaveTarget.sidecar ||
-        saveTarget == LyricSaveTarget.both) {
-      writtenSidecarPath = resolveSidecarPath(
-        audioFilePath,
-        outputFormat,
-        sidecarDirectory: sidecarDirectory,
-      );
-      await _writeTextAtomically(writtenSidecarPath, formattedText);
-    }
-
     if (saveTarget == LyricSaveTarget.embedded ||
         saveTarget == LyricSaveTarget.both) {
       final existing = await at.AudioTags.read(audioFilePath);
@@ -288,6 +281,17 @@ class LyricsIoService {
         pictures: existing?.pictures ?? const [],
       );
       await MetadataService.writeTag(audioFilePath, updatedTag);
+    }
+
+    String? writtenSidecarPath;
+    if (saveTarget == LyricSaveTarget.sidecar ||
+        saveTarget == LyricSaveTarget.both) {
+      writtenSidecarPath = resolveSidecarPath(
+        audioFilePath,
+        outputFormat,
+        sidecarDirectory: sidecarDirectory,
+      );
+      await _writeTextAtomically(writtenSidecarPath, formattedText);
     }
     return writtenSidecarPath;
   }

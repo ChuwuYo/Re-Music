@@ -293,82 +293,114 @@ void main() {
   });
 
   group('Step 4B error mapping and resilient scan', () {
-    test(
-      'ErrorMessageMapper localizes technical errors cleanly in zh and en',
-      () {
-        final zh = AppLocalizationsZh();
-        final en = AppLocalizationsEn();
+    test('ErrorMessageMapper localizes technical errors cleanly in zh and en', () {
+      final zh = AppLocalizationsZh();
+      final en = AppLocalizationsEn();
 
-        expect(
-          ErrorMessageMapper.format(
-            const PathAccessException(
-              '/restricted',
-              OSError('Access denied', 5),
-            ),
-            zh,
-          ),
-          zh.errorPermissionDenied,
-        );
-        expect(
-          ErrorMessageMapper.format(
-            const SocketException('Failed host lookup'),
-            zh,
-          ),
-          zh.errorNetworkFailed,
-        );
-        expect(
-          ErrorMessageMapper.format(TimeoutException('timed out'), en),
-          en.errorTimeout,
-        );
-        expect(
-          ErrorMessageMapper.formatMessage(
-            'ProcessException: ffprobe.exe -v error ... exited with code 1',
-            zh,
-          ),
-          zh.errorAudioProcessFailed,
-        );
-        expect(
-          ErrorMessageMapper.formatMessage(
-            'metadataWriteFailed:PathAccessException: Access is denied',
-            zh,
-          ),
-          '${zh.metadataWriteFailed}: ${zh.errorPermissionDenied}',
-        );
-        expect(
-          ErrorMessageMapper.formatMessage(
-            AppConstants.transcodeSkipOutputDirectoryMissing,
-            en,
-          ),
-          en.transcodeOutputDirectoryMissing,
-        );
-        expect(
-          ErrorMessageMapper.formatMessage(
-            'FormatException: Invalid ffprobe output',
-            zh,
-          ),
-          zh.errorInvalidFormat,
-        );
-        expect(
-          ErrorMessageMapper.formatMessage(
-            'FileSystemException: Cannot open file, path = "D:\\ffmpeg\\song.mp3"',
-            zh,
-          ),
-          zh.errorOperationFailed,
-        );
-        expect(
-          ErrorMessageMapper.formatMessage(
-            '[aac @ 0x1234] Some obscure ffmpeg stderr line',
-            zh,
-            fallback: zh.errorAudioProcessFailed,
-          ),
-          zh.errorAudioProcessFailed,
-        );
-        expect(
-          ErrorMessageMapper.format(Exception('internal failure'), zh),
-          zh.errorOperationFailed,
-        );
-      },
-    );
+      expect(
+        ErrorMessageMapper.format(
+          const PathAccessException('/restricted', OSError('Access denied', 5)),
+          zh,
+        ),
+        zh.errorPermissionDenied,
+      );
+      expect(
+        ErrorMessageMapper.format(
+          const SocketException('Failed host lookup'),
+          zh,
+        ),
+        zh.errorNetworkFailed,
+      );
+      expect(
+        ErrorMessageMapper.format(TimeoutException('timed out'), en),
+        en.errorTimeout,
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          'ProcessException: ffprobe.exe -v error ... exited with code 1',
+          zh,
+        ),
+        zh.errorAudioProcessFailed,
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          'metadataWriteFailed:PathAccessException: Access is denied',
+          zh,
+        ),
+        '${zh.metadataWriteFailed}: ${zh.errorPermissionDenied}',
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          AppConstants.transcodeSkipOutputDirectoryMissing,
+          en,
+        ),
+        en.transcodeOutputDirectoryMissing,
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          'FormatException: Invalid ffprobe output',
+          zh,
+        ),
+        zh.errorInvalidFormat,
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          'FileSystemException: Cannot open file, path = "D:\\ffmpeg\\song.mp3"',
+          zh,
+        ),
+        zh.errorOperationFailed,
+      );
+      expect(
+        ErrorMessageMapper.formatMessage(
+          '[aac @ 0x1234] Some obscure ffmpeg stderr line',
+          zh,
+          fallback: zh.errorAudioProcessFailed,
+        ),
+        zh.errorAudioProcessFailed,
+      );
+      expect(
+        ErrorMessageMapper.format(Exception('internal failure'), zh),
+        zh.errorOperationFailed,
+      );
+      // Exact errno matching: errno = 32 must not match errno = 3.
+      expect(
+        ErrorMessageMapper.formatMessage(
+          'OS Error: Broken pipe, errno = 32',
+          en,
+          fallback: en.errorOperationFailed,
+        ),
+        en.errorOperationFailed,
+      );
+      // Unrecognized non-Exception objects must return fallback instead of raw toString().
+      expect(ErrorMessageMapper.format(Object(), en), en.errorOperationFailed);
+      // Platform-aware errno 13: EACCES on POSIX, ERROR_INVALID_DATA on Windows.
+      final errno13Mapped = ErrorMessageMapper.format(
+        const FileSystemException('err', '', OSError('err', 13)),
+        en,
+      );
+      expect(
+        errno13Mapped,
+        Platform.isWindows ? en.errorOperationFailed : en.errorPermissionDenied,
+      );
+      // Platform-aware errno 3: ERROR_PATH_NOT_FOUND on Windows, ESRCH on POSIX.
+      final errno3Mapped = ErrorMessageMapper.format(
+        const FileSystemException('err', '', OSError('err', 3)),
+        en,
+      );
+      expect(
+        errno3Mapped,
+        Platform.isWindows ? en.errorFileNotFound : en.errorOperationFailed,
+      );
+      // Platform-aware errno 5: ERROR_ACCESS_DENIED on Windows, EIO on POSIX.
+      final errno5Mapped = ErrorMessageMapper.format(
+        const FileSystemException('err', '', OSError('err', 5)),
+        en,
+      );
+      expect(
+        errno5Mapped,
+        Platform.isWindows ? en.errorPermissionDenied : en.errorOperationFailed,
+      );
+    });
 
     test(
       'FileService.scanDirectory finds nested audio files and handles missing roots',
