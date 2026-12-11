@@ -389,7 +389,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // Transfer menu uses SmartMenuAnchor.
-      expect(find.byType(SmartMenuAnchor), findsWidgets);
+      final transferMenuFinder = find.ancestor(
+        of: find.byIcon(Icons.swap_horiz),
+        matching: find.byType(SmartMenuAnchor),
+      );
+      expect(transferMenuFinder, findsOneWidget);
 
       // Opening manual search shows loading immediately and does not execute
       // search synchronously on the opening transition's first frame.

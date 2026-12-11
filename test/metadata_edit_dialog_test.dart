@@ -296,7 +296,7 @@ void main() {
   });
 
   testWidgets(
-    'OverflowTextField dynamically displays Tooltip when text exceeds 25 chars',
+    'OverflowTextField keeps Tooltip mounted and populates message past 25 chars without losing focus',
     (WidgetTester tester) async {
       final controller = TextEditingController(text: 'Short');
       addTearDown(controller.dispose);
