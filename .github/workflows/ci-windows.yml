@@ -51,6 +51,32 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Workaround audiotags CMake 4.x symlink extraction bug
+        shell: pwsh
+        run: |
+          $cfg = Get-Content ".dart_tool/package_config.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          $pkg = $cfg.packages | Where-Object { $_.name -eq "audiotags" } | Select-Object -First 1
+          if ($null -eq $pkg) {
+            throw "audiotags package not found in .dart_tool/package_config.json"
+          }
+          $cm = Join-Path ([Uri]$pkg.rootUri).LocalPath "windows\CMakeLists.txt"
+          $text = Get-Content $cm -Raw -Encoding UTF8
+          if (-not $text.Contains('AUDIOTAGS_REAL_SOURCE_DIR')) {
+            $target = 'WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}'
+            if (-not $text.Contains($target)) {
+              throw "Unexpected audiotags CMakeLists.txt layout: $cm"
+            }
+            $patched = $text.Replace(
+              'execute_process(',
+              'get_filename_component(AUDIOTAGS_REAL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)' + "`n  execute_process("
+            ).Replace(
+              $target,
+              'WORKING_DIRECTORY "${AUDIOTAGS_REAL_SOURCE_DIR}"'
+            )
+            [System.IO.File]::WriteAllText($cm, $patched, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host "Patched $cm to extract windows.tar.gz in REALPATH."
+          }
+
       - name: Run checks, release build, and zip packaging
         shell: pwsh
         run: |
