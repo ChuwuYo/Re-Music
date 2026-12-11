@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -41,16 +42,48 @@ class QqMusicLyricsSource extends LyricsSource {
     final keyword = query.keyword;
     if (keyword.isEmpty || limit <= 0) return const [];
 
+    final deadline = DateTime.now().add(_timeout);
+    final primaryTimeoutMs = (_timeout.inMilliseconds * 0.6).round().clamp(
+      1,
+      _timeout.inMilliseconds > 0 ? _timeout.inMilliseconds : 1,
+    );
+    final primaryTimeout = Duration(milliseconds: primaryTimeoutMs);
+
+    Object? primaryError;
+    StackTrace? primaryStack;
     try {
-      final primary = await _searchMusicu(keyword, limit);
+      final primary = await _searchMusicu(
+        keyword,
+        limit,
+        timeout: primaryTimeout,
+      );
       if (primary.isNotEmpty) return primary;
-    } on Object {
-      // 主接口受限或异常时回退至 smartbox 搜索
+    } on Object catch (error, stack) {
+      // 主接口受限或异常时回退至 smartbox 搜索，若回退无结果则保留主接口错误
+      primaryError = error;
+      primaryStack = stack;
     }
-    return _searchSmartbox(keyword, limit);
+
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      if (primaryError != null) {
+        Error.throwWithStackTrace(primaryError, primaryStack!);
+      }
+      throw TimeoutException('QQ Music search timed out', _timeout);
+    }
+    final fallback = await _searchSmartbox(keyword, limit, timeout: remaining);
+    if (fallback.isNotEmpty) return fallback;
+    if (primaryError != null) {
+      Error.throwWithStackTrace(primaryError, primaryStack!);
+    }
+    return const [];
   }
 
-  Future<List<LyricCandidate>> _searchMusicu(String keyword, int limit) async {
+  Future<List<LyricCandidate>> _searchMusicu(
+    String keyword,
+    int limit, {
+    required Duration timeout,
+  }) async {
     final payload = jsonEncode({
       'comm': {
         'ct': 20,
@@ -80,10 +113,15 @@ class QqMusicLyricsSource extends LyricsSource {
           },
           body: utf8.encode(payload),
         )
-        .timeout(_timeout);
+        .timeout(timeout);
 
     if (response.statusCode != 200) {
-      return const [];
+      throw LyricSourceHttpException(
+        response.statusCode,
+        'QQ Music musicu search failed with status ${response.statusCode}',
+        _musicuUri,
+        response.headers['retry-after'],
+      );
     }
     final Object? decoded;
     try {
@@ -184,15 +222,16 @@ class QqMusicLyricsSource extends LyricsSource {
 
   Future<List<LyricCandidate>> _searchSmartbox(
     String keyword,
-    int limit,
-  ) async {
+    int limit, {
+    required Duration timeout,
+  }) async {
     final uri = Uri.https('c.y.qq.com', '/splcloud/fcgi-bin/smartbox_new.fcg', {
       'key': keyword,
       'format': 'json',
     });
     final response = await _client
         .get(uri, headers: const {'Referer': 'https://y.qq.com/'})
-        .timeout(_timeout);
+        .timeout(timeout);
 
     if (response.statusCode != 200) {
       throw LyricSourceHttpException(

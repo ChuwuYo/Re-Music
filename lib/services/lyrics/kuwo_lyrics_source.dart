@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
@@ -166,18 +168,31 @@ class KuwoLyricsSource extends LyricsSource {
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
     final rid = (candidate.extra['rid'] ?? candidate.id).trim();
     if (rid.isEmpty) return null;
+    Object? retryableError;
+    StackTrace? retryableStack;
     for (final isLrcx in [true, false]) {
+      final uri = Uri.parse(
+        '${AppConstants.kuwoNewLyricEndpoint}?'
+        '${KuwoLrcxDecryptor.buildNewLyricParams(rid, isLrcx: isLrcx)}',
+      );
       try {
         final response = await _client
-            .get(
-              Uri.parse(
-                '${AppConstants.kuwoNewLyricEndpoint}?'
-                '${KuwoLrcxDecryptor.buildNewLyricParams(rid, isLrcx: isLrcx)}',
-              ),
-              headers: {'User-Agent': AppConstants.kuwoUserAgent},
-            )
+            .get(uri, headers: {'User-Agent': AppConstants.kuwoUserAgent})
             .timeout(_timeout);
-        if (response.statusCode != 200) continue;
+        if (response.statusCode != 200) {
+          if (response.statusCode == 408 ||
+              response.statusCode == 429 ||
+              response.statusCode >= 500) {
+            retryableError = LyricSourceHttpException(
+              response.statusCode,
+              'Kuwo lyric fetch HTTP ${response.statusCode}',
+              uri,
+              response.headers['retry-after'],
+            );
+            retryableStack = StackTrace.current;
+          }
+          continue;
+        }
         final decrypted = KuwoLrcxDecryptor.decryptResponseBytes(
           response.bodyBytes,
           expectLrcx: isLrcx,
@@ -201,9 +216,21 @@ class KuwoLyricsSource extends LyricsSource {
             ),
           );
         }
+      } on TimeoutException catch (error, stack) {
+        retryableError = error;
+        retryableStack = stack;
+      } on IOException catch (error, stack) {
+        retryableError = error;
+        retryableStack = stack;
+      } on http.ClientException catch (error, stack) {
+        retryableError = error;
+        retryableStack = stack;
       } on Object {
         // A failed LRCX request gets exactly one plain LRC fallback.
       }
+    }
+    if (retryableError != null) {
+      Error.throwWithStackTrace(retryableError, retryableStack!);
     }
     return null;
   }

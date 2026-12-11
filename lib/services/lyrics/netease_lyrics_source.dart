@@ -62,6 +62,18 @@ class NeteaseLyricsSource extends LyricsSource {
       utf8.decode(response.bodyBytes, allowMalformed: true),
     );
     if (decoded is! Map<String, dynamic>) return const [];
+    final code = decoded['code'];
+    if (code is num && code != 200) {
+      final msg = decoded['msg'] ?? decoded['message'];
+      throw LyricSourceHttpException(
+        code.toInt(),
+        msg is String && msg.trim().isNotEmpty
+            ? 'NetEase search API error $code: ${msg.trim()}'
+            : 'NetEase search API error $code',
+        _searchUri,
+        response.headers['retry-after'],
+      );
+    }
     final result = decoded['result'];
     if (result is! Map<String, dynamic>) return const [];
     final songs = result['songs'];

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
@@ -59,15 +61,47 @@ class KugouLyricsSource extends LyricsSource {
       final primary = await _searchSongs(keyword, limit, throwOnError: true);
       return (candidates: primary, issue: null);
     }
+    LyricSourceIssue? primaryIssue;
     try {
-      final primary = await _searchSongs(keyword, limit);
+      final primary = await _searchSongs(keyword, limit, throwOnError: true);
       if (primary.isNotEmpty) {
         return (candidates: primary, issue: null);
       }
+    } on LyricSourceHttpException catch (error) {
+      primaryIssue = LyricSourceIssue(
+        state: LyricSourceHealthState.httpError,
+        statusCode: error.statusCode,
+        message: error.message,
+        retryAfterHeader: error.retryAfterHeader,
+      );
+    } on TimeoutException catch (error) {
+      primaryIssue = LyricSourceIssue(
+        state: LyricSourceHealthState.timeout,
+        message: error.toString(),
+      );
+    } on FormatException catch (error) {
+      primaryIssue = LyricSourceIssue(
+        state: LyricSourceHealthState.parseError,
+        message: error.message,
+      );
+    } on IOException catch (error) {
+      primaryIssue = LyricSourceIssue(
+        state: LyricSourceHealthState.networkError,
+        message: error.toString(),
+      );
+    } on http.ClientException catch (error) {
+      primaryIssue = LyricSourceIssue(
+        state: LyricSourceHealthState.networkError,
+        message: error.toString(),
+      );
     } on Object {
       // The mobile CDN is occasionally unavailable; fall back below.
     }
-    return _searchLyrics(keyword, query.durationMs, limit);
+    final fallback = await _searchLyrics(keyword, query.durationMs, limit);
+    if (fallback.candidates.isNotEmpty || fallback.issue != null) {
+      return fallback;
+    }
+    return (candidates: const <LyricCandidate>[], issue: primaryIssue);
   }
 
   Future<List<LyricCandidate>> _searchSongs(
@@ -272,16 +306,23 @@ class KugouLyricsSource extends LyricsSource {
       final keyword = artists.isEmpty
           ? candidate.title
           : '$artists - ${candidate.title}';
-      final response = await _client
-          .get(
-            _buildLyricSearchUri(
-              keyword,
-              durationMs: candidate.durationMs,
-              hash: _string(candidate.extra['hash']),
-            ),
-          )
-          .timeout(_timeout);
-      if (response.statusCode != 200) return null;
+      final searchUri = _buildLyricSearchUri(
+        keyword,
+        durationMs: candidate.durationMs,
+        hash: _string(candidate.extra['hash']),
+      );
+      final response = await _client.get(searchUri).timeout(_timeout);
+      if (response.statusCode != 200) {
+        if (_isRetryableStatus(response.statusCode)) {
+          throw LyricSourceHttpException(
+            response.statusCode,
+            'Kugou lyric search HTTP ${response.statusCode}',
+            searchUri,
+            response.headers['retry-after'],
+          );
+        }
+        return null;
+      }
       final decoded = _tryDecodeJsonMap(response.bodyBytes);
       if (decoded == null) return null;
       selected = _pickBestLyric(decoded);
@@ -291,21 +332,28 @@ class KugouLyricsSource extends LyricsSource {
     }
     if (lyricId.isEmpty || accessKey.isEmpty) return null;
 
-    final response = await _client
-        .get(
-          _downloadUri.replace(
-            queryParameters: {
-              'ver': '1',
-              'client': 'pc',
-              'id': lyricId,
-              'accesskey': accessKey,
-              'fmt': 'krc',
-              'charset': 'utf8',
-            },
-          ),
-        )
-        .timeout(_timeout);
-    if (response.statusCode != 200) return null;
+    final downloadUri = _downloadUri.replace(
+      queryParameters: {
+        'ver': '1',
+        'client': 'pc',
+        'id': lyricId,
+        'accesskey': accessKey,
+        'fmt': 'krc',
+        'charset': 'utf8',
+      },
+    );
+    final response = await _client.get(downloadUri).timeout(_timeout);
+    if (response.statusCode != 200) {
+      if (_isRetryableStatus(response.statusCode)) {
+        throw LyricSourceHttpException(
+          response.statusCode,
+          'Kugou lyric download HTTP ${response.statusCode}',
+          downloadUri,
+          response.headers['retry-after'],
+        );
+      }
+      return null;
+    }
     final decoded = _tryDecodeJsonMap(response.bodyBytes);
     if (decoded == null) return null;
     final content = _string(decoded['content']);
@@ -396,6 +444,9 @@ class KugouLyricsSource extends LyricsSource {
       return null;
     }
   }
+
+  static bool _isRetryableStatus(int statusCode) =>
+      statusCode == 408 || statusCode == 429 || statusCode >= 500;
 
   static String _string(Object? value) => value is String ? value.trim() : '';
 
