@@ -150,6 +150,26 @@ class LyricsRepository {
         errorMessage: error.toString(),
         checkedAt: DateTime.now(),
       );
+    } on HandshakeException catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.networkError,
+        statusCode: null,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.toString(),
+        checkedAt: DateTime.now(),
+      );
+    } on HttpException catch (error) {
+      diagnostic = LyricSourceDiagnostic(
+        sourceId: source.id,
+        state: LyricSourceHealthState.networkError,
+        statusCode: null,
+        latencyMs: stopwatch.elapsedMilliseconds,
+        candidateCount: 0,
+        errorMessage: error.toString(),
+        checkedAt: DateTime.now(),
+      );
     } on http.ClientException catch (error) {
       diagnostic = LyricSourceDiagnostic(
         sourceId: source.id,
@@ -173,7 +193,7 @@ class LyricsRepository {
     } on Object catch (error) {
       diagnostic = LyricSourceDiagnostic(
         sourceId: source.id,
-        state: LyricSourceHealthState.networkError,
+        state: LyricSourceHealthState.unknown,
         statusCode: null,
         latencyMs: stopwatch.elapsedMilliseconds,
         candidateCount: 0,
@@ -377,6 +397,7 @@ class LyricsRepository {
     }
 
     LyricMatchResult? fallback;
+    final perSourceAttempts = <LyricSourceId, int>{};
     var attempts = 0;
 
     for (final bucket in buckets) {
@@ -393,14 +414,14 @@ class LyricsRepository {
         continue;
       }
 
-      var sourceAttempts = 0;
       for (final item in bucket) {
+        final used = perSourceAttempts[bucketSource] ?? 0;
         if (attempts >= maxAttempts ||
-            sourceAttempts >= AppConstants.lyricMaxAutoFetchPerSource) {
+            used >= AppConstants.lyricMaxAutoFetchPerSource) {
           break;
         }
         attempts++;
-        sourceAttempts++;
+        perSourceAttempts[bucketSource] = used + 1;
 
         LyricDocument? doc;
         try {

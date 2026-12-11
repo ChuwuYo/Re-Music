@@ -98,7 +98,7 @@ class LrclibLyricsSource extends LyricsSource {
           artists: List<String>.unmodifiable(artists),
           album: album,
           durationMs: durationMs,
-          hasVerbatimHint: item['hasWordSync'] == true,
+          hasVerbatimHint: false,
           extra: Map<String, String>.unmodifiable(extra),
         ),
       );

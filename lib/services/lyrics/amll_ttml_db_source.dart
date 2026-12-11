@@ -265,7 +265,26 @@ class AmllTtmlDbSource extends LyricsSource {
     }
     _lastFailedAt = _clock();
     _lastIndexIssue = lastMirrorIssue;
-    return _cachedEntries ?? const [];
+    if (_cachedEntries != null && _cachedEntries!.isNotEmpty) {
+      return _cachedEntries!;
+    }
+    if (enableDiskCache) {
+      try {
+        if (await _cacheFile.exists()) {
+          final bytes = await _cacheFile.readAsBytes();
+          final stale = await _parseIndexBytesAsync(bytes);
+          if (stale.isNotEmpty) {
+            final modified = await _cacheFile.lastModified();
+            _cachedEntries = stale;
+            _cachedAt = modified;
+            return stale;
+          }
+        }
+      } on Object {
+        // Best-effort stale disk cache fallback when all mirrors fail.
+      }
+    }
+    return const [];
   }
 
   Future<List<_AmllIndexEntry>> _parseIndexBytesAsync(Uint8List bytes) async {
@@ -378,14 +397,21 @@ class AmllTtmlDbSource extends LyricsSource {
     final rawLyricFile = (candidate.extra['rawLyricFile'] ?? candidate.id)
         .trim();
     if (!_isSafeFilename(rawLyricFile)) return null;
+    final allowedHosts = _rawLyricBaseUrls
+        .map((url) => Uri.tryParse(url)?.host.toLowerCase() ?? '')
+        .where((host) => host.isNotEmpty)
+        .toSet();
     for (final base in _rawLyricBaseUrls) {
       try {
-        final response = await _client
-            .get(Uri.parse('$base${Uri.encodeComponent(rawLyricFile)}'))
-            .timeout(_timeout);
-        if (response.statusCode != 200) continue;
-        final body = utf8.decode(response.bodyBytes, allowMalformed: true);
-        if (body.trim().isEmpty) continue;
+        final body = await LyricSourceHelpers.fetchTrustedText(
+          _client,
+          Uri.parse('$base${Uri.encodeComponent(rawLyricFile)}'),
+          allowedHostSuffixes: allowedHosts,
+          headers: const {},
+          timeout: _timeout,
+          sourceLabel: 'AMLL-TTML-DB',
+        );
+        if (body == null || body.trim().isEmpty) continue;
         final doc = LyricParser.parse(
           body,
           formatHint: LyricFormat.ttml,
