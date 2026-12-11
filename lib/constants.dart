@@ -44,6 +44,9 @@ class AppConstants {
     LyricSourceId.qq,
     LyricSourceId.kugou,
     LyricSourceId.kuwo,
+    LyricSourceId.migu,
+    LyricSourceId.qianqian,
+    LyricSourceId.joox,
     LyricSourceId.amll,
     LyricSourceId.lrclib,
   ];
@@ -62,6 +65,45 @@ class AppConstants {
   static const String kuwoNewLyricEndpoint =
       'https://newlyric.kuwo.cn/newlyric.lrc';
   static const String kuwoUserAgent = 'Mozilla/5.0';
+  static const String desktopBrowserUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+      'AppleWebKit/537.36 (KHTML, like Gecko) '
+      'Chrome/131.0.0.0 Safari/537.36';
+  static const String miguSearchEndpoint =
+      'https://c.musicapp.migu.cn/v1.0/content/search_all.do';
+  static const String miguListenStrategyEndpoint =
+      'https://app.c.nf.migu.cn/MIGUM3.0/strategy/pc/listen/v1.0';
+  static const String miguResourceBaseUrl = 'https://d.musicapp.migu.cn';
+  static const String miguSearchSwitchJson =
+      '{"song":1,"album":0,"singer":0,"tagSong":1,"mvSong":0,"bestShow":1}';
+  static const String miguOrigin = 'https://h5.nf.migu.cn';
+  static const String miguReferer = 'https://h5.nf.migu.cn/';
+  static const String miguUserAgent = 'Android_migu';
+  static const String miguVersion = '6.8.8';
+  static const String miguChannel = '014021I';
+  static const String qianqianSearchEndpoint =
+      'https://music.91q.com/v1/search';
+  static const String qianqianTrackLinkEndpoint =
+      'https://music.91q.com/v1/song/tracklink';
+  static const String qianqianAppId = '16073360';
+  static const String qianqianSignSecret = '0b50b02fd0d73a9c4c8c3a781c30845f';
+  static const String qianqianReferer = 'https://music.91q.com/player';
+  static const List<String> qianqianLyricHostSuffixes = [
+    'taihe.com',
+    '91q.com',
+    'dmhmusic.com',
+    'qianqian.com',
+  ];
+  static const String jooxSearchEndpoint =
+      'https://cache.api.joox.com/openjoox/v2/search_type';
+  static const String jooxLyricEndpoint =
+      'https://api.joox.com/web-fcgi-bin/web_lyric';
+  static const String jooxForwardedForIp = '36.73.34.109';
+  static const String jooxOrigin = 'https://www.joox.com';
+  static const String jooxReferer = 'https://www.joox.com/';
+  static const String jooxCountry = 'hk';
+  static const String jooxLanguage = 'zh_TW';
+
   static const String qrcDecryptKey = '!@#)(*\$%123ZXC!@!@#)(NHL';
   static const List<int> krcDecryptKey = [
     0x40,
@@ -115,6 +157,9 @@ class AppConstants {
     MetadataSourceId.qq,
     MetadataSourceId.kugou,
     MetadataSourceId.kuwo,
+    MetadataSourceId.migu,
+    MetadataSourceId.qianqian,
+    MetadataSourceId.joox,
     MetadataSourceId.itunes,
     MetadataSourceId.deezer,
     MetadataSourceId.musicbrainz,
@@ -772,10 +817,31 @@ enum LyricConflictPolicy { skipVerbatim, skipExisting, overwrite }
 enum LyricTrackType { original, translation, romanization }
 
 /// Supported online lyric providers.
-enum LyricSourceId { netease, qq, lrclib, kugou, kuwo, amll }
+enum LyricSourceId {
+  netease,
+  qq,
+  lrclib,
+  kugou,
+  kuwo,
+  migu,
+  qianqian,
+  joox,
+  amll,
+}
 
 /// Supported online metadata providers for single-track manual matching.
-enum MetadataSourceId { netease, qq, kugou, kuwo, itunes, deezer, musicbrainz }
+enum MetadataSourceId {
+  netease,
+  qq,
+  kugou,
+  kuwo,
+  migu,
+  qianqian,
+  joox,
+  itunes,
+  deezer,
+  musicbrainz,
+}
 
 /// 歌词任务单项状态
 enum LyricItemStatus {

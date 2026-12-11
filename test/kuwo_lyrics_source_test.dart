@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
+import 'package:bragimint/services/lyrics/joox_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kuwo_lrcx_decryptor.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
@@ -13,7 +14,9 @@ import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyric_source_registry.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
+import 'package:bragimint/services/lyrics/migu_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/qianqian_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -604,6 +607,9 @@ void main() {
         LyricSourceId.qq,
         LyricSourceId.kugou,
         LyricSourceId.kuwo,
+        LyricSourceId.migu,
+        LyricSourceId.qianqian,
+        LyricSourceId.joox,
         LyricSourceId.amll,
         LyricSourceId.lrclib,
       ]);
@@ -615,6 +621,11 @@ void main() {
         LyricSourceRegistry.descriptors.map((entry) => entry.id).toSet(),
         LyricSourceId.values.toSet(),
       );
+      expect(LyricSourceRegistry.allIds, AppConstants.availableLyricSources);
+      expect(
+        LyricSourceRegistry.defaultEnabledIds,
+        AppConstants.defaultLyricSourceOrder,
+      );
       for (final descriptor in LyricSourceRegistry.descriptors) {
         expect(
           LyricSourceRegistry.descriptorOf(descriptor.id),
@@ -623,6 +634,7 @@ void main() {
         expect(descriptor.healthCheckQuery.keyword, isNotEmpty);
       }
       final kuwo = LyricSourceRegistry.descriptorOf(LyricSourceId.kuwo);
+      expect(kuwo.defaultEnabled, isTrue);
       expect(kuwo.supportsVerbatim, isTrue);
       expect(kuwo.supportsTranslation, isTrue);
       expect(
@@ -631,7 +643,7 @@ void main() {
       );
     });
 
-    test('createAll constructs all six sources including Kuwo', () {
+    test('createAll constructs all nine registered sources', () {
       final client = MockClient((_) async => http.Response('', 500));
       final sources = LyricSourceRegistry.createAll(
         client: client,
@@ -643,12 +655,15 @@ void main() {
         }
       });
 
-      expect(sources, hasLength(6));
+      expect(sources, hasLength(9));
       expect(
         sources.map((source) => source.id),
-        AppConstants.defaultLyricSourceOrder,
+        AppConstants.availableLyricSources,
       );
       expect(sources.whereType<KuwoLyricsSource>(), hasLength(1));
+      expect(sources.whereType<MiguLyricsSource>(), hasLength(1));
+      expect(sources.whereType<QianqianLyricsSource>(), hasLength(1));
+      expect(sources.whereType<JooxLyricsSource>(), hasLength(1));
       expect(
         sources.singleWhere((source) => source.id == LyricSourceId.kuwo),
         isA<KuwoLyricsSource>(),

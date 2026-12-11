@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show immutable, listEquals, mapEquals;
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
@@ -272,4 +274,170 @@ abstract class LyricsSource {
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate);
 
   void close() {}
+}
+
+/// Shared parsing and URL utilities for online lyric providers.
+class LyricSourceHelpers {
+  LyricSourceHelpers._();
+
+  static final RegExp _mmSsDuration = RegExp(
+    r'^(\d+):(\d{1,2})(?:\.(\d{1,3}))?$',
+  );
+
+  static ({Map<String, dynamic>? json, LyricSourceIssue? issue})
+  decodeSearchJsonResponse(
+    http.Response response, {
+    required String sourceLabel,
+  }) {
+    if (response.statusCode != 200) {
+      return (
+        json: null,
+        issue: LyricSourceIssue(
+          state: LyricSourceHealthState.httpError,
+          statusCode: response.statusCode,
+          message: '$sourceLabel search HTTP ${response.statusCode}',
+          retryAfterHeader: response.headers['retry-after'],
+        ),
+      );
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(
+        utf8.decode(response.bodyBytes, allowMalformed: true),
+      );
+    } on FormatException {
+      return (
+        json: null,
+        issue: LyricSourceIssue(
+          state: LyricSourceHealthState.parseError,
+          message: '$sourceLabel search returned invalid JSON',
+        ),
+      );
+    }
+    return (
+      json: decoded is Map<String, dynamic> ? decoded : null,
+      issue: null,
+    );
+  }
+
+  static Uri? trustedHttpUri(
+    String raw, {
+    required Iterable<String> allowedHostSuffixes,
+  }) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null ||
+        !const {'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    final host = uri.host.toLowerCase();
+    if (host.isEmpty) return null;
+    for (final suffix in allowedHostSuffixes) {
+      final normalized = suffix.trim().toLowerCase();
+      if (normalized.isEmpty) continue;
+      if (host == normalized || host.endsWith('.$normalized')) return uri;
+    }
+    return null;
+  }
+
+  static String resolveHttpsUrl(String raw, {Uri? baseUri}) {
+    final value = raw.trim();
+    if (value.isEmpty) return '';
+    final normalized = value.startsWith('//') && baseUri == null
+        ? 'https:$value'
+        : value;
+    final parsed = Uri.tryParse(normalized);
+    if (parsed == null) return '';
+    final Uri resolved;
+    try {
+      resolved = baseUri != null && !parsed.hasScheme
+          ? baseUri.resolve(normalized)
+          : parsed;
+    } on FormatException {
+      return '';
+    }
+    if (!const {'http', 'https'}.contains(resolved.scheme.toLowerCase()) ||
+        resolved.host.isEmpty ||
+        resolved.userInfo.isNotEmpty) {
+      return '';
+    }
+    return (resolved.scheme.toLowerCase() == 'http'
+            ? resolved.replace(scheme: 'https')
+            : resolved)
+        .toString();
+  }
+
+  static LyricDocument enrichDocumentMetadata(
+    LyricDocument document,
+    LyricCandidate candidate,
+  ) {
+    return document.copyWith(
+      metadata: document.metadata.copyWith(
+        title: document.metadata.title ?? candidate.title,
+        artist:
+            document.metadata.artist ??
+            (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
+        album:
+            document.metadata.album ??
+            (candidate.album.isEmpty ? null : candidate.album),
+      ),
+    );
+  }
+
+  static String nonEmptyString(Object? value) =>
+      value is String ? value.trim() : '';
+
+  static String firstNonEmptyString(Object? a, Object? b) {
+    final first = nonEmptyString(a);
+    return first.isNotEmpty ? first : nonEmptyString(b);
+  }
+
+  static List<String> extractArtistNames(
+    Object? raw, {
+    Iterable<String> keys = const ['name'],
+  }) {
+    final names = <String>[];
+    final seen = <String>{};
+    void addMap(Map<dynamic, dynamic> value) {
+      for (final key in keys) {
+        final name = nonEmptyString(value[key]);
+        if (name.isNotEmpty && seen.add(name)) {
+          names.add(name);
+          break;
+        }
+      }
+    }
+
+    if (raw is List) {
+      for (final entry in raw) {
+        if (entry is Map) addMap(entry);
+      }
+    } else if (raw is Map) {
+      addMap(raw);
+    }
+    return List<String>.unmodifiable(names);
+  }
+
+  static int? parseDurationMs(Object? value) {
+    final num? seconds;
+    if (value is num) {
+      seconds = value;
+    } else if (value is String) {
+      final text = value.trim();
+      seconds = num.tryParse(text);
+      if (seconds == null) {
+        final match = _mmSsDuration.firstMatch(text);
+        if (match == null) return null;
+        final minutes = int.parse(match.group(1)!);
+        final secs = int.parse(match.group(2)!);
+        final millis = int.parse((match.group(3) ?? '').padRight(3, '0'));
+        if (secs >= 60) return null;
+        return minutes * 60000 + secs * 1000 + millis;
+      }
+    } else {
+      return null;
+    }
+    if (!seconds.isFinite || seconds <= 0) return null;
+    return (seconds * 1000).round();
+  }
 }

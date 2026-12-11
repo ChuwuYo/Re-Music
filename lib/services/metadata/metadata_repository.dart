@@ -138,16 +138,9 @@ class MetadataRepository {
     for (final candidate in candidates) {
       final double score;
       if (preparedQuery != null) {
-        final sourceId = candidate.sourceId;
-        final lyricSourceId = switch (sourceId) {
-          MetadataSourceId.netease => LyricSourceId.netease,
-          MetadataSourceId.qq => LyricSourceId.qq,
-          MetadataSourceId.kugou => LyricSourceId.kugou,
-          MetadataSourceId.kuwo => LyricSourceId.kuwo,
-          MetadataSourceId.itunes => LyricSourceId.lrclib,
-          MetadataSourceId.deezer => LyricSourceId.lrclib,
-          MetadataSourceId.musicbrainz => LyricSourceId.amll,
-        };
+        final lyricSourceId = MetadataSourceRegistry.descriptorOf(
+          candidate.sourceId,
+        ).scoreProfileSourceId;
         score = LyricsMatcher.scorePrepared(
           preparedQuery,
           PreparedLyricCandidate.from(

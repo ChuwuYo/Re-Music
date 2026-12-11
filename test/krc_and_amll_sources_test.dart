@@ -628,7 +628,7 @@ void main() {
     );
   });
 
-  test('LyricsRepository registers all six default sources', () {
+  test('LyricsRepository registers all nine cataloged sources', () {
     final repository = LyricsRepository(
       client: MockClient((_) async => http.Response('', 500)),
     );
@@ -637,6 +637,9 @@ void main() {
       LyricSourceId.qq,
       LyricSourceId.kugou,
       LyricSourceId.kuwo,
+      LyricSourceId.migu,
+      LyricSourceId.qianqian,
+      LyricSourceId.joox,
       LyricSourceId.amll,
       LyricSourceId.lrclib,
     ]);
