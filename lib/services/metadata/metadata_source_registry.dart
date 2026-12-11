@@ -17,7 +17,6 @@ class MetadataSourceDescriptor {
   const MetadataSourceDescriptor({
     required this.id,
     required this.defaultEnabled,
-    required this.scoreProfileSourceId,
     required this.create,
     required this.labelBuilder,
   });
@@ -31,7 +30,6 @@ class MetadataSourceDescriptor {
   }) => MetadataSourceDescriptor(
     id: id,
     defaultEnabled: defaultEnabled,
-    scoreProfileSourceId: lyricSourceId,
     create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
         LyricBackedMetadataSource(
           id: id,
@@ -45,7 +43,6 @@ class MetadataSourceDescriptor {
 
   final MetadataSourceId id;
   final bool defaultEnabled;
-  final LyricSourceId scoreProfileSourceId;
   final MetadataSource Function({http.Client? client, Duration timeout}) create;
   final String Function(AppLocalizations l10n) labelBuilder;
 }
@@ -102,7 +99,6 @@ class MetadataSourceRegistry {
         MetadataSourceDescriptor(
           id: MetadataSourceId.itunes,
           defaultEnabled: true,
-          scoreProfileSourceId: LyricSourceId.lrclib,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               ItunesMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceItunes,
@@ -110,7 +106,6 @@ class MetadataSourceRegistry {
         MetadataSourceDescriptor(
           id: MetadataSourceId.deezer,
           defaultEnabled: false,
-          scoreProfileSourceId: LyricSourceId.lrclib,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               DeezerMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceDeezer,
@@ -118,7 +113,6 @@ class MetadataSourceRegistry {
         MetadataSourceDescriptor(
           id: MetadataSourceId.musicbrainz,
           defaultEnabled: true,
-          scoreProfileSourceId: LyricSourceId.amll,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               MusicBrainzMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceMusicBrainz,

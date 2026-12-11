@@ -626,6 +626,28 @@ void main() {
         LyricSourceRegistry.defaultEnabledIds,
         AppConstants.defaultLyricSourceOrder,
       );
+      expect(LyricSourceRegistry.defaultEnabledIds, const [
+        LyricSourceId.netease,
+        LyricSourceId.qq,
+        LyricSourceId.kugou,
+        LyricSourceId.kuwo,
+        LyricSourceId.amll,
+        LyricSourceId.lrclib,
+      ]);
+      for (final supplemental in const [
+        LyricSourceId.migu,
+        LyricSourceId.qianqian,
+        LyricSourceId.joox,
+      ]) {
+        expect(
+          LyricSourceRegistry.descriptorOf(supplemental).defaultEnabled,
+          isFalse,
+        );
+        expect(
+          LyricSourceRegistry.defaultEnabledIds,
+          isNot(contains(supplemental)),
+        );
+      }
       for (final descriptor in LyricSourceRegistry.descriptors) {
         expect(
           LyricSourceRegistry.descriptorOf(descriptor.id),

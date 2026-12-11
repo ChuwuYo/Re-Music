@@ -313,7 +313,7 @@ class CoverImageService {
     final safeExt =
         AppConstants.sidecarCoverReadExtensions.contains(normalizedExt)
         ? normalizedExt
-        : 'jpg';
+        : AppConstants.defaultCoverFileExtension;
 
     if (existingSidecarPath != null &&
         existingSidecarPath.trim().isNotEmpty &&

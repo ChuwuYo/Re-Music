@@ -75,6 +75,22 @@ class JooxLyricsSource extends LyricsSource {
     }
     final tracks = decoded['tracks'];
     if (tracks is! List) {
+      final code = decoded['code'] ?? decoded['retcode'];
+      if (code is num && code != 0) {
+        final msg = LyricSourceHelpers.nonEmptyString(
+          decoded['msg'] ?? decoded['message'],
+        );
+        return (
+          candidates: const <LyricCandidate>[],
+          issue: LyricSourceIssue(
+            state: LyricSourceHealthState.parseError,
+            message: msg.isNotEmpty
+                ? 'JOOX API error $code: $msg'
+                : 'JOOX API error $code',
+            retryable: false,
+          ),
+        );
+      }
       return (candidates: const <LyricCandidate>[], issue: null);
     }
 
@@ -154,52 +170,55 @@ class JooxLyricsSource extends LyricsSource {
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
     if (candidate.id.trim().isEmpty) return null;
-    try {
-      final uri = _lyricUri.replace(
-        queryParameters: {
-          'musicid': candidate.id,
-          'country': AppConstants.jooxCountry,
-          'lang': AppConstants.jooxLanguage,
-        },
-      );
-      final response = await _client
-          .get(uri, headers: _headers)
-          .timeout(_timeout);
-      if (response.statusCode != 200) return null;
-      final text = utf8.decode(response.bodyBytes, allowMalformed: true);
-      final Object? decoded;
-      try {
-        decoded = jsonDecode(_stripJsonpWrapper(text));
-      } on FormatException {
+    final uri = _lyricUri.replace(
+      queryParameters: {
+        'musicid': candidate.id,
+        'country': AppConstants.jooxCountry,
+        'lang': AppConstants.jooxLanguage,
+      },
+    );
+    final response = await _client
+        .get(uri, headers: _headers)
+        .timeout(_timeout);
+    if (response.statusCode != 200) {
+      if (response.statusCode == 404 || response.statusCode == 410) {
         return null;
       }
-      if (decoded is! Map<String, dynamic>) return null;
-      final code = decoded['code'];
-      if (code != null && (code is! num || code != 0)) return null;
-      final lrcText = _decodeBase64Text(decoded['lyric']);
-      if (lrcText == null) return null;
-      final original = LyricParser.parse(
-        lrcText,
-        formatHint: LyricFormat.lineLrc,
-        source: id.name,
+      throw LyricSourceHttpException(
+        response.statusCode,
+        'JOOX lyric fetch failed with status ${response.statusCode}',
+        uri,
+        response.headers['retry-after'],
       );
-      if (original.isEmpty) return null;
-      final transText = _decodeBase64Text(
-        decoded['translate'] ?? decoded['trans'],
-      );
-      final translation = transText == null
-          ? null
-          : LyricParser.parse(transText, splitInlineTranslation: false);
-      final document = translation == null || translation.isEmpty
-          ? original
-          : LyricParser.mergeTracks(
-              original: original,
-              translation: translation,
-            );
-      return LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
-    } on Object {
+    }
+    final text = utf8.decode(response.bodyBytes, allowMalformed: true);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(_stripJsonpWrapper(text));
+    } on FormatException {
       return null;
     }
+    if (decoded is! Map<String, dynamic>) return null;
+    final code = decoded['code'];
+    if (code != null && (code is! num || code != 0)) return null;
+    final lrcText = _decodeBase64Text(decoded['lyric']);
+    if (lrcText == null) return null;
+    final original = LyricParser.parse(
+      lrcText,
+      formatHint: LyricFormat.lineLrc,
+      source: id.name,
+    );
+    if (original.isEmpty) return null;
+    final transText = _decodeBase64Text(
+      decoded['translate'] ?? decoded['trans'],
+    );
+    final translation = transText == null
+        ? null
+        : LyricParser.parse(transText, splitInlineTranslation: false);
+    final document = translation == null || translation.isEmpty
+        ? original
+        : LyricParser.mergeTracks(original: original, translation: translation);
+    return LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
   }
 
   static String _stripJsonpWrapper(String raw) {
@@ -217,7 +236,10 @@ class JooxLyricsSource extends LyricsSource {
       return null;
     }
     try {
-      return utf8.decode(base64.decode(normalized), allowMalformed: true);
+      return utf8.decode(
+        base64.decode(base64.normalize(normalized)),
+        allowMalformed: true,
+      );
     } on FormatException {
       return null;
     }

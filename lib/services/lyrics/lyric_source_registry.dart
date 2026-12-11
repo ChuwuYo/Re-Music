@@ -108,7 +108,7 @@ class LyricSourceRegistry {
       id: LyricSourceId.joox,
       defaultEnabled: false,
       supportsVerbatim: false,
-      supportsTranslation: false,
+      supportsTranslation: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           JooxLyricsSource(client: client, timeout: timeout),

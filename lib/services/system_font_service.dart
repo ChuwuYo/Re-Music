@@ -1,7 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../constants.dart';
+
+/// Callback type for starting the system font enumeration subprocess.
+typedef SystemFontProcessStarter =
+    Future<Process> Function(String executable, List<String> arguments);
 
 /// 枚举当前系统已安装的字体族名称。
 ///
@@ -9,7 +16,19 @@ import '../constants.dart';
 /// 如「微软雅黑」）；Skia 的 DirectWrite 字体管理器可直接按任一本地化族名解析，
 /// 因此无需额外注册字体文件。
 class SystemFontService {
-  const SystemFontService();
+  const SystemFontService({
+    Duration timeout = AppConstants.systemFontLoadTimeout,
+    @visibleForTesting SystemFontProcessStarter? processStarter,
+  }) : _timeout = timeout,
+       _processStarter = processStarter;
+
+  final Duration _timeout;
+  final SystemFontProcessStarter? _processStarter;
+
+  static Future<Process> _defaultProcessStarter(
+    String executable,
+    List<String> arguments,
+  ) => Process.start(executable, arguments);
 
   static const String _enumerateScript =
       r'[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; '
@@ -19,25 +38,28 @@ class SystemFontService {
 
   /// 读取系统字体族列表；任何失败均返回空列表（调用方回退到内置字体）。
   Future<List<String>> loadFamilies() async {
-    if (!Platform.isWindows) return const [];
+    if (_processStarter == null && !Platform.isWindows) return const [];
     Process? process;
+    Future<String>? stdoutFuture;
     try {
-      process = await Process.start('powershell.exe', [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        _enumerateScript,
-      ]);
+      process = await (_processStarter ?? _defaultProcessStarter)(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', _enumerateScript],
+      ).timeout(_timeout);
       process.stdin.close().ignore();
       process.stderr.drain<void>().ignore();
-      final stdout = process.stdout.transform(utf8.decoder).join();
-      final exitCode = await process.exitCode.timeout(
-        AppConstants.systemFontLoadTimeout,
-      );
+      stdoutFuture = process.stdout
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join();
+      final (stdout, exitCode) = await (
+        stdoutFuture,
+        process.exitCode,
+      ).wait.timeout(_timeout);
       if (exitCode != 0) return const [];
-      return parseFamilies(await stdout);
-    } catch (_) {
-      // 超时或异常时结束子进程，避免残留 PowerShell。
+      return parseFamilies(stdout);
+    } on Object {
+      // 超时或异常时忽略残余 stdout 异常并结束子进程，避免残留 PowerShell。
+      stdoutFuture?.ignore();
       process?.kill();
       return const [];
     }

@@ -765,6 +765,40 @@ void main() {
         expect(provider.sidecarSaveCount, 1);
       },
     );
+
+    testWidgets(
+      'updates projected sidecar filename live when AudioProvider.coverSidecarNaming changes',
+      (tester) async {
+        final provider = _CoverTestAudioProvider()
+          ..initialCover = null
+          ..initialSidecar = null;
+        addTearDown(provider.dispose);
+
+        final file = AudioFile(
+          path: 'C:/music/demo.flac',
+          extension: '.flac',
+          size: 1024,
+          modified: DateTime(2026),
+          status: ProcessingStatus.success,
+        );
+
+        await pumpDialog(tester, provider: provider, file: file);
+        await tester.tap(find.text('封面'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('外挂封面'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('新建时将保存为同目录 cover.jpg'), findsOneWidget);
+
+        provider.setCoverSidecarNaming(CoverSidecarNaming.folder);
+        await tester.pumpAndSettle();
+        expect(find.text('新建时将保存为同目录 folder.jpg'), findsOneWidget);
+
+        provider.setCoverSidecarNaming(CoverSidecarNaming.trackName);
+        await tester.pumpAndSettle();
+        expect(find.text('新建时将保存为同目录 demo.jpg'), findsOneWidget);
+      },
+    );
   });
 
   group('CoverImageService sidecar detection and atomic writes', () {

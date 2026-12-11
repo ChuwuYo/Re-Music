@@ -454,7 +454,7 @@ class _OnlineSourceSelector extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final disabledSources = AppConstants.availableLyricSources
+    final disabledSources = LyricSourceRegistry.allIds
         .where((s) => !enabledSources.contains(s))
         .toList();
     final isSingleEnabled = enabledSources.length <= 1;

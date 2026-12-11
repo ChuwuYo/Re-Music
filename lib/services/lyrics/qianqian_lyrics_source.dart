@@ -91,6 +91,20 @@ class QianqianLyricsSource extends LyricsSource {
     final data = decoded['data'];
     final tracks = data is Map<String, dynamic> ? data['typeTrack'] : null;
     if (tracks is! List) {
+      final errno = decoded['errno'];
+      final errmsg = LyricSourceHelpers.nonEmptyString(decoded['errmsg']);
+      if ((errno is num && errno != 22000) || decoded['state'] == false) {
+        return (
+          candidates: const <LyricCandidate>[],
+          issue: LyricSourceIssue(
+            state: LyricSourceHealthState.parseError,
+            message: errmsg.isNotEmpty
+                ? 'Qianqian API error $errno: $errmsg'
+                : 'Qianqian API error $errno',
+            retryable: false,
+          ),
+        );
+      }
       return (candidates: const <LyricCandidate>[], issue: null);
     }
 
@@ -134,56 +148,68 @@ class QianqianLyricsSource extends LyricsSource {
 
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    var lyricUrl = LyricSourceHelpers.nonEmptyString(
-      candidate.extra['lyricUrl'],
+    var lyricUrl = LyricSourceHelpers.resolveHttpsUrl(
+      LyricSourceHelpers.nonEmptyString(candidate.extra['lyricUrl']),
     );
     final tsid = LyricSourceHelpers.nonEmptyString(candidate.extra['tsid']);
     if (lyricUrl.isEmpty && tsid.isNotEmpty) {
-      try {
-        final uri = _trackLinkUri.replace(
-          queryParameters: signParams({
-            'appid': AppConstants.qianqianAppId,
-            'TSID': tsid,
-          }, timestampSec: _clock().millisecondsSinceEpoch ~/ 1000),
+      final uri = _trackLinkUri.replace(
+        queryParameters: signParams({
+          'appid': AppConstants.qianqianAppId,
+          'TSID': tsid,
+        }, timestampSec: _clock().millisecondsSinceEpoch ~/ 1000),
+      );
+      final response = await _client
+          .get(uri, headers: _headers)
+          .timeout(_timeout);
+      if (response.statusCode != 200) {
+        if (response.statusCode == 404 || response.statusCode == 410) {
+          return null;
+        }
+        throw LyricSourceHttpException(
+          response.statusCode,
+          'Qianqian tracklink HTTP ${response.statusCode}',
+          uri,
+          response.headers['retry-after'],
         );
-        final response = await _client
-            .get(uri, headers: _headers)
-            .timeout(_timeout);
-        if (response.statusCode != 200) return null;
-        final decoded = jsonDecode(
+      }
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(
           utf8.decode(response.bodyBytes, allowMalformed: true),
         );
-        if (decoded is! Map<String, dynamic>) return null;
-        final data = decoded['data'];
-        if (data is! Map<String, dynamic>) return null;
-        lyricUrl = LyricSourceHelpers.resolveHttpsUrl(
-          LyricSourceHelpers.nonEmptyString(data['lyric']),
-        );
-      } on Object {
+      } on FormatException {
         return null;
       }
+      if (decoded is! Map<String, dynamic>) return null;
+      final data = decoded['data'];
+      if (data is! Map<String, dynamic>) return null;
+      lyricUrl = LyricSourceHelpers.resolveHttpsUrl(
+        LyricSourceHelpers.nonEmptyString(data['lyric']),
+      );
     }
     final uri = LyricSourceHelpers.trustedHttpUri(
       lyricUrl,
       allowedHostSuffixes: AppConstants.qianqianLyricHostSuffixes,
     );
     if (uri == null) return null;
-    try {
-      final response = await _client
-          .get(uri, headers: _headers)
-          .timeout(_timeout);
-      if (response.statusCode != 200) return null;
-      final document = LyricParser.parse(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
-        formatHint: LyricFormat.lineLrc,
-        source: id.name,
-      );
-      return document.isEmpty
-          ? null
-          : LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
-    } on Object {
-      return null;
-    }
+    final rawLyrics = await LyricSourceHelpers.fetchTrustedText(
+      _client,
+      uri,
+      allowedHostSuffixes: AppConstants.qianqianLyricHostSuffixes,
+      headers: _headers,
+      timeout: _timeout,
+      sourceLabel: 'Qianqian',
+    );
+    if (rawLyrics == null) return null;
+    final document = LyricParser.parse(
+      rawLyrics,
+      formatHint: LyricFormat.lineLrc,
+      source: id.name,
+    );
+    return document.isEmpty
+        ? null
+        : LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
   }
 
   @override

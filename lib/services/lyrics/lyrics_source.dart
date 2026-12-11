@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show immutable, listEquals, mapEquals;
 import 'package:http/http.dart' as http;
@@ -326,8 +328,9 @@ class LyricSourceHelpers {
   }) {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null ||
-        !const {'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
-        uri.userInfo.isNotEmpty) {
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && (uri.port < 1 || uri.port > 65535))) {
       return null;
     }
     final host = uri.host.toLowerCase();
@@ -338,6 +341,93 @@ class LyricSourceHelpers {
       if (host == normalized || host.endsWith('.$normalized')) return uri;
     }
     return null;
+  }
+
+  /// Fetches UTF-8 text from [initialUri] using manual bounded redirects,
+  /// re-validating every redirect target against [allowedHostSuffixes].
+  static Future<String?> fetchTrustedText(
+    http.Client client,
+    Uri initialUri, {
+    required Iterable<String> allowedHostSuffixes,
+    required Map<String, String> headers,
+    required Duration timeout,
+    required String sourceLabel,
+    int maxRedirects = AppConstants.metadataCoverMaxRedirects,
+  }) async {
+    final initial = trustedHttpUri(
+      initialUri.toString(),
+      allowedHostSuffixes: allowedHostSuffixes,
+    );
+    if (initial == null) return null;
+    var currentUri = initial;
+    final deadline = DateTime.now().add(timeout);
+
+    for (var redirects = 0; redirects <= maxRedirects; redirects++) {
+      final sendRemaining = deadline.difference(DateTime.now());
+      if (sendRemaining <= Duration.zero) {
+        throw TimeoutException('$sourceLabel lyric fetch timed out', timeout);
+      }
+      final request = http.Request('GET', currentUri)
+        ..followRedirects = false
+        ..headers.addAll(headers);
+      final response = await client.send(request).timeout(sendRemaining);
+      if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
+        final location = response.headers['location'];
+        await _cancelStream(response.stream);
+        if (location == null || redirects == maxRedirects) return null;
+        final Uri nextUri;
+        try {
+          nextUri = currentUri.resolve(location);
+        } on FormatException {
+          return null;
+        }
+        final validated = trustedHttpUri(
+          nextUri.toString(),
+          allowedHostSuffixes: allowedHostSuffixes,
+        );
+        if (validated == null) return null;
+        currentUri = validated;
+        continue;
+      }
+      if (response.statusCode == 404 || response.statusCode == 410) {
+        await _cancelStream(response.stream);
+        return null;
+      }
+      if (response.statusCode != 200) {
+        final retryAfter = response.headers['retry-after'];
+        await _cancelStream(response.stream);
+        throw LyricSourceHttpException(
+          response.statusCode,
+          '$sourceLabel lyric fetch failed with status ${response.statusCode}',
+          currentUri,
+          retryAfter,
+        );
+      }
+      final bodyRemaining = deadline.difference(DateTime.now());
+      if (bodyRemaining <= Duration.zero) {
+        await _cancelStream(response.stream);
+        throw TimeoutException('$sourceLabel lyric read timed out', timeout);
+      }
+      final bytes = await _collectBytes(response.stream).timeout(bodyRemaining);
+      return utf8.decode(bytes, allowMalformed: true);
+    }
+    return null;
+  }
+
+  static Future<void> _cancelStream(http.ByteStream stream) async {
+    try {
+      await stream.listen((_) {}).cancel();
+    } on Object {
+      // Best-effort cancellation of aborted HTTP response streams.
+    }
+  }
+
+  static Future<Uint8List> _collectBytes(http.ByteStream stream) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
   }
 
   static String resolveHttpsUrl(String raw, {Uri? baseUri}) {
@@ -358,7 +448,8 @@ class LyricSourceHelpers {
     }
     if (!const {'http', 'https'}.contains(resolved.scheme.toLowerCase()) ||
         resolved.host.isEmpty ||
-        resolved.userInfo.isNotEmpty) {
+        resolved.userInfo.isNotEmpty ||
+        (resolved.hasPort && (resolved.port < 1 || resolved.port > 65535))) {
       return '';
     }
     return (resolved.scheme.toLowerCase() == 'http'
@@ -428,16 +519,22 @@ class LyricSourceHelpers {
       if (seconds == null) {
         final match = _mmSsDuration.firstMatch(text);
         if (match == null) return null;
-        final minutes = int.parse(match.group(1)!);
-        final secs = int.parse(match.group(2)!);
-        final millis = int.parse((match.group(3) ?? '').padRight(3, '0'));
-        if (secs >= 60) return null;
+        final minutes = int.tryParse(match.group(1)!);
+        final secs = int.tryParse(match.group(2)!);
+        final millis = int.tryParse((match.group(3) ?? '').padRight(3, '0'));
+        if (minutes == null || secs == null || millis == null || secs >= 60) {
+          return null;
+        }
+        // Guard against 64-bit overflow when converting minutes to milliseconds.
+        if (minutes > 100000000) return null;
         return minutes * 60000 + secs * 1000 + millis;
       }
     } else {
       return null;
     }
     if (!seconds.isFinite || seconds <= 0) return null;
-    return (seconds * 1000).round();
+    final ms = seconds * 1000;
+    if (!ms.isFinite || ms > 9007199254740991) return null;
+    return ms.round();
   }
 }

@@ -78,10 +78,9 @@ class MetadataRepository {
         failedSourceCount: 0,
       );
     }
-    final enabled =
-        enabledSources ?? AppConstants.defaultEnabledMetadataSources;
+    final enabled = enabledSources ?? MetadataSourceRegistry.defaultEnabledIds;
     final activeSources = <MetadataSource>[
-      for (final id in AppConstants.defaultMetadataSourceOrder)
+      for (final id in MetadataSourceRegistry.allIds)
         if (enabled.contains(id)) ?_sourcesById[id],
     ];
     if (activeSources.isEmpty || query.keyword.trim().isEmpty) {
@@ -138,14 +137,12 @@ class MetadataRepository {
     for (final candidate in candidates) {
       final double score;
       if (preparedQuery != null) {
-        final lyricSourceId = MetadataSourceRegistry.descriptorOf(
-          candidate.sourceId,
-        ).scoreProfileSourceId;
         score = LyricsMatcher.scorePrepared(
           preparedQuery,
           PreparedLyricCandidate.from(
             LyricCandidate(
-              sourceId: lyricSourceId,
+              // scorePrepared evaluates metadata fields uniformly regardless of sourceId.
+              sourceId: LyricSourceId.lrclib,
               id: candidate.id,
               title: candidate.title,
               artists: candidate.artists,
@@ -180,8 +177,8 @@ class MetadataRepository {
     ).compareTo(metadataRichness(a.candidate));
     if (richnessComparison != 0) return richnessComparison;
     int sourceOrder(MetadataSourceId id) {
-      final index = AppConstants.defaultMetadataSourceOrder.indexOf(id);
-      return index < 0 ? AppConstants.defaultMetadataSourceOrder.length : index;
+      final index = MetadataSourceRegistry.allIds.indexOf(id);
+      return index < 0 ? MetadataSourceRegistry.allIds.length : index;
     }
 
     final sourceComparison = sourceOrder(

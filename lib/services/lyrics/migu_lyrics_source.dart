@@ -141,8 +141,8 @@ class MiguLyricsSource extends LyricsSource {
 
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    var lyricUrl = LyricSourceHelpers.nonEmptyString(
-      candidate.extra['lyricUrl'],
+    var lyricUrl = _resolveHttps(
+      LyricSourceHelpers.nonEmptyString(candidate.extra['lyricUrl']),
     );
     final contentId = LyricSourceHelpers.nonEmptyString(
       candidate.extra['contentId'],
@@ -151,54 +151,66 @@ class MiguLyricsSource extends LyricsSource {
       candidate.extra['copyrightId'],
     );
     if (lyricUrl.isEmpty && contentId.isNotEmpty && copyrightId.isNotEmpty) {
+      final response = await _client
+          .get(
+            _strategyUri.replace(
+              queryParameters: {
+                'scene': '',
+                'netType': '01',
+                'resourceType': '2',
+                'copyrightId': copyrightId,
+                'contentId': contentId,
+                'toneFlag': 'PQ',
+              },
+            ),
+            headers: _apiHeaders,
+          )
+          .timeout(_timeout);
+      if (response.statusCode != 200) {
+        if (response.statusCode == 404 || response.statusCode == 410) {
+          return null;
+        }
+        throw LyricSourceHttpException(
+          response.statusCode,
+          'Migu listen strategy HTTP ${response.statusCode}',
+          _strategyUri,
+          response.headers['retry-after'],
+        );
+      }
+      final Object? decoded;
       try {
-        final response = await _client
-            .get(
-              _strategyUri.replace(
-                queryParameters: {
-                  'scene': '',
-                  'netType': '01',
-                  'resourceType': '2',
-                  'copyrightId': copyrightId,
-                  'contentId': contentId,
-                  'toneFlag': 'PQ',
-                },
-              ),
-              headers: _apiHeaders,
-            )
-            .timeout(_timeout);
-        if (response.statusCode != 200) return null;
-        final decoded = jsonDecode(
+        decoded = jsonDecode(
           utf8.decode(response.bodyBytes, allowMalformed: true),
         );
-        if (decoded is! Map<String, dynamic>) return null;
-        final data = decoded['data'];
-        if (data is! Map<String, dynamic>) return null;
-        lyricUrl = _resolveHttps(
-          LyricSourceHelpers.nonEmptyString(data['lrcUrl']),
-        );
-      } on Object {
+      } on FormatException {
         return null;
       }
+      if (decoded is! Map<String, dynamic>) return null;
+      final data = decoded['data'];
+      if (data is! Map<String, dynamic>) return null;
+      lyricUrl = _resolveHttps(
+        LyricSourceHelpers.nonEmptyString(data['lrcUrl']),
+      );
     }
     final uri = _trustedLyricUri(lyricUrl);
     if (uri == null) return null;
-    try {
-      final response = await _client
-          .get(uri, headers: _lyricHeaders)
-          .timeout(_timeout);
-      if (response.statusCode != 200) return null;
-      final document = LyricParser.parse(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
-        formatHint: LyricFormat.lineLrc,
-        source: id.name,
-      );
-      return document.isEmpty
-          ? null
-          : LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
-    } on Object {
-      return null;
-    }
+    final rawLyrics = await LyricSourceHelpers.fetchTrustedText(
+      _client,
+      uri,
+      allowedHostSuffixes: const ['migu.cn'],
+      headers: _lyricHeaders,
+      timeout: _timeout,
+      sourceLabel: 'Migu',
+    );
+    if (rawLyrics == null) return null;
+    final document = LyricParser.parse(
+      rawLyrics,
+      formatHint: LyricFormat.lineLrc,
+      source: id.name,
+    );
+    return document.isEmpty
+        ? null
+        : LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
   }
 
   static Uri? _trustedLyricUri(String value) =>

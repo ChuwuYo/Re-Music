@@ -108,7 +108,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
     _initialKeyword = provider.buildInitialOnlineSearchKeyword(widget.file);
     _coverSaveTarget = provider.coverSaveTarget;
     _enabledSources = Set<MetadataSourceId>.from(
-      AppConstants.defaultEnabledMetadataSources,
+      MetadataSourceRegistry.defaultEnabledIds,
     );
     _keywordController = TextEditingController(text: _initialKeyword)
       ..addListener(_onKeywordChanged);

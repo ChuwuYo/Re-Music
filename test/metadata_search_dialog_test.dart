@@ -717,6 +717,22 @@ void main() {
         expect(find.text('Matched Song'), findsWidgets);
         expect(find.text('iTunes Song'), findsOneWidget);
         expect(find.text('Deezer Song'), findsNothing);
+        for (final uncheckedLabel in const [
+          '咪咕音乐',
+          '千千音乐',
+          'JOOX',
+          '酷我音乐',
+          'Deezer',
+        ]) {
+          final chip = tester.widget<FilterChip>(
+            find.widgetWithText(FilterChip, uncheckedLabel),
+          );
+          expect(
+            chip.selected,
+            isFalse,
+            reason: '$uncheckedLabel should default unchecked',
+          );
+        }
 
         // Apply must stay disabled while cover is still loading and checked.
         final applyButtonWhileLoading = tester.widget<FilledButton>(
