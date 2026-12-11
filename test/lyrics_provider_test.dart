@@ -370,7 +370,7 @@ void main() {
         );
 
         final delayed = doc.shiftTimestamps(500);
-        expect(delayed.metadata.offsetMs, 0);
+        expect(delayed.metadata.offsetMs, 250);
         expect(delayed.lines.first.startMs, 800);
         expect(delayed.lines.first.endMs, 1700);
         expect(delayed.lines.first.syllables.first.startMs, 800);
@@ -378,11 +378,83 @@ void main() {
         expect(delayed.lines.last.startMs, -1);
 
         final clamped = doc.shiftTimestamps(-500);
+        expect(clamped.metadata.offsetMs, 250);
         expect(clamped.lines.first.startMs, 0);
         expect(clamped.lines.first.syllables.first.startMs, 0);
         expect(clamped.lines.first.syllables.first.endMs, 200);
         expect(clamped.lines.first.syllables.last.startMs, 200);
         expect(clamped.lines.first.endMs, 700);
+      },
+    );
+
+    test(
+      'LyricSyllable, LyricLine, and LyricMetadata copyWith support clearing nullable fields',
+      () {
+        const syl = LyricSyllable(startMs: 100, endMs: 500, text: 'A');
+        expect(syl.copyWith(clearEndMs: true).endMs, isNull);
+
+        const line = LyricLine(
+          startMs: 100,
+          endMs: 500,
+          originalText: 'A',
+          translationText: 'T',
+          romanizationText: 'R',
+        );
+        final clearedLine = line.copyWith(
+          clearEndMs: true,
+          clearTranslationText: true,
+          clearRomanizationText: true,
+        );
+        expect(clearedLine.endMs, isNull);
+        expect(clearedLine.translationText, isNull);
+        expect(clearedLine.romanizationText, isNull);
+
+        const meta = LyricMetadata(
+          title: 'T',
+          artist: 'A',
+          album: 'Al',
+          by: 'By',
+          source: 'netease',
+        );
+        final clearedMeta = meta.copyWith(
+          clearTitle: true,
+          clearArtist: true,
+          clearAlbum: true,
+          clearBy: true,
+          clearSource: true,
+        );
+        expect(clearedMeta.title, isNull);
+        expect(clearedMeta.artist, isNull);
+        expect(clearedMeta.album, isNull);
+        expect(clearedMeta.by, isNull);
+        expect(clearedMeta.source, isNull);
+      },
+    );
+
+    test(
+      'LyricTaskItem.effectiveSyncType reflects localSyncType even with stale fetchedDocument',
+      () {
+        const verbatimDoc = LyricDocument(
+          lines: [
+            LyricLine(
+              startMs: 1000,
+              endMs: 2000,
+              originalText: 'Hi',
+              syllables: [
+                LyricSyllable(startMs: 1000, endMs: 2000, text: 'Hi'),
+              ],
+            ),
+          ],
+        );
+        const item = LyricTaskItem(
+          filePath: '/music/stale.flac',
+          fileName: 'stale.flac',
+          title: 'Stale',
+          localSyncType: LyricSyncType.none,
+          status: LyricItemStatus.skipped,
+          fetchedDocument: verbatimDoc,
+        );
+        expect(item.effectiveSyncType, LyricSyncType.none);
       },
     );
 
@@ -626,6 +698,88 @@ void main() {
         expect(itemB.errorMessage, AppConstants.errorLyricDecodingWarning);
       },
     );
+
+    test(
+      'setSidecarDirectory during busy task defers rescan until task finishes',
+      () async {
+        final gate = Completer<void>();
+        final track = const LyricTaskItem(
+          filePath: '/music/song.flac',
+          fileName: 'song.flac',
+          title: 'Song',
+          artists: ['Artist'],
+          album: 'Album',
+        );
+        final io = _DeferredRescanIoService(
+          tracks: {'/music/song.flac': track},
+          writeGate: gate,
+        );
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+        addTearDown(provider.dispose);
+
+        await provider.addFiles(const ['/music/song.flac']);
+        final initialInspects = io.inspectCalls;
+        final saveFuture = provider.saveRawLyricsToItem(
+          '/music/song.flac',
+          '[00:01.00]Busy',
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(provider.isBusy, isTrue);
+
+        provider.setSidecarDirectory('/custom/lrc');
+        expect(io.inspectCalls, initialInspects);
+
+        gate.complete();
+        await saveFuture;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(io.inspectCalls, greaterThan(initialInspects));
+        expect(provider.items.single.sidecarPath, '/custom/lrc/song.lrc');
+      },
+    );
+
+    test(
+      'batchTransferLyrics converts embedded YRC into standard LRC instead of writing raw YRC',
+      () async {
+        final track = const LyricTaskItem(
+          filePath: '/music/yrc.flac',
+          fileName: 'yrc.flac',
+          title: 'YRC Song',
+          artists: ['Artist'],
+          album: 'Album',
+          hasEmbeddedLyric: true,
+          localSyncType: LyricSyncType.verbatim,
+        );
+        final io = _FakeLyricsIoService(
+          {'/music/yrc.flac': track},
+          inspections: const {
+            '/music/yrc.flac': LocalLyricInspection(
+              syncType: LyricSyncType.verbatim,
+              hasEmbeddedLyric: true,
+              rawText: '[1000,2000](1000,1000,0)Hel(2000,1000,0)lo',
+              embeddedText: '[1000,2000](1000,1000,0)Hel(2000,1000,0)lo',
+            ),
+          },
+        );
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+        addTearDown(provider.dispose);
+
+        await provider.addFiles(const ['/music/yrc.flac']);
+        final summary = await provider.batchTransferLyrics(
+          LyricTransferDirection.embeddedToSidecar,
+        );
+        expect(summary.transferred, 1);
+        final written = io.writtenTexts['/music/yrc.flac'];
+        expect(written, isNotNull);
+        expect(written, contains('[00:01.00]'));
+        expect(written, isNot(contains('[1000,2000]')));
+      },
+    );
   });
 }
 
@@ -690,5 +844,56 @@ class _DelayedWriteLyricsIoService extends LyricsIoService {
   }) async {
     await gate;
     return null;
+  }
+}
+
+class _DeferredRescanIoService extends _FakeLyricsIoService {
+  _DeferredRescanIoService({
+    required Map<String, LyricTaskItem> tracks,
+    required this.writeGate,
+  }) : super(tracks);
+
+  final Completer<void> writeGate;
+  int inspectCalls = 0;
+
+  @override
+  Future<LocalLyricInspection> inspectLocalLyrics(
+    String audioFilePath, {
+    bool hasPreloadedEmbeddedLyrics = false,
+    String? preloadedEmbeddedLyrics,
+    String? sidecarDirectory,
+  }) async {
+    inspectCalls++;
+    if (sidecarDirectory == '/custom/lrc') {
+      return const LocalLyricInspection(
+        syncType: LyricSyncType.line,
+        hasEmbeddedLyric: false,
+        sidecarPath: '/custom/lrc/song.lrc',
+        rawText: '[00:01.00]Deferred',
+        sidecarText: '[00:01.00]Deferred',
+      );
+    }
+    return const LocalLyricInspection(
+      syncType: LyricSyncType.none,
+      hasEmbeddedLyric: false,
+    );
+  }
+
+  @override
+  Future<String?> writeLyrics({
+    required String audioFilePath,
+    required String formattedText,
+    required LyricSaveTarget saveTarget,
+    required LyricOutputFormat outputFormat,
+    String? sidecarDirectory,
+  }) async {
+    await writeGate.future;
+    return super.writeLyrics(
+      audioFilePath: audioFilePath,
+      formattedText: formattedText,
+      saveTarget: saveTarget,
+      outputFormat: outputFormat,
+      sidecarDirectory: sidecarDirectory,
+    );
   }
 }
