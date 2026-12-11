@@ -222,9 +222,6 @@ class MetadataSearchOutcome {
   final List<MetadataMatchResult> results;
   final int totalSourceCount;
   final int failedSourceCount;
-
-  bool get allSourcesFailed =>
-      totalSourceCount > 0 && failedSourceCount >= totalSourceCount;
 }
 
 /// Outcome of an on-demand online cover download attempt.

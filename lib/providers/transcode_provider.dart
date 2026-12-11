@@ -212,16 +212,6 @@ class TranscodeProvider extends ChangeNotifier {
     _refreshDecisions(reevaluateCompleted: true);
   }
 
-  bool trySetMp3BitRateKbps(String text) {
-    final value = int.tryParse(text.trim());
-    if (value == null ||
-        !AppConstants.transcodeMp3BitRateOptions.contains(value)) {
-      return false;
-    }
-    setMp3BitRateKbps(value);
-    return true;
-  }
-
   void setAllowFormatOnlyConversion(bool value) {
     if (_allowFormatOnlyConversion == value) return;
     _allowFormatOnlyConversion = value;

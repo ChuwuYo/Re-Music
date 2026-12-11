@@ -39,10 +39,6 @@ class ThemeController extends ChangeNotifier {
   String get effectiveFontFamily =>
       _fontFamily ?? AppConstants.defaultFontFamily;
 
-  bool get isDark => _themeMode == ThemeMode.dark;
-  bool get isLight => _themeMode == ThemeMode.light;
-  bool get isSystem => _themeMode == ThemeMode.system;
-
   void setThemeMode(ThemeMode themeMode) {
     if (_themeMode == themeMode) return;
     _themeMode = themeMode;

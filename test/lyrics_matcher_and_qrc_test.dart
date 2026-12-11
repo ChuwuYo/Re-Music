@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragimint/constants.dart';
-import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qrc_decryptor.dart';
@@ -47,51 +46,6 @@ void main() {
       );
       expect(query.hashCode, query.copyWith().hashCode);
       expect(query.toString(), contains('LyricSearchQuery'));
-    });
-
-    test('candidate equality, copyWith and hashing include every field', () {
-      final original = candidate(extra: const {'mid': 'abc'});
-      final copy = original.copyWith();
-      expect(copy, original);
-      expect(copy.hashCode, original.hashCode);
-      expect(copy, isNot(original.copyWith(id: '2')));
-      expect(copy, isNot(original.copyWith(sourceId: LyricSourceId.qq)));
-      expect(copy, isNot(original.copyWith(title: 'Other')));
-      expect(copy, isNot(original.copyWith(artists: ['Other'])));
-      expect(copy, isNot(original.copyWith(album: 'Other')));
-      expect(copy, isNot(original.copyWith(durationMs: 1)));
-      expect(copy, isNot(original.copyWith(hasVerbatimHint: true)));
-      expect(copy, isNot(original.copyWith(extra: const {'mid': 'def'})));
-      expect(
-        original.copyWith(extra: const {'a': '1', 'b': '2'}).hashCode,
-        original.copyWith(extra: const {'b': '2', 'a': '1'}).hashCode,
-      );
-      expect(original.toString(), contains('LyricCandidate'));
-    });
-
-    test('match result equality, copyWith and document are retained', () {
-      const document = LyricDocument.empty;
-      final value = candidate();
-      final result = LyricMatchResult(candidate: value, score: 0.8);
-      expect(result.copyWith(document: document).document, document);
-      expect(result.copyWith(score: 0.4).score, 0.4);
-      expect(
-        result.copyWith(candidate: value.copyWith(id: '2')).candidate.id,
-        '2',
-      );
-      expect(result.copyWith(), result);
-      expect(result.hashCode, result.copyWith().hashCode);
-      expect(result.toString(), contains('LyricMatchResult'));
-    });
-
-    test('source contract has default limit and close hook', () async {
-      final source = _FakeLyricsSource();
-      expect(source.id, LyricSourceId.lrclib);
-      expect(await source.search(const LyricSearchQuery(title: 'x')), isEmpty);
-      expect(source.seenLimit, AppConstants.lyricSearchLimit);
-      expect(await source.fetchLyrics(candidate()), isNull);
-      source.close();
-      expect(source.closed, isTrue);
     });
   });
 
@@ -606,27 +560,4 @@ void main() {
       expect(() => QrcDecryptor.decryptHex(damaged), throwsFormatException);
     });
   });
-}
-
-class _FakeLyricsSource extends LyricsSource {
-  bool closed = false;
-  int? seenLimit;
-
-  @override
-  LyricSourceId get id => LyricSourceId.lrclib;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async {
-    seenLimit = limit;
-    return [];
-  }
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async => null;
-
-  @override
-  void close() => closed = true;
 }

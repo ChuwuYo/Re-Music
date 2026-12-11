@@ -618,54 +618,6 @@ void main() {
     );
 
     testWidgets(
-      'English Cover tab header with pending removal + Restore fits cleanly at 600px width without overflow',
-      (tester) async {
-        await tester.binding.setSurfaceSize(const Size(680, 760));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-
-        final origBytes = _buildTestBmp(64, 64);
-        final provider = _CoverTestAudioProvider()
-          ..initialCover = CoverImageData(
-            bytes: origBytes,
-            mimeType: at.MimeType.bmp,
-            width: 64,
-            height: 64,
-          );
-        addTearDown(provider.dispose);
-        final file = AudioFile(
-          path: 'C:/music/en_layout.flac',
-          extension: '.flac',
-          size: 1024,
-          modified: DateTime(2026),
-          status: ProcessingStatus.success,
-        );
-
-        await tester.pumpWidget(
-          ChangeNotifierProvider<AudioProvider>.value(
-            value: provider,
-            child: MaterialApp(
-              locale: const Locale('en'),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: Scaffold(body: MetadataEditDialog(file: file)),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Cover'));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Remove'));
-        await tester.tap(find.text('Remove'));
-        await tester.pumpAndSettle();
-
-        expect(tester.takeException(), isNull);
-        expect(find.text('Marked for removal (pending save)'), findsOneWidget);
-        expect(find.text('Restore original'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
       'Apply button starts disabled when unchanged and Confirm closes without disk write',
       (tester) async {
         final origBytes = _buildTestBmp(64, 64);

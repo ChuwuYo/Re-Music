@@ -819,14 +819,13 @@ void main() {
         );
         expect(outcome.totalSourceCount, 3);
         expect(outcome.failedSourceCount, 2);
-        expect(outcome.allSourcesFailed, isFalse);
         expect(outcome.results, hasLength(1));
         expect(outcome.results.single.candidate.id, 'working');
       },
     );
 
     test(
-      'searchAll reports allSourcesFailed when every active source fails',
+      'searchAll reports all failed sources when every active source fails',
       () async {
         final repository = MetadataRepository(
           retryPolicy: RetryPolicy.none,
@@ -861,7 +860,6 @@ void main() {
         expect(outcome.results, isEmpty);
         expect(outcome.totalSourceCount, 2);
         expect(outcome.failedSourceCount, 2);
-        expect(outcome.allSourcesFailed, isTrue);
       },
     );
   });

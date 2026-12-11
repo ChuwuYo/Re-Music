@@ -199,9 +199,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataGenre => 'Genre';
 
   @override
-  String get metadataLanguage => 'Language';
-
-  @override
   String get metadataComment => 'Comment';
 
   @override
@@ -223,43 +220,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataDiscTotal => 'Total discs';
 
   @override
-  String get metadataComposer => 'Composer';
-
-  @override
-  String get metadataLyricist => 'Lyricist';
-
-  @override
   String get metadataBpm => 'BPM';
 
   @override
-  String get metadataPublisher => 'Publisher';
-
-  @override
-  String get metadataLyrics => 'Lyrics';
-
-  @override
-  String get customTagsTitle => 'Custom Tags';
-
-  @override
-  String get customTagsSubtitle => 'Supports custom key-value pairs';
-
-  @override
-  String get addCustomTag => 'Add Custom Tag';
-
-  @override
-  String get customTagKey => 'Tag Name (Key)';
-
-  @override
-  String get customTagValue => 'Value';
-
-  @override
-  String get deleteCustomTag => 'Delete tag';
-
-  @override
   String get expandEditor => 'Expand Editor';
-
-  @override
-  String get viewFullContent => 'View full content';
 
   @override
   String get apply => 'Apply';
@@ -996,9 +960,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lyricsEditorFormatAction => 'Format / Convert';
-
-  @override
-  String get lyricsEditorSaveAction => 'Save';
 
   @override
   String lyricsBatchCancelled(

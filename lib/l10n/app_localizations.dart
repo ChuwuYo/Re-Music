@@ -458,12 +458,6 @@ abstract class AppLocalizations {
   /// **'Genre'**
   String get metadataGenre;
 
-  /// No description provided for @metadataLanguage.
-  ///
-  /// In en, this message translates to:
-  /// **'Language'**
-  String get metadataLanguage;
-
   /// No description provided for @metadataComment.
   ///
   /// In en, this message translates to:
@@ -506,83 +500,17 @@ abstract class AppLocalizations {
   /// **'Total discs'**
   String get metadataDiscTotal;
 
-  /// No description provided for @metadataComposer.
-  ///
-  /// In en, this message translates to:
-  /// **'Composer'**
-  String get metadataComposer;
-
-  /// No description provided for @metadataLyricist.
-  ///
-  /// In en, this message translates to:
-  /// **'Lyricist'**
-  String get metadataLyricist;
-
   /// No description provided for @metadataBpm.
   ///
   /// In en, this message translates to:
   /// **'BPM'**
   String get metadataBpm;
 
-  /// No description provided for @metadataPublisher.
-  ///
-  /// In en, this message translates to:
-  /// **'Publisher'**
-  String get metadataPublisher;
-
-  /// No description provided for @metadataLyrics.
-  ///
-  /// In en, this message translates to:
-  /// **'Lyrics'**
-  String get metadataLyrics;
-
-  /// No description provided for @customTagsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Custom Tags'**
-  String get customTagsTitle;
-
-  /// No description provided for @customTagsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Supports custom key-value pairs'**
-  String get customTagsSubtitle;
-
-  /// No description provided for @addCustomTag.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Custom Tag'**
-  String get addCustomTag;
-
-  /// No description provided for @customTagKey.
-  ///
-  /// In en, this message translates to:
-  /// **'Tag Name (Key)'**
-  String get customTagKey;
-
-  /// No description provided for @customTagValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Value'**
-  String get customTagValue;
-
-  /// No description provided for @deleteCustomTag.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete tag'**
-  String get deleteCustomTag;
-
   /// No description provided for @expandEditor.
   ///
   /// In en, this message translates to:
   /// **'Expand Editor'**
   String get expandEditor;
-
-  /// No description provided for @viewFullContent.
-  ///
-  /// In en, this message translates to:
-  /// **'View full content'**
-  String get viewFullContent;
 
   /// No description provided for @apply.
   ///
@@ -1915,12 +1843,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Format / Convert'**
   String get lyricsEditorFormatAction;
-
-  /// No description provided for @lyricsEditorSaveAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Save'**
-  String get lyricsEditorSaveAction;
 
   /// No description provided for @lyricsBatchCancelled.
   ///

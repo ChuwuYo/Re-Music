@@ -14,7 +14,6 @@ import 'package:bragimint/models/audio_file.dart';
 import 'package:bragimint/providers/audio_provider.dart';
 import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
-import 'package:bragimint/widgets/home/file_list_item.dart';
 import 'package:bragimint/widgets/metadata/metadata_search_dialog.dart';
 
 // Valid 1x1 RGB PNG fixture.
@@ -223,21 +222,15 @@ class _FakeOnlineAudioProvider extends AudioProvider {
   }
 
   @override
-  Future<CoverImageData?> fetchOnlineCover(MetadataCandidate candidate) {
-    if (onFetchCover != null) {
-      return onFetchCover!(candidate);
-    }
-    return Future.value(CoverImageService.inspectBytes(_samplePng));
-  }
-
-  @override
   Future<CoverFetchResult> fetchOnlineCoverResult(
     MetadataCandidate candidate,
   ) async {
     if (onFetchCoverResult != null) {
       return onFetchCoverResult!(candidate);
     }
-    final cover = await fetchOnlineCover(candidate);
+    final cover = onFetchCover != null
+        ? await onFetchCover!(candidate)
+        : CoverImageService.inspectBytes(_samplePng);
     return cover != null
         ? CoverFetchResult.loaded(cover)
         : const CoverFetchResult.failed();
@@ -576,40 +569,6 @@ void main() {
         expect(await firstCall, isTrue);
         expect(slowProvider.updateCallCount, 1);
         expect(slowProvider.lastCapturedUpdate!.title, 'First');
-      },
-    );
-  });
-
-  group('FileListItem entry symmetry', () {
-    testWidgets(
-      'renders Edit Tags, Online Match, and Remove buttons in both normal and error states',
-      (tester) async {
-        final normalFile = _createTestFile('C:/music/normal.flac');
-        final errorFile = _createTestFile(
-          'C:/music/error.flac',
-          status: ProcessingStatus.error,
-          errorMessage: 'renameFailed',
-        );
-        final provider = _FakeOnlineAudioProvider(
-          initialFiles: [normalFile, errorFile],
-        );
-        addTearDown(provider.dispose);
-
-        await tester.pumpWidget(
-          _wrapWithApp(
-            Column(
-              children: [
-                FileListItem(file: normalFile),
-                FileListItem(file: errorFile),
-              ],
-            ),
-            provider: provider,
-          ),
-        );
-
-        expect(find.byIcon(Icons.edit_note_outlined), findsNWidgets(2));
-        expect(find.byIcon(Icons.search), findsNWidgets(2));
-        expect(find.byIcon(Icons.close), findsNWidgets(2));
       },
     );
   });

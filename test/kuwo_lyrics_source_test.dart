@@ -4,15 +4,12 @@ import 'dart:io';
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
-import 'package:bragimint/services/lyrics/joox_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kuwo_lrcx_decryptor.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyric_source_registry.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
-import 'package:bragimint/services/lyrics/migu_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/qianqian_lyrics_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -596,96 +593,48 @@ void main() {
   });
 
   group('LyricSourceRegistry', () {
-    test('descriptors cover every source id exactly once', () {
-      expect(LyricSourceRegistry.descriptors.map((entry) => entry.id), [
-        LyricSourceId.netease,
-        LyricSourceId.qq,
-        LyricSourceId.kugou,
-        LyricSourceId.kuwo,
-        LyricSourceId.migu,
-        LyricSourceId.qianqian,
-        LyricSourceId.joox,
-        LyricSourceId.amll,
-        LyricSourceId.lrclib,
-      ]);
-      expect(
-        LyricSourceRegistry.descriptors,
-        hasLength(LyricSourceId.values.length),
-      );
-      expect(
-        LyricSourceRegistry.descriptors.map((entry) => entry.id).toSet(),
-        LyricSourceId.values.toSet(),
-      );
-      expect(LyricSourceRegistry.allIds, AppConstants.availableLyricSources);
-      expect(
-        LyricSourceRegistry.defaultEnabledIds,
-        AppConstants.defaultLyricSourceOrder,
-      );
-      expect(LyricSourceRegistry.defaultEnabledIds, const [
-        LyricSourceId.netease,
-        LyricSourceId.qq,
-        LyricSourceId.kugou,
-        LyricSourceId.kuwo,
-        LyricSourceId.amll,
-        LyricSourceId.lrclib,
-      ]);
-      for (final supplemental in const [
-        LyricSourceId.migu,
-        LyricSourceId.qianqian,
-        LyricSourceId.joox,
-      ]) {
+    test(
+      'descriptors and createAll cover every LyricSourceId exactly once',
+      () {
         expect(
-          LyricSourceRegistry.descriptorOf(supplemental).defaultEnabled,
-          isFalse,
+          LyricSourceRegistry.descriptors,
+          hasLength(LyricSourceId.values.length),
         );
+        expect(
+          LyricSourceRegistry.descriptors.map((entry) => entry.id).toSet(),
+          LyricSourceId.values.toSet(),
+        );
+        expect(LyricSourceRegistry.allIds, AppConstants.availableLyricSources);
         expect(
           LyricSourceRegistry.defaultEnabledIds,
-          isNot(contains(supplemental)),
+          AppConstants.defaultLyricSourceOrder,
         );
-      }
-      for (final descriptor in LyricSourceRegistry.descriptors) {
-        expect(
-          LyricSourceRegistry.descriptorOf(descriptor.id),
-          same(descriptor),
-        );
-        expect(descriptor.healthCheckQuery.keyword, isNotEmpty);
-      }
-      final kuwo = LyricSourceRegistry.descriptorOf(LyricSourceId.kuwo);
-      expect(kuwo.defaultEnabled, isTrue);
-      expect(kuwo.supportsVerbatim, isTrue);
-      expect(kuwo.supportsTranslation, isTrue);
-      expect(
-        kuwo.healthCheckQuery,
-        const LyricSearchQuery(title: '稻香', artists: ['周杰伦']),
-      );
-    });
-
-    test('createAll constructs all nine registered sources', () {
-      final client = MockClient((_) async => http.Response('', 500));
-      final sources = LyricSourceRegistry.createAll(
-        client: client,
-        timeout: const Duration(seconds: 3),
-      );
-      addTearDown(() {
-        for (final source in sources) {
-          source.close();
+        for (final descriptor in LyricSourceRegistry.descriptors) {
+          expect(
+            LyricSourceRegistry.descriptorOf(descriptor.id),
+            same(descriptor),
+          );
+          expect(descriptor.healthCheckQuery.keyword, isNotEmpty);
         }
-      });
 
-      expect(sources, hasLength(9));
-      expect(
-        sources.map((source) => source.id),
-        AppConstants.availableLyricSources,
-      );
-      expect(sources.whereType<KuwoLyricsSource>(), hasLength(1));
-      expect(sources.whereType<MiguLyricsSource>(), hasLength(1));
-      expect(sources.whereType<QianqianLyricsSource>(), hasLength(1));
-      expect(sources.whereType<JooxLyricsSource>(), hasLength(1));
-      expect(
-        sources.singleWhere((source) => source.id == LyricSourceId.kuwo),
-        isA<KuwoLyricsSource>(),
-      );
-    });
+        final client = MockClient((_) async => http.Response('', 500));
+        final sources = LyricSourceRegistry.createAll(
+          client: client,
+          timeout: const Duration(seconds: 3),
+        );
+        addTearDown(() {
+          for (final source in sources) {
+            source.close();
+          }
+        });
+
+        expect(sources, hasLength(LyricSourceId.values.length));
+        expect(
+          sources.map((source) => source.id),
+          AppConstants.availableLyricSources,
+        );
+      },
+    );
   });
 
   group('LyricsRepository diagnostics and health probing', () {

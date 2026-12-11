@@ -245,11 +245,6 @@ class MetadataService {
     return metadata;
   }
 
-  static Future<TagArtists?> getTagArtists(String filePath) async {
-    final details = await getTagDetails(filePath);
-    return details?.artists;
-  }
-
   static Future<ExtendedTagDetails?> getTagDetails(String filePath) async {
     try {
       final parsed = await compute(_readStructuredMetadataIsolate, filePath);

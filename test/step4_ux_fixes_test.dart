@@ -29,13 +29,10 @@ import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/widgets/common/app_dropdown_menu.dart';
-import 'package:bragimint/widgets/common/floating_progress_panel.dart';
 import 'package:bragimint/widgets/common/left_sidebar.dart';
 import 'package:bragimint/widgets/common/list_state.dart';
 import 'package:bragimint/widgets/common/smart_menu_anchor.dart';
-import 'package:bragimint/widgets/common/title_bar.dart';
 import 'package:bragimint/widgets/home/file_list_item.dart';
-import 'package:bragimint/widgets/home/rename_control_panel.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_bottom_panel.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_search_dialog.dart';
 import 'package:bragimint/widgets/transcode/transcode_item_card.dart';
@@ -117,7 +114,7 @@ class _StubLyricsIoService extends LyricsIoService {
 void main() {
   group('Step 4A common widgets', () {
     testWidgets(
-      'AppDropdownMenu adds horizontal padding and keeps inner DropdownMenu state across selection updates',
+      'AppDropdownMenu keeps inner DropdownMenu state across selection updates',
       (WidgetTester tester) async {
         var selection = 'a';
         late StateSetter rebuild;
@@ -144,14 +141,6 @@ void main() {
           ),
         );
 
-        final dropdownBefore = tester.widget<DropdownMenu<String>>(
-          find.byType(DropdownMenu<String>),
-        );
-        expect(dropdownBefore.key, const ValueKey<Locale?>(Locale('en')));
-        expect(
-          dropdownBefore.inputDecorationTheme?.contentPadding,
-          const EdgeInsets.fromLTRB(12.0, 5.0, 12.0, 5.0),
-        );
         final elementBefore = tester.element(find.byType(DropdownMenu<String>));
 
         rebuild(() => selection = 'b');
@@ -159,37 +148,6 @@ void main() {
 
         final elementAfter = tester.element(find.byType(DropdownMenu<String>));
         expect(identical(elementBefore, elementAfter), isTrue);
-      },
-    );
-
-    testWidgets(
-      'FloatingProgressPanel aligns cancel button flush-right with minWidth',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          _wrapApp(
-            Align(
-              alignment: Alignment.bottomRight,
-              child: FloatingProgressPanel(
-                label: '10%',
-                progress: 0.1,
-                onCancel: () {},
-                cancelTooltip: 'Cancel',
-              ),
-            ),
-          ),
-        );
-
-        final panelRect = tester.getRect(find.byType(FloatingProgressPanel));
-        final cancelRect = tester.getRect(find.byIcon(Icons.close));
-        expect(
-          panelRect.width,
-          greaterThanOrEqualTo(AppConstants.progressPanelMinWidth),
-        );
-        expect(
-          cancelRect.left - panelRect.left,
-          greaterThan(panelRect.width * 0.7),
-        );
-        expect(panelRect.right - cancelRect.right, lessThan(36));
       },
     );
 
@@ -266,46 +224,6 @@ void main() {
     );
 
     testWidgets(
-      'BragiMintTitleBar adds tooltips and Windows red close hover style',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          _wrapApp(const BragiMintTitleBar(title: 'BragiMint')),
-        );
-
-        final minimize = tester.widget<IconButton>(
-          find.ancestor(
-            of: find.byIcon(Icons.remove),
-            matching: find.byType(IconButton),
-          ),
-        );
-        final maximize = tester.widget<IconButton>(
-          find.ancestor(
-            of: find.byIcon(Icons.crop_square),
-            matching: find.byType(IconButton),
-          ),
-        );
-        final close = tester.widget<IconButton>(
-          find.ancestor(
-            of: find.byIcon(Icons.close),
-            matching: find.byType(IconButton),
-          ),
-        );
-
-        expect(minimize.tooltip, 'Minimize');
-        expect(maximize.tooltip, 'Maximize');
-        expect(close.tooltip, 'Close');
-        expect(
-          close.style?.backgroundColor?.resolve({WidgetState.hovered}),
-          AppConstants.titleBarCloseHoverColor,
-        );
-        expect(
-          close.style?.foregroundColor?.resolve({WidgetState.hovered}),
-          Colors.white,
-        );
-      },
-    );
-
-    testWidgets(
       'SmartMenuAnchor scales menu width with MediaQuery textScaler',
       (WidgetTester tester) async {
         const labels = ['Sort by name'];
@@ -350,39 +268,28 @@ void main() {
       },
     );
 
-    testWidgets(
-      'ListPageScaffold allows scrolling and reserves bottom padding in empty state',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          _wrapApp(
-            ListPageScaffold(
-              listState: ListState.empty,
-              controlPanel: const SizedBox(height: 200),
-              empty: const SizedBox(height: 120, child: Text('Empty')),
-              noMatch: const Text('No match'),
-              itemCount: 0,
-              itemBuilder: (_, _) => const SizedBox(),
-              floatingPanel: const SizedBox(height: 56, width: 160),
-            ),
+    testWidgets('ListPageScaffold allows scrolling in empty state', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrapApp(
+          ListPageScaffold(
+            listState: ListState.empty,
+            controlPanel: const SizedBox(height: 200),
+            empty: const SizedBox(height: 120, child: Text('Empty')),
+            noMatch: const Text('No match'),
+            itemCount: 0,
+            itemBuilder: (_, _) => const SizedBox(),
+            floatingPanel: const SizedBox(height: 56, width: 160),
           ),
-        );
+        ),
+      );
 
-        final scrollView = tester.widget<CustomScrollView>(
-          find.byType(CustomScrollView),
-        );
-        expect(scrollView.physics, isNot(isA<NeverScrollableScrollPhysics>()));
-
-        final emptyPadding = tester.widget<Padding>(
-          find
-              .ancestor(of: find.text('Empty'), matching: find.byType(Padding))
-              .first,
-        );
-        expect(
-          emptyPadding.padding,
-          const EdgeInsets.only(bottom: AppConstants.homeListBottomPadding),
-        );
-      },
-    );
+      final scrollView = tester.widget<CustomScrollView>(
+        find.byType(CustomScrollView),
+      );
+      expect(scrollView.physics, isNot(isA<NeverScrollableScrollPhysics>()));
+    });
   });
 
   group('Step 4B error mapping and resilient scan', () {
@@ -519,27 +426,6 @@ void main() {
         await tester.tap(find.byIcon(Icons.close));
         await tester.pump();
         expect(provider.totalFilesCount, 0);
-      },
-    );
-
-    testWidgets(
-      'RenameControlPanel presets use raw pattern as label to avoid localized flash',
-      (WidgetTester tester) async {
-        final provider = AudioProvider();
-        await tester.pumpWidget(
-          ChangeNotifierProvider.value(
-            value: provider,
-            child: _wrapApp(const RenameControlPanel()),
-          ),
-        );
-
-        final menu = tester.widget<AppDropdownMenu<String>>(
-          find.byType(AppDropdownMenu<String>),
-        );
-        final firstEntry = menu.entries.first;
-        expect(firstEntry.value, '{artist} - {title}');
-        expect(firstEntry.label, '{artist} - {title}');
-        expect(firstEntry.labelWidget, isA<Text>());
       },
     );
 

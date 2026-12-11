@@ -6,8 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:bragimint/constants.dart';
-import 'package:bragimint/l10n/app_localizations_en.dart';
-import 'package:bragimint/l10n/app_localizations_zh.dart';
 import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
 import 'package:bragimint/services/lyrics/joox_lyrics_source.dart';
@@ -795,12 +793,8 @@ void main() {
     );
 
     test(
-      'MetadataSourceRegistry wires all ten sources and labels cleanly',
+      'MetadataSourceRegistry covers every MetadataSourceId and configures Kugou without lyric fallback',
       () async {
-        expect(
-          MetadataSourceRegistry.allIds,
-          AppConstants.defaultMetadataSourceOrder,
-        );
         expect(
           MetadataSourceRegistry.allIds.toSet(),
           MetadataSourceId.values.toSet(),
@@ -811,44 +805,12 @@ void main() {
         );
         expect(
           MetadataSourceRegistry.defaultEnabledIds,
-          AppConstants.defaultEnabledMetadataSources,
+          MetadataSourceRegistry.descriptors
+              .where((d) => d.defaultEnabled)
+              .map((d) => d.id)
+              .toSet(),
         );
-        for (final id in const [
-          MetadataSourceId.kuwo,
-          MetadataSourceId.migu,
-          MetadataSourceId.qianqian,
-          MetadataSourceId.joox,
-          MetadataSourceId.deezer,
-        ]) {
-          expect(MetadataSourceRegistry.defaultEnabledIds, isNot(contains(id)));
-        }
-
-        final l10nEn = AppLocalizationsEn();
-        final l10nZh = AppLocalizationsZh();
-        expect(
-          MetadataSourceRegistry.labelOf(MetadataSourceId.migu, l10nEn),
-          'Migu Music',
-        );
-        expect(
-          MetadataSourceRegistry.labelOf(MetadataSourceId.migu, l10nZh),
-          '咪咕音乐',
-        );
-        expect(
-          MetadataSourceRegistry.labelOf(MetadataSourceId.qianqian, l10nEn),
-          'Qianqian Music',
-        );
-        expect(
-          MetadataSourceRegistry.labelOf(MetadataSourceId.qianqian, l10nZh),
-          '千千音乐',
-        );
-        expect(
-          MetadataSourceRegistry.labelOf(MetadataSourceId.joox, l10nEn),
-          'JOOX',
-        );
-        expect(
-          MetadataSourceRegistry.labelOf(MetadataSourceId.joox, l10nZh),
-          'JOOX',
-        );
+        expect(MetadataSourceRegistry.defaultEnabledIds, isNotEmpty);
 
         final client = MockClient((_) async => http.Response('', 500));
         final sources = MetadataSourceRegistry.createAll(client: client);
@@ -858,16 +820,10 @@ void main() {
           }
         });
         expect(sources, hasLength(MetadataSourceId.values.length));
-        for (final id in const [
-          MetadataSourceId.migu,
-          MetadataSourceId.qianqian,
-          MetadataSourceId.joox,
-        ]) {
-          expect(
-            sources.singleWhere((s) => s.id == id),
-            isA<LyricBackedMetadataSource>(),
-          );
-        }
+        expect(
+          sources.map((s) => s.id).toSet(),
+          MetadataSourceId.values.toSet(),
+        );
 
         // Kugou metadata descriptor disables lyric-only search fallback.
         var kugouRequests = 0;

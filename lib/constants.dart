@@ -152,25 +152,6 @@ class AppConstants {
   static const Set<int> httpRetryStatusCodes = {429, 502, 503, 504};
 
   /// 单曲在线元数据匹配常量
-  static const List<MetadataSourceId> defaultMetadataSourceOrder = [
-    MetadataSourceId.netease,
-    MetadataSourceId.qq,
-    MetadataSourceId.kugou,
-    MetadataSourceId.kuwo,
-    MetadataSourceId.migu,
-    MetadataSourceId.qianqian,
-    MetadataSourceId.joox,
-    MetadataSourceId.itunes,
-    MetadataSourceId.deezer,
-    MetadataSourceId.musicbrainz,
-  ];
-  static const Set<MetadataSourceId> defaultEnabledMetadataSources = {
-    MetadataSourceId.netease,
-    MetadataSourceId.qq,
-    MetadataSourceId.kugou,
-    MetadataSourceId.itunes,
-    MetadataSourceId.musicbrainz,
-  };
   static const int metadataSearchLimitPerSource = 8;
   static const Duration metadataRequestTimeout = Duration(seconds: 10);
   static const Duration metadataCoverDownloadTimeout = Duration(seconds: 12);
@@ -547,7 +528,6 @@ class AppConstants {
   static const double spacingMediumSmall = 12.0;
   static const double spacingMedium = 16.0;
   static const double spacingLarge = 24.0;
-  static const double spacingExtraLarge = 32.0;
 
   /// 根据总数和可见数推导列表展示状态
   static ListState resolveListState(int totalCount, int visibleCount) {
@@ -594,7 +574,6 @@ class AppConstants {
 
   /// UI 尺寸常量
   static const double defaultMenuWidth = 260.0;
-  static const double edgeThreshold = 48.0;
   static const double menuMinWidth = 140.0;
   static const double menuMaxWidth = 420.0;
   static const double menuPaddingAndIconSpace = 76.0;
@@ -627,7 +606,6 @@ class AppConstants {
 
   /// 通用对话框相关常量
   static const double dialogMaxWidth = 720.0;
-  static const double dialogMaxHeight = 640.0;
 
   /// 元数据编辑对话框尺寸约束
   /// 当窗口处于最小限制 900x760 时，配合左右各 24px 的 insetPadding（可用宽度 852px），
@@ -688,12 +666,8 @@ class AppConstants {
   static const double snackBarDefaultHorizontalMargin = spacingMedium;
   static const double snackBarDefaultBottomMargin = spacingMedium;
   static const double homeRenameSnackBarTargetWidth = 400.0;
-  static const double homeRenameSnackBarCenteringBreakpoint =
-      homeRenameSnackBarTargetWidth + snackBarDefaultHorizontalMargin * 2;
   static const double snackBarAdaptiveMinWidth = 180.0;
   static const double snackBarAdaptiveMaxWidth = homeRenameSnackBarTargetWidth;
-  static const double snackBarContentHorizontalPadding = 32.0;
-  static const double snackBarCloseIconReserveWidth = 40.0;
   static const double snackBarNarrowAvoidanceWidth = 1100.0;
   static const double snackBarBottomActionClearance = 64.0;
 
@@ -712,7 +686,6 @@ class AppConstants {
   static const double iconSizeMedium = 18.0;
   static const double iconSizeNotice = 20.0;
   static const double iconSizeDefault = 24.0;
-  static const double iconSizeLarge = 28.0;
   static const double iconSizeExtraLarge = 72.0;
   static const double iconSizeHuge = 80.0;
 

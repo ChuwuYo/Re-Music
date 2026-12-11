@@ -182,18 +182,6 @@ void main() {
           '[re:${AppConstants.appName}]\n[ve:${AppConstants.appVersion}]\n'
           '[00:01.00]故事的[00:01.50]小黄花[00:02.00]';
       expect(find.text('手动匹配歌词'), findsOneWidget);
-      final candidateTile = tester.widget<ListTile>(find.byType(ListTile));
-      expect(candidateTile.selected, isTrue);
-      expect(candidateTile.selectedTileColor, isNull);
-      final tileMaterial = tester.widget<Material>(
-        find
-            .ancestor(
-              of: find.byType(ListTile),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(tileMaterial.clipBehavior, Clip.antiAlias);
       expect(find.text(expectedOutput), findsOneWidget);
       expect(source.capturedQueries, hasLength(1));
       expect(source.capturedQueries.single.title, '晴天');

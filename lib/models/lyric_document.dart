@@ -289,17 +289,6 @@ class LyricDocument {
     );
   }
 
-  bool get hasTranslation => lines.any(
-    (line) =>
-        line.translationText != null && line.translationText!.trim().isNotEmpty,
-  );
-
-  bool get hasRomanization => lines.any(
-    (line) =>
-        line.romanizationText != null &&
-        line.romanizationText!.trim().isNotEmpty,
-  );
-
   LyricSyncType get syncType {
     final nonEmpty = lines.where((line) => !line.isEmpty);
     if (nonEmpty.isEmpty) return LyricSyncType.none;

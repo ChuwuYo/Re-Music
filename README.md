@@ -16,7 +16,7 @@
 
 ## Introduction
 
-**BragiMint** is a Windows desktop audio file management tool built with Flutter. It brings together metadata-based batch renaming, per-track tag and embedded cover management, on-demand single-track online metadata matching, multi-source lyrics retrieval and offline editing (with verbatim and translation support), and FFmpeg-powered audio downsampling/transcoding in one clean Material 3 interface.
+**BragiMint** is a Windows desktop audio file management tool built with Flutter. It brings together metadata-based batch renaming, per-track tag and embedded/sidecar cover management, on-demand single-track online metadata matching, multi-source lyrics retrieval and offline editing (with verbatim and translation support), and FFmpeg-powered audio downsampling/transcoding in one clean Material 3 interface.
 
 ## Preview
 
@@ -30,16 +30,12 @@
 ## Key Features
 
 *   **Batch Renaming**: Reads audio metadata with customizable naming templates (`{artist}`, `{albumArtist}`, `{title}`, `{album}`, `{track}`, `{index}`), multi-artist splitting, preferred separators, and artist count limits
-*   **Music Tag & Cover Management**: Edits track metadata per file (separate Track Artist and Album Artist, album, track/disc numbers, year, genre, BPM), manages embedded single-track covers (replace, export, quick JPEG compression, remove), and supports on-demand single-track online metadata & cover matching (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive)
+*   **Music Tag & Cover Management**: Edits track metadata per file (separate Track Artist and Album Artist, album, track/disc numbers, year, genre, BPM), manages embedded and sidecar covers (replace, export, quick JPEG compression, remove, sidecar naming options), and supports on-demand single-track online metadata & cover matching (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive)
 *   **Lyrics Workbench**: Concurrent multi-source matching, manual search/download, and per-source availability diagnostics (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, AMLL-TTML-DB, LRCLIB), verbatim/Enhanced/line LRC and TTML export, translation/romanization layouts, embedded or custom-folder sidecar saving, offline editing with offset shifting, and batch Embedded ↔ Sidecar conversion
 *   **Audio Transcoding**: FFprobe/FFmpeg-based downsampling and conversion to FLAC, WAV, ALAC (`.m4a`), or MP3 (`128–320 kbps`) with lossless presets (`48kHz/24bit`, `44.1kHz/24bit`, `44.1kHz/16bit`), smart skip rules, optional triangular dither, artwork/metadata preservation, concurrent queues, and task cancellation/retry
 *   **File Management**: Supports single-file picking and recursive folder scanning (global append or replace mode across all pages), per-item removal, plus list filtering and sorting
-*   **Personalization & Settings**: Built-in light, dark, and system themes with Material 3 hue tuning, English/Chinese localization, and categorized settings (General, Appearance, Tags & Rename, Transcode, Lyrics)
+*   **Personalization & Settings**: Built-in light, dark, and system themes with Material 3 hue tuning, custom system interface fonts, English/Chinese localization, and categorized settings (General, Appearance, Tags & Rename, Transcode, Lyrics)
 *   **Responsive Layout**: Left sidebar that auto-collapses on narrow windows
-
-## Constants Management
-
-All constants used in the application are centrally managed in `lib/constants.dart` for easy maintenance and consistency
 
 ## Supported Formats
 
@@ -112,14 +108,6 @@ flutter test
 flutter pub get
 flutter pub outdated
 flutter gen-l10n
-```
-
-#### Agent Skills
-
-The skills in `.agents/skills/` come from [flutter/agent-plugins](https://github.com/flutter/agent-plugins) (pinned in `skills-lock.json`). To update them:
-
-```bash
-npx skills update
 ```
 
 ### Build and Release

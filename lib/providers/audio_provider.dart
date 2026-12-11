@@ -387,11 +387,6 @@ class AudioProvider extends ChangeNotifier {
     setAllowedArtistSeparators(current);
   }
 
-  void setArtistSeparator(String separator) {
-    if (!AppConstants.isValidArtistSeparator(separator)) return;
-    setAllowedArtistSeparators([separator]);
-  }
-
   void setSingleFileAddMode(FileAddMode mode) {
     if (_singleFileAddMode == mode) return;
     _singleFileAddMode = mode;
@@ -697,10 +692,6 @@ class AudioProvider extends ChangeNotifier {
       query,
       enabledSources: enabledSources,
     );
-  }
-
-  Future<CoverImageData?> fetchOnlineCover(MetadataCandidate candidate) {
-    return _onlineMetadataRepository.fetchCandidateCover(candidate);
   }
 
   Future<CoverFetchResult> fetchOnlineCoverResult(MetadataCandidate candidate) {
