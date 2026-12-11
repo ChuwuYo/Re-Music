@@ -11,7 +11,6 @@ import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/qrc_decryptor.dart';
 
 http.Response _jsonResponse(Object body, {int statusCode = 200}) {
   return http.Response.bytes(
@@ -232,17 +231,18 @@ void main() {
     );
 
     test('decrypts QRC hex XML with translation and romanization', () async {
-      const qrcXml =
-          '<?xml version="1.0" encoding="utf-8"?>'
-          '<QrcInfos><LyricInfo><Lyric_1 LyricType="1" '
-          'LyricContent="[ti:晴天]&#10;[1000,1500]故事(1000,700)的(1700,800)"/>'
-          '</LyricInfo></QrcInfos>';
-      const transLrc = '[00:01.00]The story';
-      const romaLrc = '[00:01.00]gu shi de';
-
-      final origHex = QrcDecryptor.encryptToHex(qrcXml);
-      final transHex = QrcDecryptor.encryptToHex(transLrc);
-      final romaHex = QrcDecryptor.encryptToHex(romaLrc);
+      // Frozen QRC 3DES+zlib ciphertext vectors (not generated at test runtime)
+      // so symmetric encrypt/decrypt regressions cannot pass silently.
+      const origHex =
+          '0C8D67DD3E549974B64ED2680459F13881AA15D10DB4CC8324B86311D0D741BD'
+          '6AF5D8724F2B7571B2B2BF976BE395E454A23CCB367E464B537E1BE65E411DA3'
+          'F6E6B01AADCC5E634B317C352096EBBA70F5A10EC1921E534E31392BBB3B22E9'
+          'DB2E74318AEE7FFFF5934B0A9BD4C60C6DAF136646D6DC2B8DD947EADF8A3E4A'
+          '0FCD663C3BCA7B648FC09995D8A90073F7D94BB756BB206B';
+      const transHex =
+          '32DABB4C5E9846FA427FE9639A84AE564A378F73C2A4C436D322A259A008E155';
+      const romaHex =
+          '32DABB4C5E9846FAA76A9E7676C4E924F64B8F300A684C141EBC72323430CCE9';
 
       final xmlBody =
           '<!--\n<lyric>'
