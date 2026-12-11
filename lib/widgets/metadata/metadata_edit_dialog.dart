@@ -42,14 +42,12 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   bool _isCompressionExpanded = false;
   CoverCarrier _activeCarrier = CoverCarrier.embedded;
 
-  // Embedded cover draft state
   CoverImageData? _originalEmbeddedCover;
   CoverImageData? _draftEmbeddedCover;
   bool _embeddedDirty = false;
   CoverDraftState _embeddedDraftState = CoverDraftState.original;
   CoverCompressionResult? _embeddedCompressionResult;
 
-  // External sidecar cover draft state
   SidecarCoverInfo? _originalSidecarInfo;
   CoverImageData? _draftSidecarCover;
   bool _sidecarDirty = false;
@@ -59,10 +57,8 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   late int _compressionQuality;
   late int _compressionMaxDimension;
 
-  // Full-width title
   late final TextEditingController _titleController;
 
-  // Primary fields
   late final TextEditingController _trackArtistController;
   late final TextEditingController _albumArtistController;
   late final TextEditingController _albumController;
@@ -71,7 +67,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   late final TextEditingController _yearController;
   late final TextEditingController _genreController;
 
-  // Right column fields (comment & extended)
   late final TextEditingController _commentController;
   late final TextEditingController _discNumberController;
   late final TextEditingController _discTotalController;
@@ -632,7 +627,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Full-width Song Title Input
             OverflowTextField(
               controller: _titleController,
               label: l10n.metadataTitle,
@@ -643,7 +637,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Left Column: Primary Fields
                 Expanded(
                   child: MetadataPrimarySection(
                     trackArtistController: _trackArtistController,
@@ -658,7 +651,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
                 ),
                 const SizedBox(width: AppConstants.spacingLarge),
 
-                // Right Column: Comment & Extended Fields
                 Expanded(
                   child: MetadataExtendedSection(
                     commentController: _commentController,
@@ -801,7 +793,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header with Title, Filename and Close Button
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -840,7 +831,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
                 ),
                 const SizedBox(height: AppConstants.spacingMediumSmall),
 
-                // Smooth dual-tab switcher: Tags | Cover
                 CategoryTabBar<_MetadataDialogTab>(
                   items: tabItems,
                   selectedValue: _selectedTab,
@@ -883,7 +873,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
                 ),
                 const SizedBox(height: AppConstants.spacingMedium),
 
-                // Footer Action Buttons
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [

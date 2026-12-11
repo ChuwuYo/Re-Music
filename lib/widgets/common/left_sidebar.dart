@@ -71,7 +71,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── 折叠/展开按钮 ──────────────────────────────────
                   _SidebarItem(
                     icon: expanded ? Icons.menu_open : Icons.menu,
                     label: expanded ? l10n.sidebarCollapse : l10n.sidebarExpand,
@@ -86,7 +85,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
 
                   const Divider(height: 1, indent: 8, endIndent: 8),
 
-                  // ── 主页按钮 ───────────────────────────────────
                   _SidebarItem(
                     icon: currentPage == AppPage.home
                         ? Icons.home
@@ -125,7 +123,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
 
                   const Divider(height: 1, indent: 8, endIndent: 8),
 
-                  // ── 设置按钮 ───────────────────────────────────
                   _SidebarItem(
                     icon: currentPage == AppPage.settings
                         ? Icons.settings
@@ -138,7 +135,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
                         .navigateTo(AppPage.settings),
                   ),
 
-                  // ── 语言菜单 ───────────────────────────────────────
                   _SidebarMenuAnchor(
                     icon: Icons.language,
                     label: l10n.language,
@@ -176,7 +172,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
                     ],
                   ),
 
-                  // ── 主题模式切换 ───────────────────────────────────
                   _SidebarItem(
                     icon: switch (themeController.themeMode) {
                       ThemeMode.light => Icons.light_mode,
@@ -193,7 +188,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
                         context.read<ThemeController>().toggleThemeMode(),
                   ),
 
-                  // ── 清空列表 ───────────────────────────────────────
                   Consumer3<AudioProvider, TranscodeProvider, LyricsProvider>(
                     builder:
                         (
@@ -247,10 +241,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// 私有辅助 Widget
-// ---------------------------------------------------------------------------
 
 /// 普通可点击侧边栏项，支持可选 Badge 点标记。
 class _SidebarItem extends StatelessWidget {

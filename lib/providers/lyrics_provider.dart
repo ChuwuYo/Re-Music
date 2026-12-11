@@ -63,7 +63,6 @@ class LyricsProvider with ChangeNotifier {
     caseSensitive: false,
   );
 
-  // ── 持久化设置 ────────────────────────────────────────────────────────
   LyricSaveTarget _saveTarget = AppConstants.defaultLyricSaveTarget;
   String? _sidecarDirectory;
   LyricOutputFormat _outputFormat = AppConstants.defaultLyricOutputFormat;
@@ -83,7 +82,6 @@ class LyricsProvider with ChangeNotifier {
   String _sortCriteria = AppConstants.defaultLyricSortCriteria;
   bool _sortAscending = AppConstants.defaultSortAscending;
 
-  // ── 运行时状态（不持久化） ────────────────────────────────────────────
   final List<LyricTaskItem> _items = [];
   List<LyricTaskItem>? _cachedDisplayItems;
   bool _isBusy = false;
@@ -154,7 +152,6 @@ class LyricsProvider with ChangeNotifier {
   ListState get listState =>
       AppConstants.resolveListState(_items.length, displayItems.length);
 
-  // ── 设置修改器 ────────────────────────────────────────────────────────
   void setSaveTarget(LyricSaveTarget target) {
     if (_saveTarget == target) return;
     _saveTarget = target;
@@ -322,7 +319,6 @@ class LyricsProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  // ── 列表管理 ──────────────────────────────────────────────────────────
   Future<void> addFiles(
     List<String> paths, {
     bool replace = false,
@@ -431,7 +427,6 @@ class LyricsProvider with ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  // ── 批量匹配与保存 ────────────────────────────────────────────────────
   Future<LyricBatchSummary> startBatchFetch() async {
     if (!canStart || _disposed) {
       return const LyricBatchSummary(
@@ -639,7 +634,6 @@ class LyricsProvider with ChangeNotifier {
     };
   }
 
-  // ── 单曲手动搜词、预览与应用 ──────────────────────────────────────────
   Future<List<LyricMatchResult>> searchCandidatesForItem(
     LyricTaskItem item, {
     String? customKeyword,
@@ -765,7 +759,6 @@ class LyricsProvider with ChangeNotifier {
     }
   }
 
-  // ── 本地歌词查看、离线编辑、时间偏移与内嵌↔外挂互转 ───────────────────
   Future<LocalLyricInspection> inspectItemLyrics(String filePath) {
     return _ioService.inspectLocalLyrics(
       filePath,

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// 应用常量定义
-/// 集中管理项目中的所有常量，提高代码可维护性
 class AppConstants {
   AppConstants._();
 

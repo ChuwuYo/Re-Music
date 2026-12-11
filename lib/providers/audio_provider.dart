@@ -543,7 +543,6 @@ class AudioProvider extends ChangeNotifier {
       if (metadata != null) {
         file.metadata = metadata;
       } else {
-        // Fallback if re-read fails
         final currentMetadata =
             file.metadata ?? AudioMetadata(file: File(file.path));
         currentMetadata.title = _normalizeText(title);

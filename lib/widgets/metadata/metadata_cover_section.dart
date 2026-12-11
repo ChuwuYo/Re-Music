@@ -213,7 +213,6 @@ class MetadataCoverSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Carrier switcher: Embedded Cover | External Cover
         Wrap(
           spacing: AppConstants.spacingSmall,
           runSpacing: AppConstants.spacingExtraSmall,
@@ -240,7 +239,6 @@ class MetadataCoverSection extends StatelessWidget {
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
 
-        // Status pill + optional undo
         SizedBox(
           width: double.infinity,
           child: Wrap(
@@ -264,7 +262,6 @@ class MetadataCoverSection extends StatelessWidget {
         ),
         const SizedBox(height: AppConstants.spacingSmall),
 
-        // Folder-shared sidecar warning notice
         if (isSidecar && isSidecarFolderShared) ...[
           Container(
             width: double.infinity,
@@ -304,7 +301,6 @@ class MetadataCoverSection extends StatelessWidget {
           const SizedBox(height: AppConstants.spacingSmall),
         ],
 
-        // Cover technical info card
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(AppConstants.spacingMediumSmall),
@@ -343,7 +339,6 @@ class MetadataCoverSection extends StatelessWidget {
           ),
         ),
 
-        // Compression comparison banner
         if (lastCompressionResult != null &&
             draftState == CoverDraftState.compressed &&
             cover != null) ...[
@@ -353,8 +348,6 @@ class MetadataCoverSection extends StatelessWidget {
 
         const SizedBox(height: AppConstants.spacingMedium),
 
-        // Core actions: Replace, Compress (toggles options), Export, Remove,
-        // plus contextual cross-carrier sync.
         Wrap(
           spacing: AppConstants.spacingSmall,
           runSpacing: AppConstants.spacingSmall,

@@ -134,7 +134,6 @@ class LyricsIoService {
   ) async {
     final bytes = await file.readAsBytes();
     if (bytes.length >= 2) {
-      // UTF-16 LE BOM
       if (bytes[0] == 0xFF && bytes[1] == 0xFE) {
         final hasOddTrailingByte = (bytes.length - 2).isOdd;
         final units = <int>[];
@@ -147,7 +146,6 @@ class LyricsIoService {
           hasDecodingWarning: hasOddTrailingByte || text.contains('\uFFFD'),
         );
       }
-      // UTF-16 BE BOM
       if (bytes[0] == 0xFE && bytes[1] == 0xFF) {
         final hasOddTrailingByte = (bytes.length - 2).isOdd;
         final units = <int>[];
