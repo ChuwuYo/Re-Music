@@ -48,6 +48,7 @@
     *   Verbatim/Enhanced/line LRC and TTML export, with translation/romanization layouts
     *   Embedded or custom-folder sidecar saving, offline editing with offset shifting, and batch Embedded ↔ Sidecar conversion
 *   **Audio Transcoding**: FFprobe/FFmpeg-based downsampling-only conversion (no upsampling) to FLAC, WAV, ALAC (`.m4a`), or MP3 (`128–320 kbps`) with lossless presets (`48kHz/24bit`, `44.1kHz/24bit`, `44.1kHz/16bit`), smart skip rules, optional triangular dither, artwork/metadata preservation, concurrent queues, and task cancellation/retry
+
 ## Supported Formats
 
 **BragiMint** supports various common audio file formats:

@@ -449,26 +449,34 @@ class LyricSourceHelpers {
     final completer = Completer<Uint8List?>();
     final builder = BytesBuilder(copy: false);
     var total = 0;
-    late final StreamSubscription<List<int>> sub;
-    late final Timer timer;
+    StreamSubscription<List<int>>? sub;
+    Timer? timer;
 
     void finishValue(Uint8List? value) {
       if (completer.isCompleted) return;
-      timer.cancel();
+      timer?.cancel();
       completer.complete(value);
     }
 
     void finishError(Object error, StackTrace stack) {
       if (completer.isCompleted) return;
-      timer.cancel();
+      timer?.cancel();
       completer.completeError(error, stack);
     }
+
+    timer = Timer(timeout, () {
+      unawaited(sub?.cancel());
+      finishError(
+        TimeoutException(timeoutMessage, timeout),
+        StackTrace.current,
+      );
+    });
 
     sub = stream.listen(
       (chunk) {
         total += chunk.length;
         if (total > maxBytes) {
-          unawaited(sub.cancel());
+          unawaited(sub?.cancel());
           finishValue(null);
           return;
         }
@@ -478,14 +486,9 @@ class LyricSourceHelpers {
       onDone: () => finishValue(builder.takeBytes()),
       cancelOnError: true,
     );
-
-    timer = Timer(timeout, () {
+    if (completer.isCompleted) {
       unawaited(sub.cancel());
-      finishError(
-        TimeoutException(timeoutMessage, timeout),
-        StackTrace.current,
-      );
-    });
+    }
 
     return completer.future;
   }
