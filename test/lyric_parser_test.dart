@@ -188,6 +188,52 @@ void main() {
       expect(line.syllables.last.text, 'zong ');
     });
 
+    test(
+      'expands multiple leading timestamps on bracket-verbatim and enhanced LRC',
+      () {
+        final verbatim = parse('[00:10.00][01:10.00]Hel[00:10.40]lo[00:10.90]');
+        expect(verbatim.lines, hasLength(2));
+        expect(verbatim.lines[0].startMs, 10000);
+        expect(verbatim.lines[0].endMs, 10900);
+        expect(verbatim.lines[0].syllables.map((s) => s.startMs), [
+          10000,
+          10400,
+        ]);
+        expect(verbatim.lines[0].syllables.map((s) => s.endMs), [10400, 10900]);
+        expect(verbatim.lines[1].startMs, 70000);
+        expect(verbatim.lines[1].endMs, 70900);
+        expect(verbatim.lines[1].syllables.map((s) => s.startMs), [
+          70000,
+          70400,
+        ]);
+        expect(verbatim.lines[1].syllables.map((s) => s.endMs), [70400, 70900]);
+
+        final enhanced = parse('[00:10.00][01:10.00]Hel<00:10.40>lo<00:10.90>');
+        expect(enhanced.lines, hasLength(2));
+        expect(enhanced.lines[1].startMs, 70000);
+        expect(enhanced.lines[1].endMs, 70900);
+        expect(enhanced.lines[1].syllables.map((s) => s.startMs), [
+          70000,
+          70400,
+        ]);
+
+        final reverseOrder = parse(
+          '[01:10.00][00:00.20]Hel[01:10.40]lo[01:10.90]',
+        );
+        expect(reverseOrder.lines, hasLength(2));
+        expect(reverseOrder.lines[0].startMs, 200);
+        expect(reverseOrder.lines[0].syllables.map((s) => s.startMs), [
+          200,
+          600,
+        ]);
+
+        final leadingSpace = parse('[00:10.00] [00:10.40]Hel[00:10.90]');
+        expect(leadingSpace.lines.single.originalText, 'Hel');
+        expect(leadingSpace.lines.single.syllables, hasLength(1));
+        expect(leadingSpace.lines.single.syllables.single.startMs, 10400);
+      },
+    );
+
     test('parses enhanced LRC with and without first angle timestamp', () {
       final withAngle = parse(
         '[00:12.00]<00:12.00>Hel<00:12.40>lo<00:12.90>',
