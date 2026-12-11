@@ -514,6 +514,30 @@ void main() {
     });
 
     test(
+      'iTunes preserves slash band names like AC/DC without splitting',
+      () async {
+        final source = ItunesMetadataSource(
+          client: MockClient(
+            (_) async => _json({
+              'results': [
+                {
+                  'trackId': 405,
+                  'trackName': 'Back in Black',
+                  'artistName': 'AC/DC',
+                  'collectionName': 'Back in Black',
+                },
+              ],
+            }),
+          ),
+        );
+        addTearDown(source.close);
+
+        final candidate = (await source.search(_searchQuery)).single;
+        expect(candidate.artists, ['AC/DC']);
+      },
+    );
+
+    test(
       'Deezer prefers contributors and cover_xl with cover_big fallback',
       () async {
         final source = DeezerMetadataSource(
@@ -552,27 +576,51 @@ void main() {
       },
     );
 
-    test('Deezer throws on a HTTP 200 quota error', () async {
-      final source = DeezerMetadataSource(
-        client: MockClient(
-          (_) async => _json({
-            'error': {'type': 'QuotaException', 'code': 4},
-          }),
-        ),
-      );
-      addTearDown(source.close);
-
-      await expectLater(
-        source.search(_searchQuery),
-        throwsA(
-          isA<http.ClientException>().having(
-            (error) => error.message,
-            'message',
-            contains('QuotaException'),
+    test(
+      'Deezer maps HTTP 200 quota error (code 4) to retryable 429',
+      () async {
+        final source = DeezerMetadataSource(
+          client: MockClient(
+            (_) async => _json({
+              'error': {'type': 'QuotaException', 'code': 4},
+            }),
           ),
-        ),
-      );
-    });
+        );
+        addTearDown(source.close);
+
+        await expectLater(
+          source.search(_searchQuery),
+          throwsA(
+            isA<MetadataSourceHttpException>()
+                .having((error) => error.statusCode, 'statusCode', 429)
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('QuotaException'),
+                ),
+          ),
+        );
+
+        final nonQuotaSource = DeezerMetadataSource(
+          client: MockClient(
+            (_) async => _json({
+              'error': {'type': 'DataException', 'code': 800},
+            }),
+          ),
+        );
+        addTearDown(nonQuotaSource.close);
+        await expectLater(
+          nonQuotaSource.search(_searchQuery),
+          throwsA(
+            isA<MetadataSourceHttpException>().having(
+              (error) => error.statusCode,
+              'statusCode',
+              200,
+            ),
+          ),
+        );
+      },
+    );
 
     test(
       'MusicBrainz escapes Lucene, sends User-Agent, selects official album',

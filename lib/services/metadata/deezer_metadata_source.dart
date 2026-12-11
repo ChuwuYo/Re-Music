@@ -45,11 +45,16 @@ class DeezerMetadataSource extends MetadataSource {
       utf8.decode(response.bodyBytes, allowMalformed: true),
     );
     if (decoded is! Map<String, dynamic>) return const [];
-    if (decoded['error'] != null) {
+    final error = decoded['error'];
+    if (error != null) {
+      final isQuotaError =
+          error is Map<String, dynamic> &&
+          (error['code'] == 4 || error['type'] == 'QuotaException');
       throw MetadataSourceHttpException(
-        response.statusCode,
-        'Deezer API error: ${decoded['error']}',
+        isQuotaError ? 429 : response.statusCode,
+        'Deezer API error: $error',
         uri,
+        response.headers['retry-after'],
       );
     }
     final data = decoded['data'];

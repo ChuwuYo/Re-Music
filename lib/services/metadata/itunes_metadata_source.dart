@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
-import 'package:bragimint/services/artist_name_service.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
 
 /// Single-track metadata search backed by the iTunes Search API.
@@ -65,12 +64,7 @@ class ItunesMetadataSource extends MetadataSource {
       if (title == null) continue;
 
       final rawArtist = _nonEmpty(item['artistName']);
-      final artists = rawArtist == null
-          ? const <String>[]
-          : ArtistNameService.splitArtists(
-              rawArtist,
-              delimiters: AppConstants.defaultArtistSplitDelimiters,
-            );
+      final artists = rawArtist == null ? const <String>[] : [rawArtist];
       final duration = item['trackTimeMillis'];
       final originalCover = _toHttps(
         _nonEmpty(item['artworkUrl100']) ?? _nonEmpty(item['artworkUrl60']),
