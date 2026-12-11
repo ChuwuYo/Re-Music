@@ -49,6 +49,7 @@ class AppConstants {
     LyricSourceId.lrclib,
   ];
   static const Duration lyricRequestTimeout = Duration(seconds: 10);
+  static const int lyricTextMaxBytes = 4 * 1024 * 1024;
   static const int lyricSearchLimit = 10;
   static const int lyricBatchConcurrency = 3;
   static const int lyricMaxAutoFetchAttempts = 8;
@@ -84,6 +85,9 @@ class AppConstants {
   static const String qianqianTrackLinkEndpoint =
       'https://music.91q.com/v1/song/tracklink';
   static const String qianqianAppId = '16073360';
+
+  /// Qianqian Music public client-side web/app MD5 signing salt (not a private
+  /// credential or user secret).
   static const String qianqianSignSecret =
       '0b50b02fd0d73a9c4c8c3a781c30845f'; // ggignore
   static const String qianqianReferer = 'https://music.91q.com/player';

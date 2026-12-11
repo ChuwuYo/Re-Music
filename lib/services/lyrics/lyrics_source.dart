@@ -316,10 +316,16 @@ class LyricSourceHelpers {
         ),
       );
     }
-    return (
-      json: decoded is Map<String, dynamic> ? decoded : null,
-      issue: null,
-    );
+    if (decoded is! Map<String, dynamic>) {
+      return (
+        json: null,
+        issue: LyricSourceIssue(
+          state: LyricSourceHealthState.parseError,
+          message: '$sourceLabel search returned non-object JSON',
+        ),
+      );
+    }
+    return (json: decoded, issue: null);
   }
 
   static Uri? trustedHttpUri(
@@ -353,6 +359,7 @@ class LyricSourceHelpers {
     required Duration timeout,
     required String sourceLabel,
     int maxRedirects = AppConstants.metadataCoverMaxRedirects,
+    int maxBytes = AppConstants.lyricTextMaxBytes,
   }) async {
     final initial = trustedHttpUri(
       initialUri.toString(),
@@ -403,12 +410,23 @@ class LyricSourceHelpers {
           retryAfter,
         );
       }
+      if (response.contentLength != null &&
+          response.contentLength! > maxBytes) {
+        await _cancelStream(response.stream);
+        return null;
+      }
       final bodyRemaining = deadline.difference(DateTime.now());
       if (bodyRemaining <= Duration.zero) {
         await _cancelStream(response.stream);
         throw TimeoutException('$sourceLabel lyric read timed out', timeout);
       }
-      final bytes = await _collectBytes(response.stream).timeout(bodyRemaining);
+      final bytes = await _collectBytes(
+        response.stream,
+        maxBytes: maxBytes,
+        timeout: bodyRemaining,
+        timeoutMessage: '$sourceLabel lyric read timed out',
+      );
+      if (bytes == null) return null;
       return utf8.decode(bytes, allowMalformed: true);
     }
     return null;
@@ -422,12 +440,54 @@ class LyricSourceHelpers {
     }
   }
 
-  static Future<Uint8List> _collectBytes(http.ByteStream stream) async {
+  static Future<Uint8List?> _collectBytes(
+    http.ByteStream stream, {
+    required int maxBytes,
+    required Duration timeout,
+    required String timeoutMessage,
+  }) async {
+    final completer = Completer<Uint8List?>();
     final builder = BytesBuilder(copy: false);
-    await for (final chunk in stream) {
-      builder.add(chunk);
+    var total = 0;
+    late final StreamSubscription<List<int>> sub;
+    late final Timer timer;
+
+    void finishValue(Uint8List? value) {
+      if (completer.isCompleted) return;
+      timer.cancel();
+      completer.complete(value);
     }
-    return builder.takeBytes();
+
+    void finishError(Object error, StackTrace stack) {
+      if (completer.isCompleted) return;
+      timer.cancel();
+      completer.completeError(error, stack);
+    }
+
+    sub = stream.listen(
+      (chunk) {
+        total += chunk.length;
+        if (total > maxBytes) {
+          unawaited(sub.cancel());
+          finishValue(null);
+          return;
+        }
+        builder.add(chunk);
+      },
+      onError: finishError,
+      onDone: () => finishValue(builder.takeBytes()),
+      cancelOnError: true,
+    );
+
+    timer = Timer(timeout, () {
+      unawaited(sub.cancel());
+      finishError(
+        TimeoutException(timeoutMessage, timeout),
+        StackTrace.current,
+      );
+    });
+
+    return completer.future;
   }
 
   static String resolveHttpsUrl(String raw, {Uri? baseUri}) {
