@@ -54,10 +54,6 @@ class MetadataService {
   static const int _flacMaxMetadataBlocks = 256;
   static int _flacRepairTempCounter = 0;
 
-  /// Reads existing tags as the read-modify-write step before a tag write.
-  /// If reading fails on a FLAC file with a corrupted `last_metadata_block`
-  /// flag, repairs the flag once and retries. Pure read-only paths should call
-  /// `AudioTags.read` directly to avoid mutating files on disk.
   static Future<bool> _tryRepairFlacForRetry(
     String filePath, {
     Future<bool> Function(String path)? repairer,
@@ -70,6 +66,10 @@ class MetadataService {
     }
   }
 
+  /// Reads existing tags as the read-modify-write step before a tag write.
+  /// If reading fails on a FLAC file with a corrupted `last_metadata_block`
+  /// flag, repairs the flag once and retries. Pure read-only paths should call
+  /// `AudioTags.read` directly to avoid mutating files on disk.
   static Future<at.Tag?> readTagForWrite(
     String filePath, {
     @visibleForTesting Future<at.Tag?> Function(String path)? reader,
