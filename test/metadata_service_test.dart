@@ -3,12 +3,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:audiotags/audiotags.dart' as at;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/audio_file.dart';
-import 'package:remusic/services/artist_name_service.dart';
-import 'package:remusic/services/metadata_service.dart';
-import 'package:remusic/services/mp3_artist_tag_parser.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/audio_file.dart';
+import 'package:bragimint/services/artist_name_service.dart';
+import 'package:bragimint/services/metadata_service.dart';
+import 'package:bragimint/services/mp3_artist_tag_parser.dart';
 
 void main() {
   group('Artist semantics', () {
@@ -568,7 +569,7 @@ void main() {
   test(
     'Mp3ArtistTagParser skips ID3v2.3 extended header with 4-byte size adjustment',
     () async {
-      final dir = await Directory.systemTemp.createTemp('remusic_id3_ext_');
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_id3_ext_');
       try {
         final file = File('${dir.path}/test.mp3');
         final builder = BytesBuilder();
@@ -619,7 +620,7 @@ void main() {
   test('parseVorbisCommentBlock keeps multi-value artist and album artist', () {
     Uint8List block(List<String> comments) {
       final bytes = BytesBuilder();
-      final vendor = utf8.encode('ReMusic');
+      final vendor = utf8.encode('BragiMint');
       bytes.add([vendor.length, 0, 0, 0]);
       bytes.add(vendor);
       bytes.add([comments.length, 0, 0, 0]);
@@ -653,7 +654,7 @@ void main() {
     'parseVorbisCommentBlock handles invalid UTF-8 gracefully without dropping all artists',
     () {
       final bytes = BytesBuilder();
-      final vendor = utf8.encode('ReMusic');
+      final vendor = utf8.encode('BragiMint');
       bytes.add([vendor.length, 0, 0, 0]);
       bytes.add(vendor);
       bytes.add([2, 0, 0, 0]); // 2 comments
@@ -692,4 +693,287 @@ void main() {
       expect(parsed['trackArtist']?.length, 2);
     },
   );
+
+  group('MetadataService.repairFlacLastMetadataBlockFlag', () {
+    Uint8List buildFlac({
+      required List<({int type, bool isLast, List<int> payload})> blocks,
+      List<int> audioFrames = const [0xFF, 0xF8, 0x59, 0x18, 0x00, 0x6B],
+      List<int> prefix = const [],
+    }) {
+      final builder = BytesBuilder()
+        ..add(prefix)
+        ..add(utf8.encode('fLaC'));
+      for (final block in blocks) {
+        final headerByte = (block.isLast ? 0x80 : 0x00) | (block.type & 0x7F);
+        final len = block.payload.length;
+        builder
+          ..add([headerByte, (len >> 16) & 0xFF, (len >> 8) & 0xFF, len & 0xFF])
+          ..add(block.payload);
+      }
+      builder.add(audioFrames);
+      return builder.toBytes();
+    }
+
+    test(
+      'sets missing isLast bit on final metadata block before audio sync',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-fix-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/broken.flac');
+        final streamInfo = List<int>.filled(34, 0);
+        final padding = List<int>.filled(16, 0);
+        final audio = [0xFF, 0xF8, 0x59, 0x18, 0x00, 0x6B, 0x4E, 0x00];
+        final original = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: streamInfo),
+            (type: 1, isLast: false, payload: padding),
+          ],
+          audioFrames: audio,
+        );
+        await file.writeAsBytes(original, flush: true);
+
+        final repaired = await MetadataService.repairFlacLastMetadataBlockFlag(
+          file.path,
+        );
+        expect(repaired, isTrue);
+
+        final after = await file.readAsBytes();
+        expect(after.length, original.length);
+        // Block 0 (offset 4) stays isLast=false; Block 1 (offset 4+4+34=42) becomes 0x81.
+        expect(after[4], 0x00);
+        expect(after[42], 0x81);
+        // Audio bytes remain bit-identical.
+        expect(after.sublist(after.length - audio.length), audio);
+
+        // Idempotent on second call.
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(file.path),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'clears premature isLast bit when valid blocks continue to audio sync',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-premature-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/premature.flac');
+        final bytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: true, payload: List<int>.filled(34, 0)),
+            (type: 1, isLast: false, payload: List<int>.filled(12, 0)),
+          ],
+          audioFrames: const [0xFF, 0xF9, 0x10, 0x20],
+        );
+        await file.writeAsBytes(bytes, flush: true);
+
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(file.path),
+          isTrue,
+        );
+        final after = await file.readAsBytes();
+        expect(after[4], 0x00);
+        expect(after[42], 0x81);
+      },
+    );
+
+    test(
+      'handles ID3v2-prefixed FLAC and leaves valid or non-FLAC files untouched',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-id3-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+
+        final id3Prefix = [
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x04,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        ];
+        final prefixedFile = File('${tempDir.path}/id3_prefixed.flac');
+        await prefixedFile.writeAsBytes(
+          buildFlac(
+            prefix: id3Prefix,
+            blocks: [
+              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 1, isLast: false, payload: List<int>.filled(8, 0)),
+            ],
+          ),
+          flush: true,
+        );
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(
+            prefixedFile.path,
+          ),
+          isTrue,
+        );
+        final repairedBytes = await prefixedFile.readAsBytes();
+        expect(repairedBytes[id3Prefix.length + 4 + 4 + 34], 0x81);
+
+        final validFile = File('${tempDir.path}/valid.flac');
+        await validFile.writeAsBytes(
+          buildFlac(
+            blocks: [(type: 0, isLast: true, payload: List<int>.filled(34, 0))],
+          ),
+          flush: true,
+        );
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(validFile.path),
+          isFalse,
+        );
+
+        final mp3File = File('${tempDir.path}/audio.mp3');
+        await mp3File.writeAsBytes(const [
+          0xFF,
+          0xFB,
+          0x90,
+          0x64,
+          0x00,
+        ], flush: true);
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(mp3File.path),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag auto-repair corrupted FLAC isLast flag and retry',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-retry-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/broken_seektable.flac');
+        // Matches STREAMINFO + SEEKTABLE + PADDING (isLast=false) before audio sync.
+        final brokenBytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+            (type: 3, isLast: false, payload: List<int>.filled(18, 0)),
+            (type: 1, isLast: false, payload: List<int>.filled(16, 0)),
+          ],
+        );
+        await file.writeAsBytes(brokenBytes, flush: true);
+
+        var readCalls = 0;
+        final tag = await MetadataService.readTagForWrite(
+          file.path,
+          reader: (path) async {
+            readCalls++;
+            final bytes = await File(path).readAsBytes();
+            final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+            if ((bytes[paddingHeaderOffset] & 0x80) == 0) {
+              throw StateError('Simulated lofty EOF on broken isLast flag');
+            }
+            return at.Tag(title: 'Repaired', pictures: const []);
+          },
+        );
+        expect(readCalls, 2);
+        expect(tag?.title, 'Repaired');
+
+        // Corrupt again, then verify writeTag repairs before retrying and after writing.
+        await file.writeAsBytes(brokenBytes, flush: true);
+        var writeCalls = 0;
+        await MetadataService.writeTag(
+          file.path,
+          at.Tag(title: 'Updated', pictures: const []),
+          writer: (path, tag) async {
+            writeCalls++;
+            final bytes = await File(path).readAsBytes();
+            final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+            if ((bytes[paddingHeaderOffset] & 0x80) == 0) {
+              throw StateError('Simulated lofty EOF before write');
+            }
+            // Simulate lofty clearing isLast again during write.
+            bytes[paddingHeaderOffset] = bytes[paddingHeaderOffset] & 0x7F;
+            await File(path).writeAsBytes(bytes, flush: true);
+          },
+        );
+        expect(writeCalls, 2);
+        final finalBytes = await file.readAsBytes();
+        final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+        expect(finalBytes[paddingHeaderOffset], 0x81);
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag rethrow when file cannot be repaired',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-unrepairable-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final mp3File = File('${tempDir.path}/audio.mp3');
+        await mp3File.writeAsBytes(const [0xFF, 0xFB, 0x90, 0x64], flush: true);
+
+        await expectLater(
+          MetadataService.readTagForWrite(
+            mp3File.path,
+            reader: (_) => throw StateError('read failed'),
+          ),
+          throwsStateError,
+        );
+        await expectLater(
+          MetadataService.writeTag(
+            mp3File.path,
+            at.Tag(title: 'X', pictures: const []),
+            writer: (_, _) => throw StateError('write failed'),
+          ),
+          throwsStateError,
+        );
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag preserve original error when repair throws',
+      () async {
+        await expectLater(
+          MetadataService.readTagForWrite(
+            'dummy.flac',
+            reader: (_) => throw const FormatException('original read error'),
+            repairer: (_) => throw StateError('repair boom'),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'original read error',
+            ),
+          ),
+        );
+        await expectLater(
+          MetadataService.writeTag(
+            'dummy.flac',
+            at.Tag(title: 'X', pictures: const []),
+            writer: (_, _) =>
+                throw const FormatException('original write error'),
+            repairer: (_) => throw StateError('repair boom'),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'original write error',
+            ),
+          ),
+        );
+      },
+    );
+  });
 }

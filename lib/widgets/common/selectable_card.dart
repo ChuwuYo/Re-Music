@@ -7,7 +7,7 @@ class SelectableCard extends StatelessWidget {
   final bool isActive;
   final String? hint;
   final EdgeInsetsGeometry padding;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Widget child;
 
   const SelectableCard({
@@ -16,13 +16,14 @@ class SelectableCard extends StatelessWidget {
     this.isActive = false,
     this.hint,
     this.padding = const EdgeInsets.all(AppConstants.spacingMediumSmall),
-    required this.onTap,
+    this.onTap,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isLockedSelected = onTap == null && isSelected;
 
     return Material(
       color: Colors.transparent,
@@ -31,7 +32,8 @@ class SelectableCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
         child: Semantics(
           selected: isSelected,
-          button: true,
+          button: onTap != null,
+          enabled: onTap != null,
           hint: hint,
           // 描边走 foreground：视觉上加宽，但不参与尺寸计算，避免选中态挤动布局。
           child: DecoratedBox(
@@ -41,14 +43,24 @@ class SelectableCard extends StatelessWidget {
                 AppConstants.borderRadiusMedium,
               ),
               border: Border.all(
-                color: isSelected ? scheme.primary : scheme.outlineVariant,
-                width: isActive ? 2 : 1,
+                color: isLockedSelected
+                    ? scheme.outlineVariant
+                    : isSelected
+                    ? scheme.primary
+                    : scheme.outlineVariant,
+                width: isLockedSelected
+                    ? 1
+                    : isActive
+                    ? 2
+                    : 1,
               ),
             ),
             child: Ink(
               padding: padding,
               decoration: BoxDecoration(
-                color: isSelected
+                color: isLockedSelected
+                    ? scheme.surfaceContainerHighest.withValues(alpha: 0.45)
+                    : isSelected
                     ? scheme.primary.withValues(alpha: isActive ? 0.22 : 0.12)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(

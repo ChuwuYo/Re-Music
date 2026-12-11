@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/transcode_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../common/floating_panel_surface.dart';
 import '../common/floating_progress_panel.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 
 class TranscodeBottomPanel extends StatelessWidget {
   const TranscodeBottomPanel({super.key});
@@ -15,20 +15,32 @@ class TranscodeBottomPanel extends StatelessWidget {
     BuildContext context,
     TranscodeProvider provider,
   ) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     try {
-      final count = await provider.startTranscoding();
+      final summary = await provider.startTranscoding();
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context)!;
-      ReMusicSnackBar.showFloating(
+      final message = summary.outputDirectoryMissing
+          ? l10n.transcodeOutputDirectoryMissing
+          : summary.cancelled
+          ? l10n.transcodeCancelled(summary.succeeded, summary.failed)
+          : summary.failed > 0
+          ? l10n.transcodeCompletedWithFailures(
+              summary.succeeded,
+              summary.failed,
+            )
+          : l10n.transcodeCompleted(summary.succeeded);
+      BragiMintSnackBar.showFloating(
         context,
-        message: l10n.transcodeCompleted(count),
+        message: message,
         adaptiveHorizontalMargin: true,
       );
     } catch (error) {
       if (!context.mounted) return;
-      ReMusicSnackBar.showFloating(
+      final l10n = AppLocalizations.of(context)!;
+      BragiMintSnackBar.showFloating(
         context,
-        message: '$error',
+        message: ErrorMessageMapper.format(error, l10n),
         adaptiveHorizontalMargin: true,
       );
     }
@@ -41,35 +53,22 @@ class TranscodeBottomPanel extends StatelessWidget {
       builder: (context, provider, child) {
         if (provider.isBusy) {
           return FloatingProgressPanel(
-            label: l10n.transcodeProgress((provider.progress * 100).round()),
+            label: provider.isCancelling
+                ? l10n.transcodeCancelling
+                : l10n.transcodeProgress((provider.progress * 100).round()),
             progress: provider.progress <= 0 ? null : provider.progress,
+            onCancel: provider.canCancel ? provider.cancelTranscode : null,
+            cancelTooltip: l10n.cancel,
           );
         }
 
-        return FloatingPanelSurface(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMedium,
-              vertical: AppConstants.spacingMediumSmall,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n.transcodeTotalFiles(provider.totalFilesCount),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(width: AppConstants.spacingMedium),
-                FilledButton.icon(
-                  onPressed: provider.canStart
-                      ? () => _handleTranscode(context, provider)
-                      : null,
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(l10n.transcodeStart),
-                ),
-              ],
-            ),
-          ),
+        return FloatingActionPanel(
+          countLabel: l10n.transcodeTotalFiles(provider.totalFilesCount),
+          actionIcon: Icons.play_arrow,
+          actionLabel: l10n.transcodeStart,
+          onPressed: provider.canStart
+              ? () => _handleTranscode(context, provider)
+              : null,
         );
       },
     );

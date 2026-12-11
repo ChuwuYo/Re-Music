@@ -68,7 +68,7 @@ class _ThemeColorSelectorState extends State<ThemeColorSelector> {
   }
 
   void _onHueFocusChanged() {
-    if (_hueFocusNode.hasFocus || !mounted) return;
+    if (_isDragging || _hueFocusNode.hasFocus || !mounted) return;
     final currentHue = ThemeColorService.normalizeHue(
       _themeController.themeHue,
     );
@@ -154,7 +154,10 @@ class _ThemeColorSelectorState extends State<ThemeColorSelector> {
                     controller: _hueController,
                     focusNode: _hueFocusNode,
                     keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ],
                     textInputAction: TextInputAction.done,
                     textAlign: TextAlign.center,
                     textAlignVertical: TextAlignVertical.center,
@@ -254,6 +257,7 @@ class _ThemeColorSelectorState extends State<ThemeColorSelector> {
                       setState(() {
                         _isDragging = true;
                       });
+                      if (_hueFocusNode.hasFocus) _hueFocusNode.unfocus();
                       _themeController.beginHuePreview();
                     },
                     onChanged: (value) {
@@ -262,7 +266,7 @@ class _ThemeColorSelectorState extends State<ThemeColorSelector> {
                         _hueErrorText = null;
                       });
                       final hue = ThemeColorService.normalizeHue(value.round());
-                      _syncHueText(hue);
+                      _syncHueText(hue, force: true);
                       _themeController.updateHuePreview(hue);
                     },
                     onChangeEnd: (value) {

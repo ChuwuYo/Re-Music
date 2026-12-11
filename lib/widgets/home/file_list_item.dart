@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/audio_file.dart';
+import '../../providers/audio_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../metadata/metadata_edit_dialog.dart';
+import '../metadata/metadata_search_dialog.dart';
 
 class FileListItem extends StatelessWidget {
   final AudioFile file;
@@ -25,10 +29,13 @@ class FileListItem extends StatelessWidget {
       ),
       child: ListTile(
         leading: _buildLeading(colorScheme),
-        title: Text(
-          file.originalFileName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: Tooltip(
+          message: file.originalFileName,
+          child: Text(
+            file.originalFileName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         subtitle: _buildSubtitle(context, colorScheme),
         trailing: _buildTrailing(context, l10n, colorScheme),
@@ -41,7 +48,12 @@ class FileListItem extends StatelessWidget {
     AppLocalizations l10n,
     ColorScheme colorScheme,
   ) {
-    final canEdit = file.status == ProcessingStatus.success;
+    final isProcessing = context.select<AudioProvider, bool>(
+      (p) => p.isProcessing,
+    );
+    final canEdit =
+        !isProcessing &&
+        (file.status == ProcessingStatus.success || file.metadata != null);
     final editButton = IconButton(
       tooltip: l10n.editTags,
       onPressed: canEdit
@@ -55,6 +67,26 @@ class FileListItem extends StatelessWidget {
           : null,
       icon: const Icon(Icons.edit_note_outlined),
     );
+    final matchButton = IconButton(
+      tooltip: l10n.metadataOnlineMatch,
+      onPressed: canEdit
+          ? () {
+              showDialog<void>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => MetadataSearchDialog(file: file),
+              );
+            }
+          : null,
+      icon: const Icon(Icons.search),
+    );
+    final removeButton = IconButton(
+      tooltip: l10n.removeItem,
+      onPressed: isProcessing
+          ? null
+          : () => context.read<AudioProvider>().removeFile(file),
+      icon: const Icon(Icons.close),
+    );
 
     if (file.status == ProcessingStatus.error) {
       return Row(
@@ -66,18 +98,25 @@ class FileListItem extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           editButton,
+          matchButton,
+          removeButton,
         ],
       );
     }
 
-    return editButton;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [editButton, matchButton, removeButton],
+    );
   }
 
   String _errorText(AppLocalizations l10n) {
-    final key = file.errorMessage;
-    if (key == 'metadataReadFailed') return l10n.metadataReadFailed;
-    if (key == 'renameFailed') return l10n.renameFailed;
-    return key ?? l10n.unknownError;
+    return ErrorMessageMapper.formatMessage(
+          file.errorMessage,
+          l10n,
+          fallback: l10n.errorOperationFailed,
+        ) ??
+        l10n.unknownError;
   }
 
   Color _getCardColor(ColorScheme colorScheme) {
@@ -125,12 +164,13 @@ class FileListItem extends StatelessWidget {
     }
 
     if (file.status == ProcessingStatus.error) {
-      return Text(
-        file.errorMessage == 'renameFailed'
-            ? l10n.renameFailed
-            : l10n.readFailed,
-        style: TextStyle(color: colorScheme.error),
-      );
+      final key = file.errorMessage;
+      final subtitle = key == 'renameFailed'
+          ? l10n.renameFailed
+          : (key != null && key.startsWith('metadataWriteFailed:'))
+          ? l10n.metadataWriteFailed
+          : l10n.readFailed;
+      return Text(subtitle, style: TextStyle(color: colorScheme.error));
     }
 
     if (file.originalFileName == file.newFileName) {
@@ -147,21 +187,24 @@ class FileListItem extends StatelessWidget {
       );
     }
 
-    return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        style: Theme.of(context).textTheme.bodyMedium,
-        children: [
-          TextSpan(text: l10n.renameToPrefix),
-          TextSpan(
-            text: file.newFileName ?? '',
-            style: TextStyle(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.bold,
+    return Tooltip(
+      message: '${l10n.renameToPrefix}${file.newFileName ?? ''}',
+      child: Text.rich(
+        TextSpan(
+          style: Theme.of(context).textTheme.bodyMedium,
+          children: [
+            TextSpan(text: l10n.renameToPrefix),
+            TextSpan(
+              text: file.newFileName ?? '',
+              style: TextStyle(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

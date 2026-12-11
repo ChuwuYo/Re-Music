@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "Re:Music",
+  "appTitle": "BragiMint",
   "clearList": "Clear list",
   "language": "Language",
   "followSystem": "Auto",
@@ -30,7 +30,7 @@
   "sortByTitle": "By title",
   "sortBySize": "By size",
   "sortByModifiedTime": "By modified time",
-  "emptyTitle": "Drop files here or click Add",
+  "emptyTitle": "Add audio files to get started",
   "emptySubtitle": "Supports MP3, FLAC, M4A and more",
   "noMatchTitle": "No files match the current filter",
   "noMatchSubtitle": "Adjust the filter to see your files",
@@ -91,7 +91,6 @@
   "metadataTrackTotal": "Total tracks",
   "metadataYear": "Year",
   "metadataGenre": "Genre",
-  "metadataLanguage": "Language",
   "metadataComment": "Comment",
   "metadataPrimaryTitle": "Primary Info",
   "metadataPrimarySubtitle": "Core track and album information",
@@ -99,19 +98,8 @@
   "metadataExtendedSubtitle": "Disc numbers and BPM",
   "metadataDiscNumber": "Disc No.",
   "metadataDiscTotal": "Total discs",
-  "metadataComposer": "Composer",
-  "metadataLyricist": "Lyricist",
   "metadataBpm": "BPM",
-  "metadataPublisher": "Publisher",
-  "metadataLyrics": "Lyrics",
-  "customTagsTitle": "Custom Tags",
-  "customTagsSubtitle": "Supports custom key-value pairs",
-  "addCustomTag": "Add Custom Tag",
-  "customTagKey": "Tag Name (Key)",
-  "customTagValue": "Value",
-  "deleteCustomTag": "Delete tag",
   "expandEditor": "Expand Editor",
-  "viewFullContent": "View full content",
   "apply": "Apply",
   "confirm": "Confirm",
   "cancel": "Cancel",
@@ -137,15 +125,22 @@
   "navSettings": "Settings",
   "appearance": "Appearance",
   "themeMode": "Theme mode",
-  "renameSettings": "Rename settings",
+  "interfaceFont": "Interface font",
+  "defaultFont": "Default (built-in)",
+  "chooseFont": "Choose font",
+  "searchFonts": "Search installed fonts",
+  "noFontsFound": "No fonts found",
+  "restoreDefaultFont": "Restore default",
+  "fontPreviewSample": "The quick brown fox jumps over the lazy dog · 0123456789",
+  "renameSettings": "Tags & rename",
   "singleFileAddMode": "When adding single file",
-  "directoryAddMode": "When scanning directory",
+  "directoryAddMode": "When scanning folder",
   "addModeAppend": "Append to list",
   "addModeReplace": "Replace existing list",
   "artistSeparator": "Artist separator",
-  "artistSeparatorSubtitle": "The active symbol generates new filenames; other selected symbols keep existing filenames that already use them. Tap a symbol to make it active, tap again to remove it.",
+  "artistSeparatorSubtitle": "Tap an unselected symbol to add it as the active generator; tap another selected symbol to promote it to active; tap the active symbol again to deselect it (at least one stays selected). Other selected symbols keep matching existing filenames unchanged.",
   "artistSplitDelimiters": "Artist recognition delimiters",
-  "artistSplitDelimitersSubtitle": "Splits multiple artists from audio tags (e.g. /, ;, feat.). Custom symbols are supported; when empty, only native multi-value tags are split.",
+  "artistSplitDelimitersSubtitle": "Splits multiple artists in audio tags by these symbols; leave empty to split native multi-value tags only.",
   "artistSplitDelimiterHint": "Enter custom delimiter (e.g. , or feat.)",
   "artistSplitDelimiterAdd": "Add",
   "artistSplitDelimiterReset": "Reset defaults",
@@ -153,7 +148,7 @@
   "artistSplitDelimiterInvalid": "Enter a non-blank symbol without line breaks",
   "artistSplitDelimiterDuplicate": "This delimiter already exists",
   "maxArtistsInFileName": "Max artists in filename",
-  "maxArtistsInFileNameSubtitle": "Limits how many artists appear in generated filenames to prevent overly long names.",
+  "maxArtistsInFileNameSubtitle": "Caps how many artists appear in generated filenames.",
   "maxArtistsUnlimited": "Unlimited",
   "artistOverflowSuffix": "Overflow suffix",
   "artistOverflowSuffixNone": "Truncate only",
@@ -177,7 +172,6 @@
   },
   "artistSeparatorKeepOne": "At least one separator must stay selected",
   "navTranscode": "Transcode",
-  "transcodeTitle": "Transcode",
   "transcodeStart": "Start transcode",
   "transcodeCompleted": "Done! Processed {count} files",
   "@transcodeCompleted": {
@@ -209,15 +203,15 @@
   "transcodePreset": "Lossless preset",
   "transcodeMp3Bitrate": "MP3 bitrate",
   "transcodeAllowFormatOnly": "Convert files that only need a format change",
-  "transcodeAllowFormatOnlySubtitle": "Also converts tracks needing only a container/format change, without re-encoding audio.",
+  "transcodeAllowFormatOnlySubtitle": "Remuxes/converts tracks when spec matches but container format differs.",
   "transcodeEnableDither": "Enable triangular dither",
-  "transcodeEnableDitherSubtitle": "Reduces quantization noise when lowering bit depth",
+  "transcodeEnableDitherSubtitle": "Adds TPDF dither when lowering bit depth to reduce quantization noise.",
   "transcodeConcurrency": "Concurrency",
   "transcodeInvalidNumber": "Enter a valid value",
   "transcodeConcurrencyLabel": "Concurrency ({from}-{to})",
   "transcodeKeepOriginal": "Keep original",
   "transcodeReplaceOriginal": "Replace original",
-  "transcodeOutputDirectory": "Output directory",
+  "transcodeOutputDirectory": "Output folder",
   "transcodeChooseOutputDirectory": "Choose output folder",
   "transcodeOutputDirectoryRequired": "Choose an output folder first",
   "transcodeFormatFlac": "FLAC",
@@ -264,6 +258,486 @@
   "transcodeSortByStatus": "By status",
   "transcodeNoMatchTitle": "No tasks match the current filter",
   "transcodeNoMatchSubtitle": "Adjust the filter to see your tasks",
-  "transcodeSettings": "Transcode settings"
+  "transcodeSettings": "Transcode settings",
+  "navLyrics": "Lyrics",
+  "lyricsSettings": "Lyrics settings",
+  "lyricsStartMatch": "Fetch lyrics",
+  "lyricsEmptyTitle": "Add audio files to inspect or fetch lyrics",
+  "lyricsEmptySubtitle": "Detects embedded and sidecar lyrics, with batch matching and manual lookup",
+  "lyricsNoMatchTitle": "No tracks match the current filter",
+  "lyricsNoMatchSubtitle": "Adjust the filter to see other tracks",
+  "lyricsProgress": "Processing... {percent}%",
+  "@lyricsProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsTotalFiles": "{count} tracks",
+  "@lyricsTotalFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsBatchCompleted": "Done: {saved} saved, {skipped} skipped, {notFound} not found, {failed} failed",
+  "@lyricsBatchCompleted": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "notFound": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsFilterAll": "All",
+  "lyricsFilterMissing": "No lyrics",
+  "lyricsFilterLineOnly": "Line-synced only",
+  "lyricsFilterVerbatim": "Verbatim",
+  "lyricsFilterSaved": "Saved",
+  "lyricsFilterError": "Not found / Error",
+  "lyricsSortByName": "By file name",
+  "lyricsSortByTitle": "By title",
+  "lyricsSortByArtist": "By artist",
+  "lyricsSortByStatus": "By lyric status",
+  "lyricsSyncNone": "None",
+  "lyricsSyncPlain": "Plain",
+  "lyricsSyncLine": "Line",
+  "lyricsSyncVerbatim": "Verbatim",
+  "lyricsTagEmbedded": "Embedded",
+  "lyricsTagSidecar": "Sidecar",
+  "lyricsStatusScanning": "Scanning",
+  "lyricsStatusSearching": "Searching",
+  "lyricsStatusSaved": "Saved",
+  "lyricsStatusSkipped": "Skipped",
+  "lyricsStatusNotFound": "Not found",
+  "lyricsStatusError": "Error",
+  "lyricsManualSearch": "Manual search",
+  "lyricsRemoveItem": "Remove",
+  "lyricsSearchDialogTitle": "Search lyrics",
+  "lyricsSearchKeywordHint": "Enter track title or artist",
+  "lyricsSearchAction": "Search",
+  "lyricsSearchEmpty": "No matching lyric candidates found",
+  "lyricsPreviewPlaceholder": "Select a candidate on the left to preview formatted lyrics",
+  "lyricsPreviewLoading": "Loading lyrics...",
+  "lyricsPreviewUnavailable": "No usable lyrics for this candidate",
+  "lyricsApplyAndSave": "Apply & Save",
+  "lyricsAppliedSuccess": "Saved lyrics: {title}",
+  "@lyricsAppliedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsSaveTarget": "Save target",
+  "lyricsSaveTargetHelp": "Embedded writes directly to audio tags (FLAC/MP3/M4A, etc.); sidecar saves a matching .lrc or .ttml file in the audio folder or a custom folder.",
+  "lyricsSaveTargetEmbedded": "Embedded tag",
+  "lyricsSaveTargetSidecar": "Sidecar file",
+  "lyricsSaveTargetBoth": "Embedded + Sidecar",
+  "lyricsOutputFormat": "Output format",
+  "lyricsOutputFormatHelp": "Verbatim formats automatically fall back to standard line-synced LRC when word timing is unavailable.",
+  "lyricsFormatVerbatimLrc": "Bracket verbatim LRC",
+  "lyricsFormatEnhancedLrc": "Enhanced LRC (<>)",
+  "lyricsFormatLineLrc": "Line-synced LRC",
+  "lyricsFormatTtml": "TTML",
+  "lyricsTranslationLayout": "Translation layout",
+  "lyricsTranslationLayoutHelp": "Same-timestamp lines work across modern players; inline slash matches MusicPlayer2. Translation and romanization never carry word timestamps.",
+  "lyricsTranslationSameTimestamp": "Same-timestamp lines",
+  "lyricsTranslationSlashInline": "Inline / separator",
+  "lyricsTranslationNone": "Original only",
+  "lyricsTracks": "Lyric tracks",
+  "lyricsTracksHelp": "Original is always included; enable translation or romanization to merge when available.",
+  "lyricsTrackOriginal": "Original",
+  "lyricsTrackTranslation": "Translation",
+  "lyricsTrackRomanization": "Romanization",
+  "lyricsConflictPolicy": "Existing lyrics",
+  "lyricsConflictPolicyHelp": "Skips tracks that already have verbatim lyrics by default, while upgrading missing or line-only tracks.",
+  "lyricsConflictSkipVerbatim": "Skip verbatim",
+  "lyricsConflictSkipExisting": "Skip all existing",
+  "lyricsConflictOverwrite": "Overwrite all",
+  "lyricsIncludeMetadataHeaders": "Include lyric metadata headers",
+  "lyricsIncludeMetadataHeadersHelp": "Writes standard header tags (title, artist, album, source, and BragiMint version) at the top of saved lyrics.",
+  "lyricsSources": "Online sources",
+  "lyricsSourcesHelp": "Searches enabled sources in parallel; among high-confidence matches, prefers verbatim lyrics first, then this source order.",
+  "lyricsSourceNetease": "NetEase Cloud Music",
+  "lyricsSourceQq": "QQ Music",
+  "lyricsSourceLrclib": "LRCLIB",
+  "lyricsSourceKugou": "Kugou Music",
+  "lyricsSourceAmll": "AMLL-TTML-DB",
+  "lyricsSourceKuwo": "Kuwo Music",
+  "lyricsSourceMigu": "Migu Music",
+  "lyricsSourceQianqian": "Qianqian Music",
+  "lyricsSourceJoox": "JOOX",
+  "lyricsCheckSources": "Check availability",
+  "lyricsCheckingSources": "Checking...",
+  "lyricsSourceHealthOk": "OK · {ms} ms",
+  "@lyricsSourceHealthOk": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSourceHealthEmpty": "No results · {ms} ms",
+  "@lyricsSourceHealthEmpty": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSourceHealthHttpError": "HTTP {statusCode}",
+  "@lyricsSourceHealthHttpError": {
+    "placeholders": {
+      "statusCode": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSourceHealthTimeout": "Timeout",
+  "lyricsSourceHealthNetworkError": "Network error",
+  "lyricsSourceHealthParseError": "Parse error",
+  "lyricsSourceMoveUp": "Move up",
+  "lyricsSourceMoveDown": "Move down",
+  "lyricsSourceKeepOne": "Keep at least one online source",
+  "lyricsSkipInstrumental": "Skip instrumental tracks",
+  "lyricsSkipInstrumentalHelp": "Skips tracks marked as instrumental/off-vocal and ignores platform placeholder instrumental lyrics during batch matching.",
+  "lyricsEditLocal": "View / edit local lyrics",
+  "lyricsEditorTitle": "Local lyrics",
+  "lyricsEditorSourceEmbedded": "Embedded",
+  "lyricsEditorSourceSidecar": "Sidecar",
+  "lyricsEditorImportFile": "Import file",
+  "lyricsEditorEmptyHint": "No local lyrics yet. Type or paste lyrics here, or click \"Import file\" to load an .lrc or .ttml file.",
+  "lyricsEditorDecodingWarning": "Possible non-UTF-8 garbled characters detected. Review the text before saving.",
+  "lyricsEditorOffsetLabel": "Offset",
+  "lyricsEditorApplyOffset": "Apply offset",
+  "lyricsEditorOffsetApplied": "Applied offset: {deltaMs} ms",
+  "@lyricsEditorOffsetApplied": {
+    "placeholders": {
+      "deltaMs": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsEditorOffsetInvalid": "Enter an integer offset within ±{maxMs} ms",
+  "@lyricsEditorOffsetInvalid": {
+    "placeholders": {
+      "maxMs": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsEditorOffsetNoSynced": "No synced timestamps found to shift",
+  "lyricsEditorFormatAction": "Format / Convert",
+  "lyricsBatchCancelled": "Cancelled: {saved} saved, {skipped} skipped, {notFound} not found, {failed} failed",
+  "@lyricsBatchCancelled": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "notFound": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsCancelling": "Cancelling...",
+  "lyricsToolsTooltip": "Embedded / sidecar transfer",
+  "lyricsExtractEmbeddedToSidecar": "Extract embedded lyrics to sidecar",
+  "lyricsImportSidecarToEmbedded": "Embed sidecar lyrics into audio tags",
+  "lyricsTransferCompleted": "Transfer done: {transferred} converted, {skipped} skipped, {failed} failed",
+  "@lyricsTransferCompleted": {
+    "placeholders": {
+      "transferred": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsTransferCancelled": "Transfer cancelled: {transferred} converted, {skipped} skipped, {failed} failed",
+  "@lyricsTransferCancelled": {
+    "placeholders": {
+      "transferred": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSidecarDecodingError": "Sidecar file contains non-UTF-8 replacement characters; skipped embedding",
+  "lyricsDownloadFile": "Download file",
+  "lyricsDownloadDialogTitle": "Save lyrics file",
+  "lyricsDownloadSuccess": "Saved lyrics file: {fileName}",
+  "@lyricsDownloadSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsSidecarDirectory": "Sidecar save location",
+  "lyricsSidecarDirectoryHelp": "Choose where external .lrc / .ttml files are saved and discovered. Defaults to the audio file's folder.",
+  "lyricsSidecarSameFolder": "Same folder as audio",
+  "lyricsSidecarCustomFolder": "Custom folder",
+  "lyricsSidecarChangeFolder": "Change",
+  "lyricsSidecarResetFolder": "Use audio folder",
+  "lyricsSourceDisclaimerTitle": "Disclaimer & Acknowledgements",
+  "lyricsSourceDisclaimerBody": "Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.",
+  "metadataSavedSuccess": "Metadata saved",
+  "metadataCommentSessionOnlyHint": "Kept in memory for this session only (not yet written to file tags)",
+  "lyricsDiscardChangesTitle": "Discard unsaved changes?",
+  "lyricsDiscardChangesMessage": "You have unsaved changes. Closing now will discard them.",
+  "lyricsKeepEditing": "Keep editing",
+  "lyricsDiscardAction": "Discard",
+  "lyricsEditorSaveToTarget": "Save ({target})",
+  "@lyricsEditorSaveToTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "metadataWriteFailed": "Failed to write tags",
+  "transcodeCompletedWithFailures": "Completed: {succeeded} succeeded, {failed} failed",
+  "@transcodeCompletedWithFailures": {
+    "placeholders": {
+      "succeeded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "transcodeCancelled": "Cancelled: {succeeded} succeeded, {failed} failed",
+  "@transcodeCancelled": {
+    "placeholders": {
+      "succeeded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "transcodeCancelling": "Cancelling...",
+  "windowMinimize": "Minimize",
+  "windowMaximize": "Maximize",
+  "windowRestore": "Restore",
+  "removeItem": "Remove from list",
+  "scanDirectoryEmpty": "No supported audio files found in the selected folder",
+  "errorPermissionDenied": "Permission denied. Check file or folder access permissions.",
+  "errorFileNotFound": "File or folder not found. It may have been moved or deleted.",
+  "errorNetworkFailed": "Network request failed. Check your connection and try again.",
+  "errorTimeout": "Operation timed out. Please try again.",
+  "errorAudioProcessFailed": "Audio processing failed. Check the file format or logs for details.",
+  "errorInvalidFormat": "Unsupported or corrupted file format.",
+  "errorOperationFailed": "Operation failed. Check logs for details.",
+  "transcodeOutputDirectoryMissing": "Selected output folder no longer exists",
+  "lyricsFilteredFilesSummary": "Showing {visible} / {total} tracks (matches all)",
+  "@lyricsFilteredFilesSummary": {
+    "placeholders": {
+      "visible": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSearchKeywordRequired": "Enter a search keyword",
+  "generalSettings": "General",
+  "fileAddModeSection": "File import behavior",
+  "fileAddModeScopeHelp": "Applies when adding files or scanning folders across Home, Transcode, and Lyrics pages.",
+  "lyricsTrackOriginalLocked": "Original track is always included",
+  "lyricsSourcesDisabled": "Disabled sources",
+  "artistSampleA": "Artist A",
+  "artistSampleB": "Artist B",
+  "artistSampleC": "Artist C",
+  "metadataTabTags": "Tags",
+  "metadataTabCover": "Cover",
+  "coverEmptyTitle": "No embedded cover",
+  "coverEmptySubtitle": "Click Replace to choose a local image as the cover",
+  "coverLoading": "Loading cover...",
+  "coverStatusOriginal": "Embedded cover",
+  "coverStatusReplaced": "Replaced (pending save)",
+  "coverStatusCompressed": "Compressed (pending save)",
+  "coverStatusPendingRemoval": "Marked for removal (pending save)",
+  "coverInfoFormat": "Format",
+  "coverInfoDimensions": "Dimensions",
+  "coverInfoSize": "Size",
+  "coverDimensionsUnknown": "Unknown",
+  "coverCompressedSummary": "{before} → {after} (-{percent}%)",
+  "@coverCompressedSummary": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "coverCompressedResizedOnly": "Resized to {dimensions} ({after})",
+  "@coverCompressedResizedOnly": {
+    "placeholders": {
+      "dimensions": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "coverActionReplace": "Replace",
+  "coverActionExport": "Export",
+  "coverActionCompress": "Compress",
+  "coverActionRemove": "Remove",
+  "coverActionRestore": "Restore original",
+  "coverPickDialogTitle": "Choose cover image",
+  "coverExportDialogTitle": "Export cover image",
+  "coverExportSuccess": "Cover exported: {fileName}",
+  "@coverExportSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverAlreadyOptimal": "Cover is already compact; no further reduction needed",
+  "coverCompressing": "Compressing...",
+  "coverCompressionSettingsTitle": "Cover quick compression",
+  "coverCompressionSettingsHelp": "Default JPEG re-encoding settings used when quick-compressing covers in the metadata editor. Aspect ratio and audio streams remain untouched.",
+  "coverCompressionQuality": "JPEG quality",
+  "coverCompressionMaxDimension": "Max dimension",
+  "coverCompressionUnlimited": "Original",
+  "metadataOnlineMatch": "Online metadata match",
+  "metadataSearchDialogTitle": "Online Metadata Match",
+  "metadataSearchKeywordHint": "Enter title, artist, or album keywords",
+  "metadataSearchSourcesLabel": "Sources",
+  "metadataSearchSourceKeepOne": "Keep at least one metadata source enabled",
+  "metadataSearchEmpty": "No matching metadata candidates found",
+  "metadataSearchAllFailed": "All selected sources failed. Check your network and try again",
+  "metadataSearchPartialFailed": "Some sources failed ({failed}/{total})",
+  "@metadataSearchPartialFailed": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "metadataSearchPreviewPlaceholder": "Select a candidate on the left to preview metadata and cover art",
+  "metadataSearchCoverLoading": "Loading cover...",
+  "metadataSearchCoverUnavailable": "No cover available for this candidate",
+  "metadataSearchCoverLoadFailed": "Failed to load cover",
+  "metadataSearchCoverRetry": "Retry",
+  "metadataSearchApplyCover": "Also write cover",
+  "metadataSearchFieldsTitle": "Fields to write",
+  "metadataSearchFieldEmpty": "(Empty)",
+  "metadataSearchPreservedNote": "All other tags (album artist, track number, year, genre, lyrics, etc.) stay unchanged; existing artwork is preserved if cover is unchecked.",
+  "metadataSearchApplyAction": "Apply & Save",
+  "metadataSearchAppliedSuccess": "Online metadata saved: {title}",
+  "@metadataSearchAppliedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "metadataSourceItunes": "iTunes",
+  "metadataSourceDeezer": "Deezer",
+  "metadataSourceMusicBrainz": "MusicBrainz",
+  "metadataSourceDisclaimerTitle": "Online Match Notice & Credits",
+  "metadataSourceDisclaimerBody": "Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive. All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.",
+  "coverCarrierEmbedded": "Embedded Cover",
+  "coverCarrierSidecar": "External Cover",
+  "coverCarrierStatusPresent": "Embedded",
+  "coverCarrierStatusMissing": "None",
+  "coverSidecarCurrentBadge": "External: {fileName}",
+  "@coverSidecarCurrentBadge": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverSidecarEmptyTitle": "No external cover found",
+  "coverSidecarEmptySubtitle": "Will save as {fileName} in this folder",
+  "@coverSidecarEmptySubtitle": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverSidecarSharedWarning": "Folder-shared cover ({fileName}): modifying or removing it also affects other tracks in this folder.",
+  "@coverSidecarSharedWarning": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverSidecarSharedConfirmTitle": "Modify folder-shared cover?",
+  "coverSidecarSharedConfirmBody": "{fileName} is shared by all tracks in this folder. Continue saving this change?",
+  "@coverSidecarSharedConfirmBody": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "coverActionRunCompress": "Run compression",
+  "coverActionCollapse": "Hide",
+  "coverActionEmbedFromSidecar": "Embed from external",
+  "coverActionSyncToSidecar": "Save as external",
+  "coverSidecarNamingTitle": "Default external cover name",
+  "coverSidecarNamingHelp": "Filename used when creating a new external cover image in the track folder (compatible with Coriander Player, MusicPlayer2, PotPlayer, and VLC).",
+  "coverSidecarNamingCover": "cover.jpg (Universal)",
+  "coverSidecarNamingFolder": "folder.jpg (Explorer / VLC)",
+  "coverSidecarNamingTrackName": "Same as audio file",
+  "coverSaveTargetTitle": "Online match cover destination",
+  "coverSaveTargetHelp": "Default destination when saving cover artwork from single-track online metadata matching.",
+  "coverSaveTargetEmbedded": "Embedded only",
+  "coverSaveTargetSidecar": "External only",
+  "coverSaveTargetBoth": "Embedded + External",
+  "coverPartialSaveWarning": "Audio tags saved, but external cover update failed: {error}",
+  "@coverPartialSaveWarning": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }
 

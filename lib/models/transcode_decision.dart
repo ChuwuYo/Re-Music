@@ -23,8 +23,6 @@ class TranscodeDecision {
     this.skipReasonKey,
   });
 
-  bool get isSkipped => !shouldTranscode;
-
   String get targetSummary {
     final parts = <String>[
       switch (outputFormat) {

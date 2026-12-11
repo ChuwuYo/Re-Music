@@ -18,6 +18,7 @@ abstract class TranscodeProcessHandle {
   Stream<List<int>> get stdout;
   Stream<List<int>> get stderr;
   Future<int> get exitCode;
+  bool kill();
 }
 
 class IoTranscodeProcessHandle implements TranscodeProcessHandle {
@@ -33,6 +34,9 @@ class IoTranscodeProcessHandle implements TranscodeProcessHandle {
 
   @override
   Future<int> get exitCode => _process.exitCode;
+
+  @override
+  bool kill() => _process.kill();
 }
 
 typedef TranscodeProcessStarter =
@@ -47,6 +51,20 @@ class TranscodeTaskQueue {
   final TranscodeCommandBuilder commandBuilder;
   final TranscodeProcessStarter _processStarter;
   final RegExp _progressPattern = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)');
+  final Set<TranscodeProcessHandle> _activeProcesses = {};
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    for (final process in List<TranscodeProcessHandle>.of(_activeProcesses)) {
+      try {
+        process.kill();
+      } catch (_) {}
+    }
+  }
 
   TranscodeTaskQueue({
     required this.ffmpegExecutablePath,
@@ -60,9 +78,17 @@ class TranscodeTaskQueue {
     required TranscodeRequest request,
     required void Function(TranscodeItem item) onItemUpdated,
   }) async {
+    _cancelled = false;
+    _activeProcesses.clear();
     final runnable = items.where((item) => item.canRun).toList(growable: false);
     final results = <TranscodeResult>[];
     if (runnable.isEmpty) return results;
+
+    for (final item in runnable) {
+      item.status = TranscodeItemStatus.queued;
+      item.progress = 0.0;
+      item.message = null;
+    }
 
     final concurrency = request.concurrency
         .clamp(
@@ -75,7 +101,7 @@ class TranscodeTaskQueue {
 
     Future<void> worker() async {
       while (true) {
-        if (nextIndex >= runnable.length) return;
+        if (_cancelled || nextIndex >= runnable.length) return;
         final item = runnable[nextIndex++];
         final result = await _runSingle(
           item: item,
@@ -83,7 +109,9 @@ class TranscodeTaskQueue {
           reservedOutputPaths: reservedOutputPaths,
           onItemUpdated: onItemUpdated,
         );
-        results.add(result);
+        if (result != null) {
+          results.add(result);
+        }
       }
     }
 
@@ -93,15 +121,25 @@ class TranscodeTaskQueue {
         (_) => worker(),
       ),
     );
+    if (_cancelled) {
+      for (final item in runnable) {
+        if (item.status == TranscodeItemStatus.queued) {
+          item.status = TranscodeItemStatus.ready;
+          item.progress = null;
+          onItemUpdated(item);
+        }
+      }
+    }
     return results;
   }
 
-  Future<TranscodeResult> _runSingle({
+  Future<TranscodeResult?> _runSingle({
     required TranscodeItem item,
     required TranscodeRequest request,
     required Set<String> reservedOutputPaths,
     required void Function(TranscodeItem item) onItemUpdated,
   }) async {
+    if (_cancelled) return null;
     final probeInfo = item.probeInfo;
     final decision = item.decision;
     if (probeInfo == null || decision == null) {
@@ -123,6 +161,10 @@ class TranscodeTaskQueue {
         request: request,
         reservedOutputPaths: reservedOutputPaths,
       );
+      if (_cancelled) {
+        _unreservePaths(plan, reservedOutputPaths);
+        return null;
+      }
       item.plannedOutputPath = plan.finalOutputPath;
       item.tempOutputPath = plan.commandOutputPath;
       item.status = TranscodeItemStatus.queued;
@@ -134,28 +176,63 @@ class TranscodeTaskQueue {
         ffmpegExecutablePath,
         plan.arguments,
       );
-      item.status = TranscodeItemStatus.running;
-      onItemUpdated(item);
+      _activeProcesses.add(process);
+      if (_cancelled) {
+        try {
+          process.kill();
+        } catch (_) {}
+      }
 
-      final stdoutDone = process.stdout.drain<void>();
-      final stderrDone = Completer<void>();
+      final int exitCode;
       final stderrBuffer = StringBuffer();
-
-      final stderrSubscription = process.stderr.listen(
-        (chunk) {
-          final text = utf8.decode(chunk, allowMalformed: true);
-          stderrBuffer.write(text);
-          _updateProgressFromChunk(item, text, probeInfo.durationSeconds);
+      StreamSubscription<List<int>>? stderrSubscription;
+      try {
+        if (!_cancelled) {
+          item.status = TranscodeItemStatus.running;
           onItemUpdated(item);
-        },
-        onDone: () => stderrDone.complete(),
-        onError: stderrDone.completeError,
-      );
+        }
 
-      final exitCode = await process.exitCode;
-      await stdoutDone;
-      await stderrDone.future;
-      await stderrSubscription.cancel();
+        final stdoutDone = process.stdout.drain<void>().catchError(
+          (Object _) {},
+        );
+        final stderrDone = Completer<void>();
+
+        stderrSubscription = process.stderr.listen(
+          (chunk) {
+            final text = utf8.decode(chunk, allowMalformed: true);
+            stderrBuffer.write(text);
+            _updateProgressFromChunk(item, text, probeInfo.durationSeconds);
+            onItemUpdated(item);
+          },
+          onDone: () {
+            if (!stderrDone.isCompleted) stderrDone.complete();
+          },
+          onError: (Object err, StackTrace st) {
+            if (!stderrDone.isCompleted) stderrDone.completeError(err, st);
+          },
+        );
+        final stderrFuture = stderrDone.future.catchError((Object _) {});
+
+        exitCode = await process.exitCode;
+        await stdoutDone;
+        await stderrFuture;
+      } finally {
+        _activeProcesses.remove(process);
+        await stderrSubscription?.cancel();
+      }
+
+      if (_cancelled) {
+        await _cleanupOutput(
+          plan.commandOutputPath,
+          keepIfMatches: item.inputPath,
+        );
+        _unreservePaths(plan, reservedOutputPaths);
+        item.status = TranscodeItemStatus.ready;
+        item.progress = null;
+        item.message = null;
+        onItemUpdated(item);
+        return null;
+      }
 
       if (exitCode != 0) {
         await _cleanupOutput(
@@ -183,6 +260,18 @@ class TranscodeTaskQueue {
         final outputProbe = await probeService.probeFile(
           plan.commandOutputPath,
         );
+        if (_cancelled) {
+          await _cleanupOutput(
+            plan.commandOutputPath,
+            keepIfMatches: item.inputPath,
+          );
+          _unreservePaths(plan, reservedOutputPaths);
+          item.status = TranscodeItemStatus.ready;
+          item.progress = null;
+          item.message = null;
+          onItemUpdated(item);
+          return null;
+        }
         final validationError = _validateOutput(outputProbe, decision);
         if (validationError != null) {
           await _cleanupOutput(
@@ -216,6 +305,10 @@ class TranscodeTaskQueue {
             inputPath: item.inputPath,
             outputPath: plan.finalOutputPath,
           );
+          if (TranscodeCommandBuilder.normalizePath(plan.finalOutputPath) ==
+              TranscodeCommandBuilder.normalizePath(item.inputPath)) {
+            item.probeInfo = outputProbe;
+          }
         }
 
         item.actualOutputPath = plan.finalOutputPath;
@@ -235,6 +328,13 @@ class TranscodeTaskQueue {
           keepIfMatches: item.inputPath,
         );
         _unreservePaths(plan, reservedOutputPaths);
+        if (_cancelled) {
+          item.status = TranscodeItemStatus.ready;
+          item.progress = null;
+          item.message = null;
+          onItemUpdated(item);
+          return null;
+        }
         item.status = TranscodeItemStatus.error;
         item.message = '$error';
         _appendTranscodeErrorLog(
@@ -257,6 +357,13 @@ class TranscodeTaskQueue {
           keepIfMatches: item.inputPath,
         );
         _unreservePaths(plan, reservedOutputPaths);
+      }
+      if (_cancelled) {
+        item.status = TranscodeItemStatus.ready;
+        item.progress = null;
+        item.message = null;
+        onItemUpdated(item);
+        return null;
       }
       item.status = TranscodeItemStatus.error;
       item.message = '$error';
@@ -361,9 +468,14 @@ class TranscodeTaskQueue {
     required String keepIfMatches,
   }) async {
     if (outputPath.toLowerCase() == keepIfMatches.toLowerCase()) return;
-    final file = File(outputPath);
-    if (await file.exists()) {
-      await file.delete();
+    try {
+      final file = File(outputPath);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Best-effort cleanup: on Windows a freshly terminated ffmpeg handle or
+      // AV scanner may briefly lock the temp file.
     }
   }
 

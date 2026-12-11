@@ -9,10 +9,14 @@ class FloatingProgressPanel extends StatelessWidget {
     super.key,
     required this.label,
     required this.progress,
+    this.onCancel,
+    this.cancelTooltip,
   });
 
   final String label;
   final double? progress;
+  final VoidCallback? onCancel;
+  final String? cancelTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -24,13 +28,41 @@ class FloatingProgressPanel extends StatelessWidget {
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(
+            minWidth: AppConstants.progressPanelMinWidth,
             maxWidth: AppConstants.progressPanelMaxWidth,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelMedium,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (onCancel != null) ...[
+                    const SizedBox(width: AppConstants.spacingSmall),
+                    IconButton(
+                      tooltip: cancelTooltip,
+                      onPressed: onCancel,
+                      icon: const Icon(
+                        Icons.close,
+                        size: AppConstants.iconSizeSmall,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      padding: EdgeInsets.zero,
+                    ),
+                  ],
+                ],
+              ),
               const SizedBox(height: AppConstants.spacingSmall),
               LinearProgressIndicator(
                 value: progress,

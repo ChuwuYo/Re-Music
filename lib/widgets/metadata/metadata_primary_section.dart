@@ -13,6 +13,7 @@ class MetadataPrimarySection extends StatelessWidget {
   final TextEditingController trackTotalController;
   final TextEditingController yearController;
   final TextEditingController genreController;
+  final bool enabled;
 
   const MetadataPrimarySection({
     super.key,
@@ -23,6 +24,7 @@ class MetadataPrimarySection extends StatelessWidget {
     required this.trackTotalController,
     required this.yearController,
     required this.genreController,
+    this.enabled = true,
   });
 
   @override
@@ -39,6 +41,7 @@ class MetadataPrimarySection extends StatelessWidget {
           subtitle: l10n.metadataPrimarySubtitle,
         ),
         OverflowTextField(
+          enabled: enabled,
           controller: trackArtistController,
           label: l10n.metadataTrackArtist,
           maxLines: 2,
@@ -46,6 +49,7 @@ class MetadataPrimarySection extends StatelessWidget {
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         OverflowTextField(
+          enabled: enabled,
           controller: albumArtistController,
           label: l10n.metadataAlbumArtist,
           maxLines: 2,
@@ -53,6 +57,7 @@ class MetadataPrimarySection extends StatelessWidget {
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         OverflowTextField(
+          enabled: enabled,
           controller: albumController,
           label: l10n.metadataAlbum,
           maxLines: 2,
@@ -63,19 +68,23 @@ class MetadataPrimarySection extends StatelessWidget {
           children: [
             Expanded(
               child: OverflowTextField(
+                enabled: enabled,
                 controller: trackNumberController,
                 label: l10n.metadataTrackNumber,
                 keyboardType: TextInputType.number,
                 isNumeric: true,
+                maxLength: 4,
               ),
             ),
             const SizedBox(width: AppConstants.spacingMediumSmall),
             Expanded(
               child: OverflowTextField(
+                enabled: enabled,
                 controller: trackTotalController,
                 label: l10n.metadataTrackTotal,
                 keyboardType: TextInputType.number,
                 isNumeric: true,
+                maxLength: 4,
               ),
             ),
           ],
@@ -85,15 +94,18 @@ class MetadataPrimarySection extends StatelessWidget {
           children: [
             Expanded(
               child: OverflowTextField(
+                enabled: enabled,
                 controller: yearController,
                 label: l10n.metadataYear,
                 keyboardType: TextInputType.number,
                 isNumeric: true,
+                maxLength: 4,
               ),
             ),
             const SizedBox(width: AppConstants.spacingMediumSmall),
             Expanded(
               child: OverflowTextField(
+                enabled: enabled,
                 controller: genreController,
                 label: l10n.metadataGenre,
                 enablePopout: true,

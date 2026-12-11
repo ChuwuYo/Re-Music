@@ -1,0 +1,262 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
+
+void main() {
+  group('LyricsIoService', () {
+    const service = LyricsIoService();
+
+    test(
+      'inspectLocalLyrics checks all sidecar extensions and picks highest sync level',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('lyrics_io_');
+        addTearDown(() => dir.delete(recursive: true));
+        final audioPath = p.join(dir.path, 'track.flac');
+        await File(audioPath).writeAsBytes(const [0, 1, 2, 3]);
+        await File(
+          p.join(dir.path, 'track.lrc'),
+        ).writeAsString('[00:01.00]Line only');
+        await File(p.join(dir.path, 'track.ttml')).writeAsString(
+          '<tt><body><div><p begin="1s" end="2s">'
+          '<span begin="1s" end="2s">Verbatim</span></p></div></body></tt>',
+        );
+
+        final result = await service.inspectLocalLyrics(
+          audioPath,
+          hasPreloadedEmbeddedLyrics: true,
+          preloadedEmbeddedLyrics: null,
+        );
+        expect(result.syncType, LyricSyncType.verbatim);
+        expect(result.sidecarPath, p.join(dir.path, 'track.ttml'));
+      },
+    );
+
+    test(
+      'inspectLocalLyrics reads UTF-16 BOM and non-UTF-8 sidecars without misreporting none',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('lyrics_io_enc_');
+        addTearDown(() => dir.delete(recursive: true));
+
+        // UTF-16 LE BOM
+        final utf16Audio = p.join(dir.path, 'utf16.mp3');
+        const lrcText = '[00:01.00]Hello';
+        final utf16Bytes = <int>[0xFF, 0xFE];
+        for (final unit in lrcText.codeUnits) {
+          utf16Bytes
+            ..add(unit & 0xFF)
+            ..add((unit >> 8) & 0xFF);
+        }
+        await File(p.join(dir.path, 'utf16.lrc')).writeAsBytes(utf16Bytes);
+        final utf16Result = await service.inspectLocalLyrics(
+          utf16Audio,
+          hasPreloadedEmbeddedLyrics: true,
+        );
+        expect(utf16Result.syncType, LyricSyncType.line);
+        expect(utf16Result.sidecarPath, p.join(dir.path, 'utf16.lrc'));
+        expect(utf16Result.hasDecodingWarning, isFalse);
+        expect(utf16Result.sidecarText, lrcText);
+
+        // UTF-8 BOM stripped cleanly without warning
+        final utf8BomFile = File(p.join(dir.path, 'bom.lrc'));
+        await utf8BomFile.writeAsBytes([
+          0xEF,
+          0xBB,
+          0xBF,
+          ...utf8.encode('[00:01.00]你好'),
+        ]);
+        final bomLoaded = await service.readLyricFile(utf8BomFile.path);
+        expect(bomLoaded.text, '[00:01.00]你好');
+        expect(bomLoaded.hasDecodingWarning, isFalse);
+
+        // Legacy GBK / invalid UTF-8 bytes
+        final gbkAudio = p.join(dir.path, 'gbk.mp3');
+        await File(
+          p.join(dir.path, 'gbk.lrc'),
+        ).writeAsBytes([...utf8.encode('[00:02.00]'), 0xC4, 0xE3, 0xBA, 0xC3]);
+        final gbkResult = await service.inspectLocalLyrics(
+          gbkAudio,
+          hasPreloadedEmbeddedLyrics: true,
+        );
+        expect(gbkResult.syncType, LyricSyncType.line);
+        expect(gbkResult.sidecarPath, p.join(dir.path, 'gbk.lrc'));
+        expect(gbkResult.hasDecodingWarning, isTrue);
+
+        // UTF-16 BE BOM
+        final utf16BeAudio = p.join(dir.path, 'utf16be.mp3');
+        final utf16BeBytes = <int>[0xFE, 0xFF];
+        for (final unit in lrcText.codeUnits) {
+          utf16BeBytes
+            ..add((unit >> 8) & 0xFF)
+            ..add(unit & 0xFF);
+        }
+        await File(p.join(dir.path, 'utf16be.lrc')).writeAsBytes(utf16BeBytes);
+        final utf16BeResult = await service.inspectLocalLyrics(
+          utf16BeAudio,
+          hasPreloadedEmbeddedLyrics: true,
+        );
+        expect(utf16BeResult.syncType, LyricSyncType.line);
+        expect(utf16BeResult.sidecarPath, p.join(dir.path, 'utf16be.lrc'));
+        expect(utf16BeResult.hasDecodingWarning, isFalse);
+        expect(utf16BeResult.sidecarText, lrcText);
+
+        // Odd-length UTF-16 LE triggers decoding warning
+        final oddUtf16File = File(p.join(dir.path, 'odd_utf16.lrc'));
+        await oddUtf16File.writeAsBytes([...utf16Bytes, 0x41]);
+        final oddLoaded = await service.readLyricFile(oddUtf16File.path);
+        expect(oddLoaded.hasDecodingWarning, isTrue);
+      },
+    );
+
+    test(
+      'writeLyrics writes and overwrites sidecar atomically without temp leftovers',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('lyrics_io_write_');
+        addTearDown(() => dir.delete(recursive: true));
+        final audioPath = p.join(dir.path, 'song.flac');
+        final sidecarPath = await service.writeLyrics(
+          audioFilePath: audioPath,
+          formattedText: '[00:01.00]New lyrics',
+          saveTarget: LyricSaveTarget.sidecar,
+          outputFormat: LyricOutputFormat.lineLrc,
+        );
+        expect(sidecarPath, p.join(dir.path, 'song.lrc'));
+        expect(await File(sidecarPath!).readAsString(), '[00:01.00]New lyrics');
+        expect(
+          dir.listSync().where((e) => p.basename(e.path).contains('.tmp')),
+          isEmpty,
+        );
+
+        final overwrittenPath = await service.writeLyrics(
+          audioFilePath: audioPath,
+          formattedText: '[00:02.00]Updated lyrics',
+          saveTarget: LyricSaveTarget.sidecar,
+          outputFormat: LyricOutputFormat.lineLrc,
+        );
+        expect(overwrittenPath, sidecarPath);
+        expect(
+          await File(sidecarPath).readAsString(),
+          '[00:02.00]Updated lyrics',
+        );
+        expect(
+          dir.listSync().where((e) => p.basename(e.path).contains('.tmp')),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'custom sidecarDirectory writes to missing folder and takes inspection priority',
+      () async {
+        final root = await Directory.systemTemp.createTemp('lyrics_sidecar_');
+        addTearDown(() => root.delete(recursive: true));
+        final audioDir = Directory(p.join(root.path, 'audio'));
+        await audioDir.create(recursive: true);
+        final customDir = p.join(root.path, 'custom_lrc', 'nested');
+        final audioPath = p.join(audioDir.path, 'track.flac');
+
+        final written = await service.writeLyrics(
+          audioFilePath: audioPath,
+          formattedText: '[00:01.00]Custom[00:02.00]Dir',
+          saveTarget: LyricSaveTarget.sidecar,
+          outputFormat: LyricOutputFormat.verbatimLrc,
+          sidecarDirectory: customDir,
+        );
+        expect(written, p.join(customDir, 'track.lrc'));
+        expect(await File(written!).exists(), isTrue);
+
+        // Also place a lower-sync fallback in audio folder; custom verbatim wins.
+        await File(
+          p.join(audioDir.path, 'track.lrc'),
+        ).writeAsString('[00:01.00]AudioDir');
+        final inspection = await service.inspectLocalLyrics(
+          audioPath,
+          hasPreloadedEmbeddedLyrics: true,
+          sidecarDirectory: customDir,
+        );
+        expect(inspection.sidecarPath, written);
+        expect(inspection.syncType, LyricSyncType.verbatim);
+
+        // Falls back to audio folder when custom folder has no sidecar for another track.
+        final otherAudio = p.join(audioDir.path, 'other.flac');
+        final otherSidecar = p.join(audioDir.path, 'other.lrc');
+        await File(otherSidecar).writeAsString('[00:05.00]Fallback');
+        final fallback = await service.inspectLocalLyrics(
+          otherAudio,
+          hasPreloadedEmbeddedLyrics: true,
+          sidecarDirectory: customDir,
+        );
+        expect(fallback.sidecarPath, otherSidecar);
+        expect(fallback.syncType, LyricSyncType.line);
+
+        // Configured sidecarDirectory stays authoritative even if audio folder has higher sync.
+        final authAudio = p.join(audioDir.path, 'auth.flac');
+        final customLine = p.join(customDir, 'auth.lrc');
+        final audioVerbatim = p.join(audioDir.path, 'auth.ttml');
+        await File(customLine).writeAsString('[00:01.00]CustomLine');
+        await File(audioVerbatim).writeAsString(
+          '<tt><body><div><p begin="1s" end="2s"><span begin="1s" end="2s">AudioVerb</span></p></div></body></tt>',
+        );
+        final authInspection = await service.inspectLocalLyrics(
+          authAudio,
+          hasPreloadedEmbeddedLyrics: true,
+          sidecarDirectory: customDir,
+        );
+        expect(authInspection.sidecarPath, customLine);
+        expect(authInspection.syncType, LyricSyncType.line);
+      },
+    );
+
+    test(
+      'writeLyrics in both mode does not write sidecar when embedded write fails',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('lyrics_both_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final missingAudio = p.join(tempDir.path, 'missing.flac');
+        final sidecarPath = p.join(tempDir.path, 'missing.lrc');
+        var embeddedWriteAttempts = 0;
+        String? capturedPath;
+        String? capturedText;
+        final failingService = LyricsIoService(
+          embeddedWriter: (path, text) async {
+            embeddedWriteAttempts++;
+            capturedPath = path;
+            capturedText = text;
+            throw FileSystemException('Missing audio file', path);
+          },
+        );
+
+        await expectLater(
+          failingService.writeLyrics(
+            audioFilePath: missingAudio,
+            formattedText: '[00:01.00]Hello',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(embeddedWriteAttempts, 1);
+        expect(capturedPath, missingAudio);
+        expect(capturedText, '[00:01.00]Hello');
+        expect(await File(sidecarPath).exists(), isFalse);
+
+        // Pre-existing sidecar must remain untouched when embedded write fails.
+        final existingSidecar = File(sidecarPath);
+        await existingSidecar.writeAsString('[00:00.50]Existing');
+        await expectLater(
+          failingService.writeLyrics(
+            audioFilePath: missingAudio,
+            formattedText: '[00:01.00]Hello',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(await existingSidecar.readAsString(), '[00:00.50]Existing');
+      },
+    );
+  });
+}

@@ -5,6 +5,7 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:audiotags/audiotags.dart' as at;
 import '../constants.dart';
 import 'artist_name_service.dart';
+import 'file_service.dart';
 import 'mp3_artist_tag_parser.dart';
 import 'vorbis_artist_tag_parser.dart';
 
@@ -49,6 +50,224 @@ class ExtendedTagDetails {
 }
 
 class MetadataService {
+  static const int _flacRepairChunkBytes = 65536;
+  static const int _flacMaxMetadataBlocks = 256;
+  static int _flacRepairTempCounter = 0;
+
+  static Future<bool> _tryRepairFlacForRetry(
+    String filePath, {
+    Future<bool> Function(String path)? repairer,
+  }) async {
+    try {
+      return await (repairer ?? repairFlacLastMetadataBlockFlag)(filePath);
+    } catch (error) {
+      debugPrint('FLAC header repair retry skipped for $filePath: $error');
+      return false;
+    }
+  }
+
+  /// Reads existing tags as the read-modify-write step before a tag write.
+  /// If reading fails on a FLAC file with a corrupted `last_metadata_block`
+  /// flag, repairs the flag once and retries. Pure read-only paths should call
+  /// `AudioTags.read` directly to avoid mutating files on disk.
+  static Future<at.Tag?> readTagForWrite(
+    String filePath, {
+    @visibleForTesting Future<at.Tag?> Function(String path)? reader,
+    @visibleForTesting Future<bool> Function(String path)? repairer,
+  }) async {
+    final readFn = reader ?? at.AudioTags.read;
+    try {
+      return await readFn(filePath);
+    } catch (_) {
+      if (await _tryRepairFlacForRetry(filePath, repairer: repairer)) {
+        return await readFn(filePath);
+      }
+      rethrow;
+    }
+  }
+
+  /// Writes audio tags via `audiotags`, repairing a corrupted FLAC
+  /// `last_metadata_block` header flag before retrying if the initial write
+  /// fails, and again afterward to guard against `lofty 0.18.2` clearing it
+  /// during in-place padding rewrites.
+  static Future<void> writeTag(
+    String filePath,
+    at.Tag tag, {
+    @visibleForTesting Future<void> Function(String path, at.Tag tag)? writer,
+    @visibleForTesting Future<bool> Function(String path)? repairer,
+  }) async {
+    final writeFn = writer ?? at.AudioTags.write;
+    try {
+      await writeFn(filePath, tag);
+    } catch (_) {
+      if (await _tryRepairFlacForRetry(filePath, repairer: repairer)) {
+        await writeFn(filePath, tag);
+      } else {
+        rethrow;
+      }
+    }
+    await (repairer ?? repairFlacLastMetadataBlockFlag)(filePath);
+  }
+
+  /// Ensures a FLAC metadata block chain ending at a valid audio frame sync
+  /// (`0xFF 0xF8`/`0xFF 0xF9`) marks only the final metadata block with `isLast`.
+  /// Returns `true` if a corrupted flag was repaired, `false` if untouched.
+  static Future<bool> repairFlacLastMetadataBlockFlag(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) return false;
+
+    final patches = await _detectFlacLastBlockFlagPatches(file);
+    if (patches.isEmpty) return false;
+
+    final seq = ++_flacRepairTempCounter;
+    final tempPath = '$filePath.bmfix.$seq.tmp';
+    final tempFile = File(tempPath);
+    try {
+      await _copyWithBytePatches(file, tempFile, patches);
+      await FileService.replaceFileAtomically(tempPath, filePath);
+      return true;
+    } catch (_) {
+      if (await tempFile.exists()) {
+        try {
+          await tempFile.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  static bool _isFlacFrameSync(int b0, int b1) {
+    return b0 == 0xFF && (b1 & 0xFE) == 0xF8;
+  }
+
+  static Future<Map<int, int>> _detectFlacLastBlockFlagPatches(
+    File file,
+  ) async {
+    final raf = await file.open(mode: FileMode.read);
+    try {
+      final fileLength = await raf.length();
+      if (fileLength < 42) return const {};
+
+      var flacOffset = 0;
+      final head = await raf.read(10);
+      if (head.length < 4) return const {};
+      if (head.length == 10 &&
+          head[0] == 0x49 &&
+          head[1] == 0x44 &&
+          head[2] == 0x33) {
+        final id3Size =
+            ((head[6] & 0x7F) << 21) |
+            ((head[7] & 0x7F) << 14) |
+            ((head[8] & 0x7F) << 7) |
+            (head[9] & 0x7F);
+        final hasFooter = (head[5] & 0x10) != 0;
+        flacOffset = 10 + id3Size + (hasFooter ? 10 : 0);
+        if (flacOffset + 42 > fileLength) return const {};
+      }
+
+      await raf.setPosition(flacOffset);
+      final magic = await raf.read(4);
+      if (magic.length != 4 ||
+          magic[0] != 0x66 ||
+          magic[1] != 0x4C ||
+          magic[2] != 0x61 ||
+          magic[3] != 0x43) {
+        return const {};
+      }
+
+      final blocks = <({int offset, int headerByte})>[];
+      var offset = flacOffset + 4;
+      var reachedAudioBoundary = false;
+
+      while (offset + 4 <= fileLength &&
+          blocks.length < _flacMaxMetadataBlocks) {
+        await raf.setPosition(offset);
+        final header = await raf.read(4);
+        if (header.length != 4) return const {};
+        final b0 = header[0];
+        final b1 = header[1];
+        if (blocks.isNotEmpty && _isFlacFrameSync(b0, b1)) {
+          reachedAudioBoundary = true;
+          break;
+        }
+        final type = b0 & 0x7F;
+        final length = (b1 << 16) | (header[2] << 8) | header[3];
+        if (blocks.isEmpty && (type != 0 || length != 34)) return const {};
+        if (blocks.isNotEmpty && (type < 1 || type > 6)) return const {};
+
+        final nextOffset = offset + 4 + length;
+        if (nextOffset > fileLength) return const {};
+        blocks.add((offset: offset, headerByte: b0));
+        offset = nextOffset;
+
+        if ((b0 & 0x80) != 0) {
+          if (offset == fileLength) {
+            reachedAudioBoundary = true;
+            break;
+          }
+          if (offset + 2 <= fileLength) {
+            await raf.setPosition(offset);
+            final peek = await raf.read(2);
+            if (peek.length == 2 && _isFlacFrameSync(peek[0], peek[1])) {
+              reachedAudioBoundary = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!reachedAudioBoundary || blocks.isEmpty) return const {};
+
+      final patches = <int, int>{};
+      for (var i = 0; i < blocks.length; i++) {
+        final block = blocks[i];
+        final expected = i == blocks.length - 1
+            ? (block.headerByte | 0x80)
+            : (block.headerByte & 0x7F);
+        if (expected != block.headerByte) {
+          patches[block.offset] = expected;
+        }
+      }
+      return patches;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  static Future<void> _copyWithBytePatches(
+    File source,
+    File target,
+    Map<int, int> patches,
+  ) async {
+    RandomAccessFile? reader;
+    RandomAccessFile? writer;
+    try {
+      reader = await source.open(mode: FileMode.read);
+      writer = await target.open(mode: FileMode.write);
+      final buffer = Uint8List(_flacRepairChunkBytes);
+      var position = 0;
+      while (true) {
+        final bytesRead = await reader.readInto(buffer);
+        if (bytesRead == 0) break;
+        final chunkEnd = position + bytesRead;
+        for (final entry in patches.entries) {
+          if (entry.key >= position && entry.key < chunkEnd) {
+            buffer[entry.key - position] = entry.value;
+          }
+        }
+        await writer.writeFrom(buffer, 0, bytesRead);
+        position = chunkEnd;
+      }
+      await writer.flush();
+    } finally {
+      try {
+        await reader?.close();
+      } finally {
+        await writer?.close();
+      }
+    }
+  }
+
   static Future<AudioMetadata?> getMetadata(String filePath) async {
     try {
       return await compute(_readMetadataIsolate, filePath);
@@ -71,11 +290,6 @@ class MetadataService {
       metadata.language = null;
     }
     return metadata;
-  }
-
-  static Future<TagArtists?> getTagArtists(String filePath) async {
-    final details = await getTagDetails(filePath);
-    return details?.artists;
   }
 
   static Future<ExtendedTagDetails?> getTagDetails(String filePath) async {
@@ -389,13 +603,19 @@ class MetadataService {
         }
       }
 
-      baseName = baseName.trim();
-      if (baseName.isEmpty) {
-        baseName = cleanTitle.isNotEmpty
+      final windowsReserved = RegExp(
+        r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$',
+        caseSensitive: false,
+      );
+      bool isSafeStem(String s) =>
+          s.isNotEmpty && s != '.' && s != '..' && !windowsReserved.hasMatch(s);
+      baseName = cleanValue(baseName);
+      if (!isSafeStem(baseName)) {
+        baseName = isSafeStem(cleanTitle)
             ? cleanTitle
-            : (cleanArtist.isNotEmpty
+            : (isSafeStem(cleanArtist)
                   ? cleanArtist
-                  : (cleanAlbumArtist.isNotEmpty
+                  : (isSafeStem(cleanAlbumArtist)
                         ? cleanAlbumArtist
                         : untitledTrack));
       }

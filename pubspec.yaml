@@ -1,8 +1,8 @@
-﻿name: remusic
-description: "A modern audio file management tool with batch renaming, tag editing, and audio resampling"
+name: bragimint
+description: "A Windows desktop audio management tool for batch renaming, tag & cover management, online metadata/lyrics workflows, and audio transcoding"
 publish_to: 'none'
 
-version: 0.2.5+57
+version: 0.3.0+71
 environment:
   sdk: ^3.10.8
   flutter: ">=3.38.6"
@@ -20,6 +20,7 @@ dependencies:
   file_picker: ^13.1.0
   window_manager: ^0.5.2
   audiotags: ^1.4.5
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

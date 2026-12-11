@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:remusic/services/file_service.dart';
+import 'package:bragimint/services/file_service.dart';
 
 void main() {
   test(
     'renameFile strips directory components and keeps file in original dir',
     () async {
-      final dir = await Directory.systemTemp.createTemp('remusic_test_');
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_test_');
       try {
         final oldPath = p.join(dir.path, 'a.txt');
         await File(oldPath).writeAsString('x');
@@ -26,7 +26,7 @@ void main() {
   );
 
   test('renameFile rejects empty/dot names', () async {
-    final dir = await Directory.systemTemp.createTemp('remusic_test_');
+    final dir = await Directory.systemTemp.createTemp('BRAGIMINT_test_');
     try {
       final oldPath = p.join(dir.path, 'a.txt');
       await File(oldPath).writeAsString('x');
@@ -42,7 +42,7 @@ void main() {
   });
 
   test('renameFile returns true when the target path is unchanged', () async {
-    final dir = await Directory.systemTemp.createTemp('remusic_test_');
+    final dir = await Directory.systemTemp.createTemp('BRAGIMINT_test_');
     try {
       final oldPath = p.join(dir.path, 'a.txt');
       await File(oldPath).writeAsString('x');
@@ -56,7 +56,7 @@ void main() {
   });
 
   test('replaceFileAtomically keeps unrelated existing .bak file', () async {
-    final dir = await Directory.systemTemp.createTemp('remusic_test_');
+    final dir = await Directory.systemTemp.createTemp('BRAGIMINT_test_');
     try {
       final targetPath = p.join(dir.path, 'song.flac');
       final tempPath = p.join(dir.path, 'song.tmp.flac');
@@ -76,7 +76,7 @@ void main() {
   });
 
   test('renameFile refuses to overwrite an existing different file', () async {
-    final dir = await Directory.systemTemp.createTemp('remusic_test_');
+    final dir = await Directory.systemTemp.createTemp('BRAGIMINT_test_');
     try {
       final aPath = p.join(dir.path, 'a.mp3');
       final bPath = p.join(dir.path, 'b.mp3');
@@ -93,7 +93,7 @@ void main() {
   });
 
   test('renameFile handles case-only renames', () async {
-    final dir = await Directory.systemTemp.createTemp('remusic_test_');
+    final dir = await Directory.systemTemp.createTemp('BRAGIMINT_test_');
     try {
       final oldPath = p.join(dir.path, 'a.mp3');
       await File(oldPath).writeAsString('AAA');

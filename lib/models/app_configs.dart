@@ -7,6 +7,7 @@ class AppConfigs {
   final String? locale;
   final ThemeMode themeMode;
   final int themeHue;
+  final String? fontFamily;
   final String sortCriteria;
   final bool sortAscending;
   final String pattern;
@@ -16,6 +17,10 @@ class AppConfigs {
   final List<String> artistSplitDelimiters;
   final int maxArtistsInFileName;
   final String artistOverflowSuffix;
+  final int coverCompressionQuality;
+  final int coverCompressionMaxDimension;
+  final CoverSidecarNaming coverSidecarNaming;
+  final CoverSaveTarget coverSaveTarget;
   final FileAddMode singleFileAddMode;
   final FileAddMode directoryAddMode;
   final bool sidebarExpanded;
@@ -30,11 +35,24 @@ class AppConfigs {
   final String transcodeSortCriteria;
   final bool transcodeSortAscending;
   final TranscodeItemFilter transcodeFilter;
+  final LyricSaveTarget lyricSaveTarget;
+  final String? lyricSidecarDirectory;
+  final LyricOutputFormat lyricOutputFormat;
+  final LyricTranslationLayout lyricTranslationLayout;
+  final List<LyricTrackType> lyricTrackOrder;
+  final LyricConflictPolicy lyricConflictPolicy;
+  final bool lyricIncludeMetadataHeaders;
+  final bool lyricSkipInstrumental;
+  final List<LyricSourceId> lyricEnabledSources;
+  final LyricItemFilter lyricFilter;
+  final String lyricSortCriteria;
+  final bool lyricSortAscending;
 
   const AppConfigs({
     required this.locale,
     required this.themeMode,
     required this.themeHue,
+    this.fontFamily,
     required this.sortCriteria,
     required this.sortAscending,
     required this.pattern,
@@ -44,6 +62,11 @@ class AppConfigs {
     required this.artistSplitDelimiters,
     required this.maxArtistsInFileName,
     required this.artistOverflowSuffix,
+    this.coverCompressionQuality = AppConstants.defaultCoverCompressionQuality,
+    this.coverCompressionMaxDimension =
+        AppConstants.defaultCoverCompressionMaxDimension,
+    this.coverSidecarNaming = AppConstants.defaultCoverSidecarNaming,
+    this.coverSaveTarget = AppConstants.defaultCoverSaveTarget,
     required this.singleFileAddMode,
     required this.directoryAddMode,
     required this.sidebarExpanded,
@@ -58,6 +81,19 @@ class AppConfigs {
     required this.transcodeSortCriteria,
     required this.transcodeSortAscending,
     required this.transcodeFilter,
+    this.lyricSaveTarget = AppConstants.defaultLyricSaveTarget,
+    this.lyricSidecarDirectory,
+    this.lyricOutputFormat = AppConstants.defaultLyricOutputFormat,
+    this.lyricTranslationLayout = AppConstants.defaultLyricTranslationLayout,
+    this.lyricTrackOrder = AppConstants.defaultLyricTrackOrder,
+    this.lyricConflictPolicy = AppConstants.defaultLyricConflictPolicy,
+    this.lyricIncludeMetadataHeaders =
+        AppConstants.defaultLyricIncludeMetadataHeaders,
+    this.lyricSkipInstrumental = AppConstants.defaultLyricSkipInstrumental,
+    this.lyricEnabledSources = AppConstants.defaultLyricSourceOrder,
+    this.lyricFilter = AppConstants.defaultLyricItemFilter,
+    this.lyricSortCriteria = AppConstants.defaultLyricSortCriteria,
+    this.lyricSortAscending = AppConstants.defaultSortAscending,
   });
 
   static AppConfigs defaults() {
@@ -65,6 +101,7 @@ class AppConfigs {
       locale: AppConstants.defaultLocale,
       themeMode: AppConstants.defaultThemeMode,
       themeHue: AppConstants.defaultThemeHue,
+      fontFamily: null,
       sortCriteria: AppConstants.defaultSortCriteria,
       sortAscending: AppConstants.defaultSortAscending,
       pattern: AppConstants.defaultNamingPattern,
@@ -74,6 +111,11 @@ class AppConfigs {
       artistSplitDelimiters: AppConstants.defaultArtistSplitDelimiters,
       maxArtistsInFileName: AppConstants.defaultMaxArtistsInFileName,
       artistOverflowSuffix: AppConstants.defaultArtistOverflowSuffix,
+      coverCompressionQuality: AppConstants.defaultCoverCompressionQuality,
+      coverCompressionMaxDimension:
+          AppConstants.defaultCoverCompressionMaxDimension,
+      coverSidecarNaming: AppConstants.defaultCoverSidecarNaming,
+      coverSaveTarget: AppConstants.defaultCoverSaveTarget,
       singleFileAddMode: AppConstants.defaultSingleFileAddMode,
       directoryAddMode: AppConstants.defaultDirectoryAddMode,
       sidebarExpanded: AppConstants.defaultSidebarExpanded,
@@ -88,6 +130,19 @@ class AppConfigs {
       transcodeSortCriteria: AppConstants.defaultTranscodeSortCriteria,
       transcodeSortAscending: AppConstants.defaultSortAscending,
       transcodeFilter: AppConstants.defaultTranscodeItemFilter,
+      lyricSaveTarget: AppConstants.defaultLyricSaveTarget,
+      lyricSidecarDirectory: null,
+      lyricOutputFormat: AppConstants.defaultLyricOutputFormat,
+      lyricTranslationLayout: AppConstants.defaultLyricTranslationLayout,
+      lyricTrackOrder: AppConstants.defaultLyricTrackOrder,
+      lyricConflictPolicy: AppConstants.defaultLyricConflictPolicy,
+      lyricIncludeMetadataHeaders:
+          AppConstants.defaultLyricIncludeMetadataHeaders,
+      lyricSkipInstrumental: AppConstants.defaultLyricSkipInstrumental,
+      lyricEnabledSources: AppConstants.defaultLyricSourceOrder,
+      lyricFilter: AppConstants.defaultLyricItemFilter,
+      lyricSortCriteria: AppConstants.defaultLyricSortCriteria,
+      lyricSortAscending: AppConstants.defaultSortAscending,
     );
   }
 
@@ -115,6 +170,16 @@ class AppConfigs {
     final artistOverflowSuffix = _parseArtistOverflowSuffix(
       json['artistOverflowSuffix'],
     );
+    final coverCompressionQuality = _parseCoverCompressionQuality(
+      json['coverCompressionQuality'],
+    );
+    final coverCompressionMaxDimension = _parseCoverCompressionMaxDimension(
+      json['coverCompressionMaxDimension'],
+    );
+    final coverSidecarNaming = _parseCoverSidecarNaming(
+      json['coverSidecarNaming'],
+    );
+    final coverSaveTarget = _parseCoverSaveTarget(json['coverSaveTarget']);
     final singleFileAddModeRaw = json['singleFileAddMode'];
     final directoryAddModeRaw = json['directoryAddMode'];
     final sidebarExpandedRaw = json['sidebarExpanded'];
@@ -134,6 +199,7 @@ class AppConfigs {
       locale: locale is String && locale.isNotEmpty ? locale : null,
       themeMode: _parseThemeMode(themeModeRaw),
       themeHue: _parseThemeHue(themeHueRaw, legacySeedColor: seedColorRaw),
+      fontFamily: _parseFontFamily(json['fontFamily']),
       sortCriteria: _parseSortCriteria(sortCriteriaRaw),
       sortAscending: sortAscendingRaw is bool
           ? sortAscendingRaw
@@ -147,6 +213,10 @@ class AppConfigs {
       artistSplitDelimiters: artistSplitDelimiters,
       maxArtistsInFileName: maxArtistsInFileName,
       artistOverflowSuffix: artistOverflowSuffix,
+      coverCompressionQuality: coverCompressionQuality,
+      coverCompressionMaxDimension: coverCompressionMaxDimension,
+      coverSidecarNaming: coverSidecarNaming,
+      coverSaveTarget: coverSaveTarget,
       singleFileAddMode: _parseFileAddMode(
         singleFileAddModeRaw,
         AppConstants.defaultSingleFileAddMode,
@@ -188,6 +258,32 @@ class AppConfigs {
           ? transcodeSortAscendingRaw
           : AppConstants.defaultSortAscending,
       transcodeFilter: _parseTranscodeFilter(transcodeFilterRaw),
+      lyricSaveTarget: _parseLyricSaveTarget(json['lyricSaveTarget']),
+      lyricSidecarDirectory: _parseTranscodeOutputDirectory(
+        json['lyricSidecarDirectory'],
+      ),
+      lyricOutputFormat: _parseLyricOutputFormat(json['lyricOutputFormat']),
+      lyricTranslationLayout: _parseLyricTranslationLayout(
+        json['lyricTranslationLayout'],
+      ),
+      lyricTrackOrder: _parseLyricTrackOrder(json['lyricTrackOrder']),
+      lyricConflictPolicy: _parseLyricConflictPolicy(
+        json['lyricConflictPolicy'],
+      ),
+      lyricIncludeMetadataHeaders: json['lyricIncludeMetadataHeaders'] is bool
+          ? json['lyricIncludeMetadataHeaders'] as bool
+          : AppConstants.defaultLyricIncludeMetadataHeaders,
+      lyricSkipInstrumental: json['lyricSkipInstrumental'] is bool
+          ? json['lyricSkipInstrumental'] as bool
+          : AppConstants.defaultLyricSkipInstrumental,
+      lyricEnabledSources: _parseLyricEnabledSources(
+        json['lyricEnabledSources'],
+      ),
+      lyricFilter: _parseLyricFilter(json['lyricFilter']),
+      lyricSortCriteria: _parseLyricSortCriteria(json['lyricSortCriteria']),
+      lyricSortAscending: json['lyricSortAscending'] is bool
+          ? json['lyricSortAscending'] as bool
+          : AppConstants.defaultSortAscending,
     );
   }
 
@@ -196,6 +292,7 @@ class AppConfigs {
       'locale': locale,
       'themeMode': themeMode.name,
       'themeHue': themeHue,
+      'fontFamily': fontFamily,
       'sortCriteria': sortCriteria,
       'sortAscending': sortAscending,
       'pattern': pattern,
@@ -205,6 +302,10 @@ class AppConfigs {
       'artistSplitDelimiters': artistSplitDelimiters,
       'maxArtistsInFileName': maxArtistsInFileName,
       'artistOverflowSuffix': artistOverflowSuffix,
+      'coverCompressionQuality': coverCompressionQuality,
+      'coverCompressionMaxDimension': coverCompressionMaxDimension,
+      'coverSidecarNaming': coverSidecarNaming.name,
+      'coverSaveTarget': coverSaveTarget.name,
       'singleFileAddMode': singleFileAddMode.name,
       'directoryAddMode': directoryAddMode.name,
       'sidebarExpanded': sidebarExpanded,
@@ -219,6 +320,18 @@ class AppConfigs {
       'transcodeSortCriteria': transcodeSortCriteria,
       'transcodeSortAscending': transcodeSortAscending,
       'transcodeFilter': transcodeFilter.name,
+      'lyricSaveTarget': lyricSaveTarget.name,
+      'lyricSidecarDirectory': lyricSidecarDirectory,
+      'lyricOutputFormat': lyricOutputFormat.name,
+      'lyricTranslationLayout': lyricTranslationLayout.name,
+      'lyricTrackOrder': lyricTrackOrder.map((t) => t.name).toList(),
+      'lyricConflictPolicy': lyricConflictPolicy.name,
+      'lyricIncludeMetadataHeaders': lyricIncludeMetadataHeaders,
+      'lyricSkipInstrumental': lyricSkipInstrumental,
+      'lyricEnabledSources': lyricEnabledSources.map((s) => s.name).toList(),
+      'lyricFilter': lyricFilter.name,
+      'lyricSortCriteria': lyricSortCriteria,
+      'lyricSortAscending': lyricSortAscending,
     };
   }
 
@@ -254,6 +367,15 @@ class AppConfigs {
     }
 
     return AppConstants.defaultThemeHue;
+  }
+
+  /// 非空字符串视为自定义字体，否则回退到内置默认字体（null）。
+  static String? _parseFontFamily(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty || trimmed == AppConstants.defaultFontFamily
+        ? null
+        : trimmed;
   }
 
   static int _clampThemeHue(int hue) {
@@ -348,6 +470,33 @@ class AppConfigs {
       return raw;
     }
     return AppConstants.defaultArtistOverflowSuffix;
+  }
+
+  static int _parseCoverCompressionQuality(Object? raw) {
+    final parsed = switch (raw) {
+      int value => value,
+      num value => value.round(),
+      String value => int.tryParse(value),
+      _ => null,
+    };
+    if (parsed != null && AppConstants.isValidCoverCompressionQuality(parsed)) {
+      return parsed;
+    }
+    return AppConstants.defaultCoverCompressionQuality;
+  }
+
+  static int _parseCoverCompressionMaxDimension(Object? raw) {
+    final parsed = switch (raw) {
+      int value => value,
+      num value => value.round(),
+      String value => int.tryParse(value),
+      _ => null,
+    };
+    if (parsed != null &&
+        AppConstants.isValidCoverCompressionMaxDimension(parsed)) {
+      return parsed;
+    }
+    return AppConstants.defaultCoverCompressionMaxDimension;
   }
 
   static TranscodeOutputFormat _parseTranscodeOutputFormat(Object? raw) {
@@ -447,12 +596,129 @@ class AppConfigs {
     return AppConstants.defaultTranscodeItemFilter;
   }
 
+  static LyricSaveTarget _parseLyricSaveTarget(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricSaveTarget.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricSaveTarget;
+  }
+
+  static LyricOutputFormat _parseLyricOutputFormat(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricOutputFormat.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricOutputFormat;
+  }
+
+  static LyricTranslationLayout _parseLyricTranslationLayout(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricTranslationLayout.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricTranslationLayout;
+  }
+
+  static List<LyricTrackType> _parseLyricTrackOrder(Object? raw) {
+    if (raw is List) {
+      final parsed = <LyricTrackType>[];
+      for (final item in raw) {
+        if (item is String) {
+          for (final v in LyricTrackType.values) {
+            if (v.name == item) {
+              parsed.add(v);
+              break;
+            }
+          }
+        }
+      }
+      if (parsed.isNotEmpty) {
+        return AppConstants.sanitizeLyricTrackOrder(parsed);
+      }
+    }
+    return List<LyricTrackType>.from(AppConstants.defaultLyricTrackOrder);
+  }
+
+  static LyricConflictPolicy _parseLyricConflictPolicy(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricConflictPolicy.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricConflictPolicy;
+  }
+
+  static List<LyricSourceId> _parseLyricEnabledSources(Object? raw) {
+    if (raw is List) {
+      final parsed = <LyricSourceId>[];
+      for (final item in raw) {
+        if (item is String) {
+          for (final v in LyricSourceId.values) {
+            if (v.name == item) {
+              parsed.add(v);
+              break;
+            }
+          }
+        }
+      }
+      if (parsed.isNotEmpty) {
+        return AppConstants.sanitizeLyricSourceOrder(parsed);
+      }
+    }
+    return List<LyricSourceId>.from(AppConstants.defaultLyricSourceOrder);
+  }
+
+  static LyricItemFilter _parseLyricFilter(Object? raw) {
+    if (raw is String) {
+      for (final v in LyricItemFilter.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultLyricItemFilter;
+  }
+
+  static CoverSidecarNaming _parseCoverSidecarNaming(Object? raw) {
+    if (raw is String) {
+      for (final v in CoverSidecarNaming.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultCoverSidecarNaming;
+  }
+
+  static CoverSaveTarget _parseCoverSaveTarget(Object? raw) {
+    if (raw is String) {
+      for (final v in CoverSaveTarget.values) {
+        if (v.name == raw) return v;
+      }
+    }
+    return AppConstants.defaultCoverSaveTarget;
+  }
+
+  static String _parseLyricSortCriteria(Object? raw) {
+    if (raw is String) {
+      switch (raw) {
+        case 'name':
+        case 'title':
+        case 'artist':
+        case 'status':
+          return raw;
+      }
+    }
+    return AppConstants.defaultLyricSortCriteria;
+  }
+
   @override
   bool operator ==(Object other) {
     return other is AppConfigs &&
         other.locale == locale &&
         other.themeMode == themeMode &&
         other.themeHue == themeHue &&
+        other.fontFamily == fontFamily &&
         other.sortCriteria == sortCriteria &&
         other.sortAscending == sortAscending &&
         other.pattern == pattern &&
@@ -462,6 +728,10 @@ class AppConfigs {
         listEquals(other.artistSplitDelimiters, artistSplitDelimiters) &&
         other.maxArtistsInFileName == maxArtistsInFileName &&
         other.artistOverflowSuffix == artistOverflowSuffix &&
+        other.coverCompressionQuality == coverCompressionQuality &&
+        other.coverCompressionMaxDimension == coverCompressionMaxDimension &&
+        other.coverSidecarNaming == coverSidecarNaming &&
+        other.coverSaveTarget == coverSaveTarget &&
         other.singleFileAddMode == singleFileAddMode &&
         other.directoryAddMode == directoryAddMode &&
         other.sidebarExpanded == sidebarExpanded &&
@@ -475,7 +745,19 @@ class AppConfigs {
         other.transcodeConcurrency == transcodeConcurrency &&
         other.transcodeSortCriteria == transcodeSortCriteria &&
         other.transcodeSortAscending == transcodeSortAscending &&
-        other.transcodeFilter == transcodeFilter;
+        other.transcodeFilter == transcodeFilter &&
+        other.lyricSaveTarget == lyricSaveTarget &&
+        other.lyricSidecarDirectory == lyricSidecarDirectory &&
+        other.lyricOutputFormat == lyricOutputFormat &&
+        other.lyricTranslationLayout == lyricTranslationLayout &&
+        listEquals(other.lyricTrackOrder, lyricTrackOrder) &&
+        other.lyricConflictPolicy == lyricConflictPolicy &&
+        other.lyricIncludeMetadataHeaders == lyricIncludeMetadataHeaders &&
+        other.lyricSkipInstrumental == lyricSkipInstrumental &&
+        listEquals(other.lyricEnabledSources, lyricEnabledSources) &&
+        other.lyricFilter == lyricFilter &&
+        other.lyricSortCriteria == lyricSortCriteria &&
+        other.lyricSortAscending == lyricSortAscending;
   }
 
   @override
@@ -483,6 +765,7 @@ class AppConfigs {
     locale,
     themeMode,
     themeHue,
+    fontFamily,
     sortCriteria,
     sortAscending,
     pattern,
@@ -492,6 +775,10 @@ class AppConfigs {
     Object.hashAll(artistSplitDelimiters),
     maxArtistsInFileName,
     artistOverflowSuffix,
+    coverCompressionQuality,
+    coverCompressionMaxDimension,
+    coverSidecarNaming,
+    coverSaveTarget,
     singleFileAddMode,
     directoryAddMode,
     sidebarExpanded,
@@ -506,5 +793,17 @@ class AppConfigs {
     transcodeSortCriteria,
     transcodeSortAscending,
     transcodeFilter,
+    lyricSaveTarget,
+    lyricSidecarDirectory,
+    lyricOutputFormat,
+    lyricTranslationLayout,
+    Object.hashAll(lyricTrackOrder),
+    lyricConflictPolicy,
+    lyricIncludeMetadataHeaders,
+    lyricSkipInstrumental,
+    Object.hashAll(lyricEnabledSources),
+    lyricFilter,
+    lyricSortCriteria,
+    lyricSortAscending,
   ]);
 }

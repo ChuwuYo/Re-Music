@@ -6,6 +6,7 @@ import '../../providers/audio_provider.dart';
 import '../../services/file_service.dart';
 import '../common/app_dropdown_menu.dart';
 import '../common/control_panel_card.dart';
+import '../common/bragimint_snack_bar.dart';
 import '../common/file_import_buttons.dart';
 import '../common/sort_filter_buttons.dart';
 import '../../constants.dart';
@@ -73,8 +74,10 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isProcessing = context.select<AudioProvider, bool>(
+      (p) => p.isProcessing,
+    );
     return ControlPanelCard(
-      elevation: 2,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -82,6 +85,7 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
             children: [
               Expanded(
                 child: FileImportButtonGroup(
+                  enabled: !isProcessing,
                   onAddFiles: () async {
                     final provider = context.read<AudioProvider>();
                     final paths = await FileService.pickFiles();
@@ -94,7 +98,15 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
                     final path = await FileService.pickDirectory();
                     if (path == null) return;
                     final files = await FileService.scanDirectory(path);
-                    if (!mounted) return;
+                    if (!context.mounted) return;
+                    if (files.isEmpty) {
+                      BragiMintSnackBar.showFloating(
+                        context,
+                        message: l10n.scanDirectoryEmpty,
+                        adaptiveHorizontalMargin: true,
+                      );
+                      return;
+                    }
                     await provider.addDirectoryFiles(files);
                   },
                 ),
@@ -113,6 +125,7 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
               return AppDropdownMenu<String>(
                 width: dropWidth,
                 controller: _patternController,
+                enabled: !isProcessing,
                 label: Text(l10n.namingMode),
                 hintText: l10n.namingModeHint('{artist}', '{title}'),
                 leadingIcon: const Icon(Icons.edit_note),
@@ -121,7 +134,8 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
                     final pattern = e['pattern']!;
                     return DropdownMenuEntry<String>(
                       value: pattern,
-                      label: _patternLabel(l10n, pattern),
+                      label: pattern,
+                      labelWidget: Text(_patternLabel(l10n, pattern)),
                       trailingIcon: Text(
                         pattern,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(

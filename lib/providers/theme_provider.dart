@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../constants.dart';
+import '../services/system_font_service.dart';
 import '../services/theme_color_service.dart';
 
 enum HueInputStatus { valid, invalidNumber, outOfRange }
@@ -14,6 +15,12 @@ class HueParseResult {
 }
 
 class ThemeController extends ChangeNotifier {
+  ThemeController({SystemFontService fontService = const SystemFontService()})
+    : _fontService = fontService;
+
+  final SystemFontService _fontService;
+  String? _fontFamily;
+  Future<List<String>>? _systemFontsFuture;
   ThemeMode _themeMode = AppConstants.defaultThemeMode;
   int _themeHue = AppConstants.defaultThemeHue;
   bool _isHuePreviewing = false;
@@ -27,15 +34,40 @@ class ThemeController extends ChangeNotifier {
   bool get isHuePreviewing => _isHuePreviewing;
   Color get seedColorValue => ThemeColorService.seedColorFromHue(_themeHue);
 
-  bool get isDark => _themeMode == ThemeMode.dark;
-  bool get isLight => _themeMode == ThemeMode.light;
-  bool get isSystem => _themeMode == ThemeMode.system;
+  /// 用户选择的系统字体；`null` 表示使用内置默认字体。
+  String? get fontFamily => _fontFamily;
+  String get effectiveFontFamily =>
+      _fontFamily ?? AppConstants.defaultFontFamily;
 
   void setThemeMode(ThemeMode themeMode) {
     if (_themeMode == themeMode) return;
     _themeMode = themeMode;
     notifyListeners();
   }
+
+  void setFontFamily(String? family) {
+    final trimmed = family?.trim();
+    final next =
+        trimmed == null ||
+            trimmed.isEmpty ||
+            trimmed == AppConstants.defaultFontFamily
+        ? null
+        : trimmed;
+    if (_fontFamily == next) return;
+    _fontFamily = next;
+    notifyListeners();
+  }
+
+  /// 懒加载并缓存系统字体列表；结果为空（失败）时允许下次重试。
+  Future<List<String>> loadSystemFonts() {
+    return _systemFontsFuture ??= _fontService.loadFamilies().then((fonts) {
+      if (fonts.isEmpty) _systemFontsFuture = null;
+      return fonts;
+    });
+  }
+
+  List<String> filterFonts(List<String> fonts, String query) =>
+      SystemFontService.filter(fonts, query);
 
   void toggleThemeMode() {
     _themeMode = switch (_themeMode) {

@@ -5,6 +5,7 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/audio_provider.dart';
 import '../../providers/locale_provider.dart';
+import '../../providers/lyrics_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/transcode_provider.dart';
@@ -20,9 +21,6 @@ class LeftSidebar extends StatefulWidget {
 }
 
 class _LeftSidebarState extends State<LeftSidebar> {
-  static const double _collapsedWidth = 56.0;
-  static const double _expandedWidth = 220.0;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -47,55 +45,46 @@ class _LeftSidebarState extends State<LeftSidebar> {
       );
     }
 
-    return ClipRect(
-      child: AnimatedContainer(
-        duration: AppConstants.defaultAnimationDuration,
-        curve: Curves.easeInOut,
-        width: expanded ? _expandedWidth : _collapsedWidth,
-        child: SizedBox(
-          width: _expandedWidth,
-          child: Material(
-            color: scheme.surfaceContainerLow,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  right: BorderSide(
-                    color: scheme.outlineVariant.withValues(alpha: 0.7),
-                  ),
-                ),
+    final targetWidth = expanded
+        ? AppConstants.sidebarExpandedWidth
+        : AppConstants.sidebarCollapsedWidth;
+
+    return AnimatedContainer(
+      duration: AppConstants.defaultAnimationDuration,
+      curve: Curves.easeInOut,
+      width: targetWidth,
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.7),
               ),
+            ),
+          ),
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: AlignmentDirectional.topStart,
+              minWidth: targetWidth,
+              maxWidth: targetWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── 折叠/展开按钮 ──────────────────────────────────
-                  forcedCollapsed
-                      ? Tooltip(
-                          message: l10n.sidebarTooNarrow,
-                          child: _SidebarItem(
-                            icon: expanded ? Icons.menu_open : Icons.menu,
-                            label: expanded
-                                ? l10n.sidebarCollapse
-                                : l10n.sidebarExpand,
-                            expanded: expanded,
-                            showLabel: false,
-                            showBadge: forcedCollapsed,
-                            onPressed: toggleSidebar,
-                          ),
-                        )
-                      : _SidebarItem(
-                          icon: expanded ? Icons.menu_open : Icons.menu,
-                          label: expanded
-                              ? l10n.sidebarCollapse
-                              : l10n.sidebarExpand,
-                          expanded: expanded,
-                          showLabel: false,
-                          showBadge: forcedCollapsed,
-                          onPressed: toggleSidebar,
-                        ),
+                  _SidebarItem(
+                    icon: expanded ? Icons.menu_open : Icons.menu,
+                    label: expanded ? l10n.sidebarCollapse : l10n.sidebarExpand,
+                    expanded: expanded,
+                    showLabel: false,
+                    showBadge: forcedCollapsed,
+                    tooltipOverride: forcedCollapsed
+                        ? l10n.sidebarTooNarrow
+                        : null,
+                    onPressed: forcedCollapsed ? null : toggleSidebar,
+                  ),
 
                   const Divider(height: 1, indent: 8, endIndent: 8),
 
-                  // ── 主页按钮 ───────────────────────────────────
                   _SidebarItem(
                     icon: currentPage == AppPage.home
                         ? Icons.home
@@ -118,11 +107,22 @@ class _LeftSidebarState extends State<LeftSidebar> {
                         .navigateTo(AppPage.transcode),
                   ),
 
+                  _SidebarItem(
+                    icon: currentPage == AppPage.lyrics
+                        ? Icons.lyrics
+                        : Icons.lyrics_outlined,
+                    label: l10n.navLyrics,
+                    expanded: expanded,
+                    isActive: currentPage == AppPage.lyrics,
+                    onPressed: () => context
+                        .read<NavigationController>()
+                        .navigateTo(AppPage.lyrics),
+                  ),
+
                   const Spacer(),
 
                   const Divider(height: 1, indent: 8, endIndent: 8),
 
-                  // ── 设置按钮 ───────────────────────────────────
                   _SidebarItem(
                     icon: currentPage == AppPage.settings
                         ? Icons.settings
@@ -135,7 +135,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
                         .navigateTo(AppPage.settings),
                   ),
 
-                  // ── 语言菜单 ───────────────────────────────────────
                   _SidebarMenuAnchor(
                     icon: Icons.language,
                     label: l10n.language,
@@ -173,7 +172,6 @@ class _LeftSidebarState extends State<LeftSidebar> {
                     ],
                   ),
 
-                  // ── 主题模式切换 ───────────────────────────────────
                   _SidebarItem(
                     icon: switch (themeController.themeMode) {
                       ThemeMode.light => Icons.light_mode,
@@ -190,15 +188,27 @@ class _LeftSidebarState extends State<LeftSidebar> {
                         context.read<ThemeController>().toggleThemeMode(),
                   ),
 
-                  // ── 清空列表 ───────────────────────────────────────
-                  Consumer2<AudioProvider, TranscodeProvider>(
+                  Consumer3<AudioProvider, TranscodeProvider, LyricsProvider>(
                     builder:
-                        (context, audioProvider, transcodeProvider, child) {
-                          final isTranscodePage =
-                              currentPage == AppPage.transcode;
-                          final canClear = isTranscodePage
-                              ? transcodeProvider.totalFilesCount > 0
-                              : audioProvider.totalFilesCount > 0;
+                        (
+                          context,
+                          audioProvider,
+                          transcodeProvider,
+                          lyricsProvider,
+                          child,
+                        ) {
+                          final canClear = switch (currentPage) {
+                            AppPage.transcode =>
+                              transcodeProvider.totalFilesCount > 0 &&
+                                  !transcodeProvider.isBusy,
+                            AppPage.lyrics =>
+                              lyricsProvider.totalFilesCount > 0 &&
+                                  !lyricsProvider.isBusy,
+                            AppPage.home =>
+                              audioProvider.totalFilesCount > 0 &&
+                                  !audioProvider.isProcessing,
+                            AppPage.settings => false,
+                          };
                           return _SidebarItem(
                             icon: Icons.delete_sweep_outlined,
                             label: l10n.clearList,
@@ -206,10 +216,15 @@ class _LeftSidebarState extends State<LeftSidebar> {
                             onPressed: !canClear
                                 ? null
                                 : () async {
-                                    if (isTranscodePage) {
-                                      await transcodeProvider.clearItems();
-                                    } else {
-                                      audioProvider.clearFiles();
+                                    switch (currentPage) {
+                                      case AppPage.transcode:
+                                        await transcodeProvider.clearItems();
+                                      case AppPage.lyrics:
+                                        lyricsProvider.clearItems();
+                                      case AppPage.home:
+                                        await audioProvider.clearFiles();
+                                      case AppPage.settings:
+                                        break;
                                     }
                                   },
                           );
@@ -227,14 +242,11 @@ class _LeftSidebarState extends State<LeftSidebar> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 私有辅助 Widget
-// ---------------------------------------------------------------------------
-
 /// 普通可点击侧边栏项，支持可选 Badge 点标记。
 class _SidebarItem extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? tooltipOverride;
   final bool expanded;
   final bool showLabel;
   final bool showBadge;
@@ -245,6 +257,7 @@ class _SidebarItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.expanded,
+    this.tooltipOverride,
     required this.onPressed,
     this.showLabel = true,
     this.showBadge = false,
@@ -272,6 +285,7 @@ class _SidebarItem extends StatelessWidget {
         height: 48,
         width: double.infinity,
         child: IconButton(
+          tooltip: tooltipOverride ?? label,
           icon: iconWidget,
           onPressed: onPressed,
           style: IconButton.styleFrom(
@@ -350,6 +364,7 @@ class _SidebarMenuAnchorState extends State<_SidebarMenuAnchor> {
             height: 48,
             width: double.infinity,
             child: IconButton(
+              tooltip: widget.label,
               icon: Icon(widget.icon),
               onPressed: onTap,
               style: IconButton.styleFrom(

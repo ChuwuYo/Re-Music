@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:remusic/constants.dart';
-import 'package:remusic/main.dart';
-import 'package:remusic/providers/audio_provider.dart';
-import 'package:remusic/providers/locale_provider.dart';
-import 'package:remusic/providers/navigation_provider.dart';
-import 'package:remusic/providers/theme_provider.dart';
-import 'package:remusic/providers/transcode_provider.dart';
-import 'package:remusic/services/ffmpeg_binary_service.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/main.dart';
+import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/providers/locale_provider.dart';
+import 'package:bragimint/providers/lyrics_provider.dart';
+import 'package:bragimint/providers/navigation_provider.dart';
+import 'package:bragimint/providers/theme_provider.dart';
+import 'package:bragimint/providers/transcode_provider.dart';
+import 'package:bragimint/services/ffmpeg_binary_service.dart';
+import 'package:bragimint/widgets/transcode/transcode_control_panel.dart';
 
 void main() {
   testWidgets('navigates to transcode page and shows binary error', (
@@ -29,6 +31,7 @@ void main() {
         providers: [
           ChangeNotifierProvider.value(value: audioProvider),
           ChangeNotifierProvider.value(value: transcodeProvider),
+          ChangeNotifierProvider.value(value: LyricsProvider()),
           ChangeNotifierProvider.value(value: localeController),
           ChangeNotifierProvider.value(value: themeController),
           ChangeNotifierProvider.value(value: navigationController),
@@ -38,7 +41,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Transcode'), findsOneWidget);
+    expect(find.byType(TranscodeControlPanel), findsOneWidget);
     expect(find.text('FFmpeg binaries are missing'), findsOneWidget);
   });
 
@@ -53,6 +56,7 @@ void main() {
         providers: [
           ChangeNotifierProvider.value(value: AudioProvider()),
           ChangeNotifierProvider.value(value: transcodeProvider),
+          ChangeNotifierProvider.value(value: LyricsProvider()),
           ChangeNotifierProvider.value(
             value: LocaleController()..setLocale(const Locale('en')),
           ),

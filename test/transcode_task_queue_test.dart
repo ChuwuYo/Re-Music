@@ -4,19 +4,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/audio_probe_info.dart';
-import 'package:remusic/models/transcode_decision.dart';
-import 'package:remusic/models/transcode_item.dart';
-import 'package:remusic/models/transcode_request.dart';
-import 'package:remusic/services/probe_service.dart';
-import 'package:remusic/services/transcode_command_builder.dart';
-import 'package:remusic/services/transcode_task_queue.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/audio_probe_info.dart';
+import 'package:bragimint/models/transcode_decision.dart';
+import 'package:bragimint/models/transcode_item.dart';
+import 'package:bragimint/models/transcode_request.dart';
+import 'package:bragimint/services/probe_service.dart';
+import 'package:bragimint/services/transcode_command_builder.dart';
+import 'package:bragimint/services/transcode_task_queue.dart';
 
 void main() {
   group('TranscodeTaskQueue', () {
     test('parses progress and marks successful jobs complete', () async {
-      final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
       try {
         final inputPath = p.join(dir.path, 'source.flac');
         await File(inputPath).writeAsString('input');
@@ -104,7 +104,7 @@ void main() {
     test(
       'accepts minor MP3 bitrate variance during output validation',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -175,7 +175,7 @@ void main() {
     test(
       'falls back to indeterminate item progress when duration is unknown',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -251,7 +251,7 @@ void main() {
     test(
       'replaces original file with new extension and removes old source',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.wav');
           final finalOutputPath = p.join(dir.path, 'source.flac');
@@ -330,7 +330,7 @@ void main() {
     test(
       'cleans up failed output when validation does not match target',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           final outputPath = p.join(dir.path, 'source.wav');
@@ -402,7 +402,7 @@ void main() {
     test(
       'does not fail when output bit depth is unknown but target is set',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -482,7 +482,7 @@ void main() {
     test(
       'handles process startup failures as item errors without throwing',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -550,7 +550,7 @@ void main() {
     test(
       'tolerates malformed stderr bytes and reports ffmpeg error message',
       () async {
-        final dir = await Directory.systemTemp.createTemp('remusic_queue_');
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
         try {
           final inputPath = p.join(dir.path, 'source.flac');
           await File(inputPath).writeAsString('input');
@@ -616,6 +616,137 @@ void main() {
         }
       },
     );
+
+    test(
+      'resets all runnable error items to queued before starting workers and restores unstarted queued items on cancel',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
+        try {
+          final inputA = p.join(dir.path, 'a.flac');
+          final inputB = p.join(dir.path, 'b.flac');
+          await File(inputA).writeAsString('a');
+          await File(inputB).writeAsString('b');
+
+          final startedFirst = Completer<void>();
+          final firstExit = Completer<int>();
+          late TranscodeTaskQueue queue;
+
+          final itemA = TranscodeItem(
+            inputPath: inputA,
+            probeInfo: _inputProbe(
+              path: inputA,
+              kind: AudioEncodingKind.flac,
+              sampleRate: 96000,
+              bitDepth: 24,
+              durationSeconds: 10,
+            ),
+            decision: const TranscodeDecision(
+              shouldTranscode: true,
+              outputFormat: TranscodeOutputFormat.mp3,
+              targetSampleRate: 44100,
+              targetBitDepth: null,
+              targetBitRateKbps: 320,
+              requiresFormatChange: true,
+              requiresSampleRateChange: true,
+              requiresBitDepthChange: false,
+            ),
+            status: TranscodeItemStatus.error,
+            message: 'previous error A',
+          );
+          final itemB = TranscodeItem(
+            inputPath: inputB,
+            probeInfo: _inputProbe(
+              path: inputB,
+              kind: AudioEncodingKind.flac,
+              sampleRate: 96000,
+              bitDepth: 24,
+              durationSeconds: 10,
+            ),
+            decision: const TranscodeDecision(
+              shouldTranscode: true,
+              outputFormat: TranscodeOutputFormat.mp3,
+              targetSampleRate: 44100,
+              targetBitDepth: null,
+              targetBitRateKbps: 320,
+              requiresFormatChange: true,
+              requiresSampleRateChange: true,
+              requiresBitDepthChange: false,
+            ),
+            status: TranscodeItemStatus.error,
+            message: 'previous error B',
+          );
+
+          TranscodeItemStatus? itemBStatusWhenAStarted;
+          double? itemBProgressWhenAStarted;
+          String? itemBMessageWhenAStarted;
+
+          queue = TranscodeTaskQueue(
+            ffmpegExecutablePath: 'ffmpeg',
+            probeService: ProbeService(
+              ffprobeExecutablePath: 'ffprobe',
+              runner: (executable, arguments) async => _probeJson(
+                codecName: 'mp3',
+                sampleRate: 44100,
+                bitRate: 320000,
+                durationSeconds: 10,
+              ),
+            ),
+            commandBuilder: const TranscodeCommandBuilder(),
+            processStarter: (executable, arguments) async {
+              itemBStatusWhenAStarted = itemB.status;
+              itemBProgressWhenAStarted = itemB.progress;
+              itemBMessageWhenAStarted = itemB.message;
+              if (!startedFirst.isCompleted) {
+                startedFirst.complete();
+              }
+              return _FakeProcessHandle(
+                stderr: const Stream<List<int>>.empty(),
+                exitCodeFuture: firstExit.future,
+                onKill: () {
+                  if (!firstExit.isCompleted) {
+                    firstExit.complete(-1);
+                  }
+                },
+              );
+            },
+          );
+
+          final runFuture = queue.run(
+            items: [itemA, itemB],
+            request: const TranscodeRequest(
+              outputFormat: TranscodeOutputFormat.mp3,
+              losslessPreset: TranscodeLosslessPreset.cd16,
+              mp3BitRateKbps: 320,
+              allowFormatOnlyConversion: false,
+              enableDither: false,
+              outputMode: TranscodeOutputMode.keepOriginal,
+              outputDirectory: null,
+              concurrency: 1,
+            ),
+            onItemUpdated: (_) {},
+          );
+
+          await startedFirst.future;
+          // While itemA is running, previously errored itemB must already be
+          // queued at progress 0.0 so aggregate progress is not inflated.
+          expect(itemBStatusWhenAStarted, TranscodeItemStatus.queued);
+          expect(itemBProgressWhenAStarted, 0.0);
+          expect(itemBMessageWhenAStarted, isNull);
+
+          queue.cancel();
+          final results = await runFuture;
+
+          expect(results, isEmpty);
+          expect(itemA.status, TranscodeItemStatus.ready);
+          expect(itemA.progress, isNull);
+          expect(itemB.status, TranscodeItemStatus.ready);
+          expect(itemB.progress, isNull);
+          expect(itemB.canRun, isTrue);
+        } finally {
+          await dir.delete(recursive: true);
+        }
+      },
+    );
   });
 }
 
@@ -623,14 +754,19 @@ class _FakeProcessHandle implements TranscodeProcessHandle {
   final Stream<List<int>> _stdout;
   final Stream<List<int>> _stderr;
   final Future<int> _exitCode;
+  final void Function()? _onKill;
+  bool killed = false;
 
   _FakeProcessHandle({
     Stream<List<int>>? stdout,
     required Stream<List<int>> stderr,
-    required int exitCode,
+    int? exitCode,
+    Future<int>? exitCodeFuture,
+    void Function()? onKill,
   }) : _stdout = stdout ?? Stream<List<int>>.empty(),
        _stderr = stderr,
-       _exitCode = Future<int>.value(exitCode);
+       _exitCode = exitCodeFuture ?? Future<int>.value(exitCode ?? 0),
+       _onKill = onKill;
 
   @override
   Stream<List<int>> get stdout => _stdout;
@@ -640,6 +776,13 @@ class _FakeProcessHandle implements TranscodeProcessHandle {
 
   @override
   Future<int> get exitCode => _exitCode;
+
+  @override
+  bool kill() {
+    killed = true;
+    _onKill?.call();
+    return true;
+  }
 }
 
 AudioProbeInfo _inputProbe({

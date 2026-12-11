@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Shared Material 3 dropdown for ReMusic.
+/// Shared Material 3 dropdown for BragiMint.
 ///
 /// Keeps the filled/floating-label look in one place and uses [MenuAnchor]-
 /// based positioning instead of the legacy `DropdownButtonFormField` popup.
@@ -33,7 +33,9 @@ class AppDropdownMenu<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DropdownMenu<T>(
-      key: key ?? ValueKey(initialSelection),
+      key: controller == null
+          ? ValueKey(Localizations.maybeLocaleOf(context))
+          : null,
       enabled: enabled,
       width: width,
       controller: controller,
@@ -42,10 +44,15 @@ class AppDropdownMenu<T> extends StatelessWidget {
       hintText: hintText,
       leadingIcon: leadingIcon,
       enableFilter: enableFilter,
-      requestFocusOnTap: true,
-      inputDecorationTheme: const InputDecorationTheme(
+      requestFocusOnTap: controller != null || enableFilter,
+      inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        contentPadding: EdgeInsets.symmetric(vertical: 5.0),
+        contentPadding: EdgeInsets.fromLTRB(
+          leadingIcon == null ? 12.0 : 0.0,
+          5.0,
+          12.0,
+          5.0,
+        ),
       ),
       dropdownMenuEntries: entries,
       onSelected: enabled ? onSelected : null,

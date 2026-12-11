@@ -179,17 +179,4 @@ class ArtistNameService {
     }
     return unique;
   }
-
-  static String normalizeArtists(
-    String? rawValue, {
-    String separator = AppConstants.internalArtistDisplaySeparator,
-    String fallback = '',
-    Iterable<String> delimiters = AppConstants.defaultArtistSplitDelimiters,
-  }) {
-    return joinArtists(
-      splitArtists(rawValue, delimiters: delimiters),
-      separator: separator,
-      fallback: fallback,
-    );
-  }
 }

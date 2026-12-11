@@ -7,6 +7,7 @@ import 'l10n/app_localizations.dart';
 import 'models/app_configs.dart';
 import 'providers/audio_provider.dart';
 import 'providers/locale_provider.dart';
+import 'providers/lyrics_provider.dart';
 import 'providers/navigation_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/transcode_provider.dart';
@@ -20,6 +21,7 @@ void main() async {
   final configsStore = AppConfigsStore();
   final audioProvider = AudioProvider();
   final transcodeProvider = TranscodeProvider();
+  final lyricsProvider = LyricsProvider();
   final localeController = LocaleController();
   final themeController = ThemeController();
   final navigationController = NavigationController();
@@ -31,6 +33,7 @@ void main() async {
     );
     themeController.setThemeMode(settings.themeMode);
     themeController.setThemeHue(settings.themeHue);
+    themeController.setFontFamily(settings.fontFamily);
     audioProvider.setSortCriteria(settings.sortCriteria);
     audioProvider.setSortAscending(settings.sortAscending);
     audioProvider.setPattern(settings.pattern);
@@ -39,6 +42,12 @@ void main() async {
     audioProvider.setArtistSplitDelimiters(settings.artistSplitDelimiters);
     audioProvider.setMaxArtistsInFileName(settings.maxArtistsInFileName);
     audioProvider.setArtistOverflowSuffix(settings.artistOverflowSuffix);
+    audioProvider.setCoverCompressionQuality(settings.coverCompressionQuality);
+    audioProvider.setCoverCompressionMaxDimension(
+      settings.coverCompressionMaxDimension,
+    );
+    audioProvider.setCoverSidecarNaming(settings.coverSidecarNaming);
+    audioProvider.setCoverSaveTarget(settings.coverSaveTarget);
     audioProvider.setSingleFileAddMode(settings.singleFileAddMode);
     audioProvider.setDirectoryAddMode(settings.directoryAddMode);
     navigationController.setSidebarExpanded(settings.sidebarExpanded);
@@ -55,6 +64,20 @@ void main() async {
     transcodeProvider.setSortCriteria(settings.transcodeSortCriteria);
     transcodeProvider.setSortAscending(settings.transcodeSortAscending);
     transcodeProvider.setFilter(settings.transcodeFilter);
+    lyricsProvider.setSaveTarget(settings.lyricSaveTarget);
+    lyricsProvider.setSidecarDirectory(settings.lyricSidecarDirectory);
+    lyricsProvider.setOutputFormat(settings.lyricOutputFormat);
+    lyricsProvider.setTranslationLayout(settings.lyricTranslationLayout);
+    lyricsProvider.setTrackOrder(settings.lyricTrackOrder);
+    lyricsProvider.setConflictPolicy(settings.lyricConflictPolicy);
+    lyricsProvider.setIncludeMetadataHeaders(
+      settings.lyricIncludeMetadataHeaders,
+    );
+    lyricsProvider.setSkipInstrumental(settings.lyricSkipInstrumental);
+    lyricsProvider.setEnabledSources(settings.lyricEnabledSources);
+    lyricsProvider.setFilter(settings.lyricFilter);
+    lyricsProvider.setSortCriteria(settings.lyricSortCriteria);
+    lyricsProvider.setSortAscending(settings.lyricSortAscending);
   }
 
   AppConfigs currentConfigsSnapshot() {
@@ -62,6 +85,7 @@ void main() async {
       locale: localeController.locale?.languageCode,
       themeMode: themeController.themeMode,
       themeHue: themeController.themeHue,
+      fontFamily: themeController.fontFamily,
       sortCriteria: audioProvider.sortCriteria,
       sortAscending: audioProvider.sortAscending,
       pattern: audioProvider.pattern,
@@ -71,6 +95,10 @@ void main() async {
       artistSplitDelimiters: audioProvider.artistSplitDelimiters,
       maxArtistsInFileName: audioProvider.maxArtistsInFileName,
       artistOverflowSuffix: audioProvider.artistOverflowSuffix,
+      coverCompressionQuality: audioProvider.coverCompressionQuality,
+      coverCompressionMaxDimension: audioProvider.coverCompressionMaxDimension,
+      coverSidecarNaming: audioProvider.coverSidecarNaming,
+      coverSaveTarget: audioProvider.coverSaveTarget,
       singleFileAddMode: audioProvider.singleFileAddMode,
       directoryAddMode: audioProvider.directoryAddMode,
       sidebarExpanded: navigationController.sidebarExpanded,
@@ -85,6 +113,18 @@ void main() async {
       transcodeSortCriteria: transcodeProvider.sortCriteria,
       transcodeSortAscending: transcodeProvider.sortAscending,
       transcodeFilter: transcodeProvider.filter,
+      lyricSaveTarget: lyricsProvider.saveTarget,
+      lyricSidecarDirectory: lyricsProvider.sidecarDirectory,
+      lyricOutputFormat: lyricsProvider.outputFormat,
+      lyricTranslationLayout: lyricsProvider.translationLayout,
+      lyricTrackOrder: lyricsProvider.trackOrder,
+      lyricConflictPolicy: lyricsProvider.conflictPolicy,
+      lyricIncludeMetadataHeaders: lyricsProvider.includeMetadataHeaders,
+      lyricSkipInstrumental: lyricsProvider.skipInstrumental,
+      lyricEnabledSources: lyricsProvider.enabledSources,
+      lyricFilter: lyricsProvider.filter,
+      lyricSortCriteria: lyricsProvider.sortCriteria,
+      lyricSortAscending: lyricsProvider.sortAscending,
     );
   }
 
@@ -103,6 +143,7 @@ void main() async {
   themeController.addListener(handleThemeChanged);
   audioProvider.addListener(scheduleSave);
   transcodeProvider.addListener(scheduleSave);
+  lyricsProvider.addListener(scheduleSave);
   navigationController.addListener(scheduleSave);
 
   const windowOptions = WindowOptions(
@@ -127,6 +168,7 @@ void main() async {
       providers: [
         ChangeNotifierProvider.value(value: audioProvider),
         ChangeNotifierProvider.value(value: transcodeProvider),
+        ChangeNotifierProvider.value(value: lyricsProvider),
         ChangeNotifierProvider.value(value: localeController),
         ChangeNotifierProvider.value(value: themeController),
         ChangeNotifierProvider.value(value: navigationController),
@@ -153,6 +195,10 @@ class MyApp extends StatelessWidget {
     final isHuePreviewing = context.select<ThemeController, bool>(
       (controller) => controller.isHuePreviewing,
     );
+    final fontFamily = context.select<ThemeController, String>(
+      (controller) => controller.effectiveFontFamily,
+    );
+    const fontFamilyFallback = [AppConstants.defaultFontFamily];
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -171,7 +217,8 @@ class MyApp extends StatelessWidget {
           brightness: Brightness.light,
           dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
         ),
-        fontFamily: 'HanYiJiaShuJian',
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
@@ -180,7 +227,8 @@ class MyApp extends StatelessWidget {
           brightness: Brightness.dark,
           dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
         ),
-        fontFamily: 'HanYiJiaShuJian',
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
       themeMode: themeMode,
       builder: (context, child) =>

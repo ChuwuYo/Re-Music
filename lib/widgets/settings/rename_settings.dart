@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/audio_provider.dart';
 import '../../services/artist_name_service.dart';
 import '../common/selectable_card.dart';
+import '../common/setting_item_header.dart';
 
 class RenameSettings extends StatelessWidget {
   const RenameSettings({super.key, this.delimiterDraftController});
@@ -17,8 +18,6 @@ class RenameSettings extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _FileAddModeSelector(),
-        const SizedBox(height: AppConstants.spacingLarge),
         _ArtistSplitDelimiterSelector(
           draftController: delimiterDraftController,
         ),
@@ -26,122 +25,8 @@ class RenameSettings extends StatelessWidget {
         const _ArtistSeparatorSelector(),
         const SizedBox(height: AppConstants.spacingLarge),
         const _MaxArtistsSelector(),
-      ],
-    );
-  }
-}
-
-class _FileAddModeSelector extends StatelessWidget {
-  const _FileAddModeSelector();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final singleFileAddMode = context.select<AudioProvider, FileAddMode>(
-      (provider) => provider.singleFileAddMode,
-    );
-    final directoryAddMode = context.select<AudioProvider, FileAddMode>(
-      (provider) => provider.directoryAddMode,
-    );
-    final setSingleFileAddMode = context
-        .read<AudioProvider>()
-        .setSingleFileAddMode;
-    final setDirectoryAddMode = context
-        .read<AudioProvider>()
-        .setDirectoryAddMode;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isNarrow =
-            constraints.maxWidth < AppConstants.renameSettingsNarrowWidth;
-
-        return Wrap(
-          spacing: AppConstants.spacingMedium,
-          runSpacing: AppConstants.spacingMedium,
-          alignment: WrapAlignment.start,
-          children: [
-            SizedBox(
-              width: isNarrow
-                  ? double.infinity
-                  : (constraints.maxWidth - AppConstants.spacingMedium) / 2,
-              child: _AddModeColumn(
-                title: l10n.singleFileAddMode,
-                currentMode: singleFileAddMode,
-                onModeChanged: setSingleFileAddMode,
-                l10n: l10n,
-              ),
-            ),
-            SizedBox(
-              width: isNarrow
-                  ? double.infinity
-                  : (constraints.maxWidth - AppConstants.spacingMedium) / 2,
-              child: _AddModeColumn(
-                title: l10n.directoryAddMode,
-                currentMode: directoryAddMode,
-                onModeChanged: setDirectoryAddMode,
-                l10n: l10n,
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _AddModeColumn extends StatelessWidget {
-  final String title;
-  final FileAddMode currentMode;
-  final void Function(FileAddMode) onModeChanged;
-  final AppLocalizations l10n;
-
-  const _AddModeColumn({
-    required this.title,
-    required this.currentMode,
-    required this.onModeChanged,
-    required this.l10n,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final options = <MapEntry<FileAddMode, String>>[
-      MapEntry(FileAddMode.append, l10n.addModeAppend),
-      MapEntry(FileAddMode.replace, l10n.addModeReplace),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: AppConstants.spacingMediumSmall),
-        Wrap(
-          spacing: AppConstants.spacingSmall,
-          runSpacing: AppConstants.spacingSmall,
-          children: options.map((option) {
-            final mode = option.key;
-            final label = option.value;
-            final isSelected = currentMode == mode;
-
-            return SelectableCard(
-              isSelected: isSelected,
-              onTap: () => onModeChanged(mode),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? scheme.primary : scheme.onSurface,
-                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
-                ),
-              ),
-            );
-          }).toList(),
-        ),
+        const SizedBox(height: AppConstants.spacingLarge),
+        const _CoverCompressionSelector(),
       ],
     );
   }
@@ -231,33 +116,19 @@ class _ArtistSplitDelimiterSelectorState
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.artistSplitDelimiters,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
+        SettingItemHeader(
+          title: l10n.artistSplitDelimiters,
+          helpText: l10n.artistSplitDelimitersSubtitle,
+          trailing: isDefault
+              ? null
+              : TextButton.icon(
+                  onPressed: audioProvider.resetArtistSplitDelimiters,
+                  icon: const Icon(
+                    Icons.restart_alt,
+                    size: AppConstants.iconSizeSmall,
+                  ),
+                  label: Text(l10n.artistSplitDelimiterReset),
                 ),
-              ),
-            ),
-            if (!isDefault)
-              TextButton.icon(
-                onPressed: audioProvider.resetArtistSplitDelimiters,
-                icon: const Icon(
-                  Icons.restart_alt,
-                  size: AppConstants.iconSizeSmall,
-                ),
-                label: Text(l10n.artistSplitDelimiterReset),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppConstants.spacingSmall),
-        Text(
-          l10n.artistSplitDelimitersSubtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         if (delimiters.isEmpty)
@@ -347,18 +218,9 @@ class _ArtistSeparatorSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          l10n.artistSeparator,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: AppConstants.spacingSmall),
-        Text(
-          l10n.artistSeparatorSubtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+        SettingItemHeader(
+          title: l10n.artistSeparator,
+          helpText: l10n.artistSeparatorSubtitle,
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         Wrap(
@@ -406,6 +268,168 @@ class _ArtistSeparatorSelector extends StatelessWidget {
   }
 }
 
+class _CoverCompressionSelector extends StatelessWidget {
+  const _CoverCompressionSelector();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final provider = context.read<AudioProvider>();
+    final quality = context.select<AudioProvider, int>(
+      (provider) => provider.coverCompressionQuality,
+    );
+    final maxDimension = context.select<AudioProvider, int>(
+      (provider) => provider.coverCompressionMaxDimension,
+    );
+    final sidecarNaming = context.select<AudioProvider, CoverSidecarNaming>(
+      (provider) => provider.coverSidecarNaming,
+    );
+    final coverSaveTarget = context.select<AudioProvider, CoverSaveTarget>(
+      (provider) => provider.coverSaveTarget,
+    );
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget options({
+      required Iterable<int> values,
+      required int selected,
+      required String Function(int) label,
+      required ValueChanged<int> onChanged,
+    }) {
+      return Wrap(
+        spacing: AppConstants.spacingSmall,
+        runSpacing: AppConstants.spacingSmall,
+        children: values.map((value) {
+          final isSelected = value == selected;
+          return SelectableCard(
+            isSelected: isSelected,
+            isActive: isSelected,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMedium,
+              vertical: AppConstants.spacingSmall,
+            ),
+            onTap: () => onChanged(value),
+            child: Text(
+              label(value),
+              style: TextStyle(
+                color: isSelected ? scheme.primary : scheme.onSurface,
+                fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
+              ),
+            ),
+          );
+        }).toList(),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SettingItemHeader(
+          title: l10n.coverCompressionSettingsTitle,
+          helpText: l10n.coverCompressionSettingsHelp,
+        ),
+        const SizedBox(height: AppConstants.spacingMediumSmall),
+        Text(
+          l10n.coverCompressionQuality,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        options(
+          values: AppConstants.coverCompressionQualityOptions,
+          selected: quality,
+          label: (value) => '$value%',
+          onChanged: provider.setCoverCompressionQuality,
+        ),
+        const SizedBox(height: AppConstants.spacingMedium),
+        Text(
+          l10n.coverCompressionMaxDimension,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        options(
+          values: AppConstants.coverCompressionMaxDimensionOptions,
+          selected: maxDimension,
+          label: (value) =>
+              value == 0 ? l10n.coverCompressionUnlimited : '${value}px',
+          onChanged: provider.setCoverCompressionMaxDimension,
+        ),
+        const SizedBox(height: AppConstants.spacingLarge),
+        SettingItemHeader(
+          title: l10n.coverSidecarNamingTitle,
+          helpText: l10n.coverSidecarNamingHelp,
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        Wrap(
+          spacing: AppConstants.spacingSmall,
+          runSpacing: AppConstants.spacingSmall,
+          children: CoverSidecarNaming.values.map((value) {
+            final isSelected = sidecarNaming == value;
+            final label = switch (value) {
+              CoverSidecarNaming.cover => l10n.coverSidecarNamingCover,
+              CoverSidecarNaming.folder => l10n.coverSidecarNamingFolder,
+              CoverSidecarNaming.trackName => l10n.coverSidecarNamingTrackName,
+            };
+            return SelectableCard(
+              isSelected: isSelected,
+              isActive: isSelected,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMedium,
+                vertical: AppConstants.spacingSmall,
+              ),
+              onTap: () => provider.setCoverSidecarNaming(value),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? scheme.primary : scheme.onSurface,
+                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: AppConstants.spacingLarge),
+        SettingItemHeader(
+          title: l10n.coverSaveTargetTitle,
+          helpText: l10n.coverSaveTargetHelp,
+        ),
+        const SizedBox(height: AppConstants.spacingSmall),
+        Wrap(
+          spacing: AppConstants.spacingSmall,
+          runSpacing: AppConstants.spacingSmall,
+          children: CoverSaveTarget.values.map((value) {
+            final isSelected = coverSaveTarget == value;
+            final label = switch (value) {
+              CoverSaveTarget.embedded => l10n.coverSaveTargetEmbedded,
+              CoverSaveTarget.sidecar => l10n.coverSaveTargetSidecar,
+              CoverSaveTarget.both => l10n.coverSaveTargetBoth,
+            };
+            return SelectableCard(
+              isSelected: isSelected,
+              isActive: isSelected,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMedium,
+                vertical: AppConstants.spacingSmall,
+              ),
+              onTap: () => provider.setCoverSaveTarget(value),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? scheme.primary : scheme.onSurface,
+                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+}
+
 class _MaxArtistsSelector extends StatelessWidget {
   const _MaxArtistsSelector();
 
@@ -434,7 +458,7 @@ class _MaxArtistsSelector extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     final preview = ArtistNameService.formatArtistsForFileName(
-      const ['Artist A', 'Artist B', 'Artist C'],
+      [l10n.artistSampleA, l10n.artistSampleB, l10n.artistSampleC],
       separator: activeSeparator,
       maxArtists: maxArtists,
       overflowSuffix: overflowSuffix,
@@ -444,18 +468,9 @@ class _MaxArtistsSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          l10n.maxArtistsInFileName,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: AppConstants.spacingSmall),
-        Text(
-          l10n.maxArtistsInFileNameSubtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+        SettingItemHeader(
+          title: l10n.maxArtistsInFileName,
+          helpText: l10n.maxArtistsInFileNameSubtitle,
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
         Wrap(

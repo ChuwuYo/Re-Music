@@ -3,13 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
+import '../../providers/audio_provider.dart';
 import '../../providers/transcode_provider.dart';
 import '../../services/file_service.dart';
 import '../common/app_dropdown_menu.dart';
 import '../common/control_panel_card.dart';
 import '../common/file_import_buttons.dart';
 import '../common/number_setting_field.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/bragimint_snack_bar.dart';
 import '../common/sort_filter_buttons.dart';
 
 class TranscodeControlPanel extends StatelessWidget {
@@ -28,7 +29,11 @@ class TranscodeControlPanel extends StatelessWidget {
         allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
       );
       if (!context.mounted || paths.isEmpty) return;
-      await context.read<TranscodeProvider>().addFiles(paths);
+      final audio = context.read<AudioProvider>();
+      await context.read<TranscodeProvider>().addFiles(
+        paths,
+        replace: audio.singleFileAddMode == FileAddMode.replace,
+      );
     }
 
     Future<void> handleScanDirectory() async {
@@ -38,8 +43,20 @@ class TranscodeControlPanel extends StatelessWidget {
         path,
         allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
       );
-      if (!context.mounted || files.isEmpty) return;
-      await context.read<TranscodeProvider>().addFiles(files);
+      if (!context.mounted) return;
+      if (files.isEmpty) {
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.scanDirectoryEmpty,
+          adaptiveHorizontalMargin: true,
+        );
+        return;
+      }
+      final audio = context.read<AudioProvider>();
+      await context.read<TranscodeProvider>().addFiles(
+        files,
+        replace: audio.directoryAddMode == FileAddMode.replace,
+      );
     }
 
     Future<void> handlePickOutputDirectory() async {
@@ -53,7 +70,7 @@ class TranscodeControlPanel extends StatelessWidget {
           .read<TranscodeProvider>()
           .openBinaryDownloadPage();
       if (!context.mounted) return;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: ok
             ? l10n.transcodeOpenDownloadPageSuccess
@@ -65,7 +82,7 @@ class TranscodeControlPanel extends StatelessWidget {
     Future<void> handleOpenBinaryFolder() async {
       final ok = await context.read<TranscodeProvider>().openBinaryFolder();
       if (!context.mounted) return;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: ok
             ? l10n.transcodeOpenBinaryFolderSuccess
@@ -79,7 +96,7 @@ class TranscodeControlPanel extends StatelessWidget {
       if (!context.mounted) return;
       final stillMissing =
           context.read<TranscodeProvider>().binaryError != null;
-      ReMusicSnackBar.showFloating(
+      BragiMintSnackBar.showFloating(
         context,
         message: stillMissing
             ? l10n.transcodeRefreshBinaryStillMissing
@@ -92,13 +109,6 @@ class TranscodeControlPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.transcodeTitle,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: AppConstants.spacingMedium),
           if (provider.binaryError != null)
             Container(
               width: double.infinity,
@@ -276,13 +286,25 @@ class TranscodeControlPanel extends StatelessWidget {
           if (outputMode == TranscodeOutputMode.outputDirectory)
             Padding(
               padding: const EdgeInsets.only(top: AppConstants.spacingSmall),
-              child: Text(
-                provider.outputDirectory ??
+              child: Tooltip(
+                message:
+                    provider.outputDirectory ??
                     l10n.transcodeOutputDirectoryRequired,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: provider.outputDirectory == null
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                child: Text(
+                  provider.outputDirectory == null
+                      ? l10n.transcodeOutputDirectoryRequired
+                      : provider.isOutputDirectoryMissing
+                      ? '${l10n.transcodeOutputDirectoryMissing}: ${provider.outputDirectory!}'
+                      : provider.outputDirectory!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color:
+                        provider.outputDirectory == null ||
+                            provider.isOutputDirectoryMissing
+                        ? Theme.of(context).colorScheme.error
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
@@ -296,7 +318,6 @@ class TranscodeControlPanel extends StatelessWidget {
                 width: AppConstants.transcodeSettingFieldWidth,
                 label: Text(l10n.transcodeOutputFormat),
                 initialSelection: provider.outputFormat,
-                enableFilter: true,
                 enabled: !controlsLocked,
                 entries: [
                   DropdownMenuEntry(
@@ -323,22 +344,32 @@ class TranscodeControlPanel extends StatelessWidget {
                 },
               ),
               if (provider.outputFormat == TranscodeOutputFormat.mp3)
-                NumberSettingField(
-                  key: ValueKey(provider.mp3BitRateKbps),
-                  label: l10n.transcodeMp3Bitrate,
-                  value: provider.mp3BitRateKbps,
-                  errorText: l10n.transcodeInvalidNumber,
+                AppDropdownMenu<int>(
+                  width: AppConstants.transcodeSettingFieldWidth,
+                  label: Text(l10n.transcodeMp3Bitrate),
+                  initialSelection: provider.mp3BitRateKbps,
                   enabled: !controlsLocked,
-                  onSubmit: (text) => context
-                      .read<TranscodeProvider>()
-                      .trySetMp3BitRateKbps(text),
+                  entries: [
+                    for (final bitrate
+                        in AppConstants.transcodeMp3BitRateOptions)
+                      DropdownMenuEntry<int>(
+                        value: bitrate,
+                        label: '$bitrate kbps',
+                      ),
+                  ],
+                  onSelected: (value) {
+                    if (value != null) {
+                      context.read<TranscodeProvider>().setMp3BitRateKbps(
+                        value,
+                      );
+                    }
+                  },
                 )
               else
                 AppDropdownMenu<TranscodeLosslessPreset>(
                   width: AppConstants.transcodeSettingFieldWidth,
                   label: Text(l10n.transcodePreset),
                   initialSelection: provider.losslessPreset,
-                  enableFilter: true,
                   enabled: !controlsLocked,
                   entries: [
                     DropdownMenuEntry(
@@ -363,7 +394,6 @@ class TranscodeControlPanel extends StatelessWidget {
                   },
                 ),
               NumberSettingField(
-                key: ValueKey(provider.concurrency),
                 label: l10n.transcodeConcurrencyLabel(
                   AppConstants.transcodeConcurrencyMin,
                   AppConstants.transcodeConcurrencyMax,
@@ -371,6 +401,7 @@ class TranscodeControlPanel extends StatelessWidget {
                 value: provider.concurrency,
                 errorText: l10n.transcodeInvalidNumber,
                 enabled: !controlsLocked,
+                maxDigits: 2,
                 onSubmit: (text) =>
                     context.read<TranscodeProvider>().trySetConcurrency(text),
               ),
