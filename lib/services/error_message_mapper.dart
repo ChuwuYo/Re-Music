@@ -8,6 +8,19 @@ import '../l10n/app_localizations.dart';
 class ErrorMessageMapper {
   ErrorMessageMapper._();
 
+  static final RegExp _errnoPattern = RegExp(r'\berrno\s*=\s*(\d+)\b');
+
+  static bool _isPermissionErrno(int code) =>
+      Platform.isWindows ? code == 5 : (code == 13 || code == 1);
+
+  static bool _isNotFoundErrno(int code) =>
+      code == 2 || (Platform.isWindows && code == 3);
+
+  static Set<int> _extractErrnos(String lower) => {
+    for (final match in _errnoPattern.allMatches(lower))
+      ?int.tryParse(match.group(1)!),
+  };
+
   static String format(Object error, AppLocalizations l10n) {
     if (error is PathAccessException) return l10n.errorPermissionDenied;
     if (error is PathNotFoundException) return l10n.errorFileNotFound;
@@ -19,10 +32,19 @@ class ErrorMessageMapper {
     if (error is FormatException) return l10n.errorInvalidFormat;
     if (error is FileSystemException) {
       final code = error.osError?.errorCode;
-      if (code == 5 || code == 13) return l10n.errorPermissionDenied;
-      if (code == 2 || code == 3) return l10n.errorFileNotFound;
+      if (code != null && _isPermissionErrno(code)) {
+        return l10n.errorPermissionDenied;
+      }
+      if (code != null && _isNotFoundErrno(code)) {
+        return l10n.errorFileNotFound;
+      }
     }
-    return formatMessage(error.toString(), l10n) ?? l10n.errorOperationFailed;
+    return formatMessage(
+          error.toString(),
+          l10n,
+          fallback: l10n.errorOperationFailed,
+        ) ??
+        l10n.errorOperationFailed;
   }
 
   static String? formatMessage(
@@ -65,23 +87,22 @@ class ErrorMessageMapper {
     }
 
     final lower = raw.toLowerCase();
+    final errnos = _extractErrnos(lower);
     if (_containsAny(lower, [
-      'pathaccessexception',
-      'permission denied',
-      'access is denied',
-      'errno = 5',
-      'errno = 13',
-    ])) {
+          'pathaccessexception',
+          'permission denied',
+          'access is denied',
+        ]) ||
+        errnos.any(_isPermissionErrno)) {
       return l10n.errorPermissionDenied;
     }
     if (_containsAny(lower, [
-      'pathnotfoundexception',
-      'no such file or directory',
-      'cannot find the file',
-      'cannot find the path',
-      'errno = 2',
-      'errno = 3',
-    ])) {
+          'pathnotfoundexception',
+          'no such file or directory',
+          'cannot find the file',
+          'cannot find the path',
+        ]) ||
+        errnos.any(_isNotFoundErrno)) {
       return l10n.errorFileNotFound;
     }
     if (_containsAny(lower, [

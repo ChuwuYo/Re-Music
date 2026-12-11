@@ -1,12 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import '../models/app_configs.dart';
 import '../constants.dart';
 
 class AppConfigsStore {
+  AppConfigsStore({
+    @visibleForTesting List<File>? currentConfigFiles,
+    @visibleForTesting List<File>? legacyConfigFiles,
+  }) : _currentConfigFiles = currentConfigFiles,
+       _legacyConfigFiles = legacyConfigFiles;
+
   static const _fileName = AppConstants.settingsFileName;
+  final List<File>? _currentConfigFiles;
+  final List<File>? _legacyConfigFiles;
   AppConfigs? _lastQueued;
   AppConfigs? _lastSaved;
   Timer? _debounce;
@@ -17,20 +26,45 @@ class AppConfigsStore {
   }
 
   Future<AppConfigs?> load() async {
-    final candidates = [
-      File(_exeConfigPath(_fileName)),
-      File(_userConfigPath(AppConstants.appName, _fileName)),
-      // Read-only migration fallback for users upgrading from ReMusic.
-      File(_exeConfigPath(AppConstants.legacySettingsFileName)),
-      File(
-        _userConfigPath(
-          AppConstants.legacyAppName,
-          AppConstants.legacySettingsFileName,
-        ),
-      ),
-    ];
+    final currentCandidates =
+        _currentConfigFiles ??
+        [
+          File(_exeConfigPath(_fileName)),
+          File(_userConfigPath(AppConstants.appName, _fileName)),
+        ];
+    var hasCurrentFile = false;
+    for (final file in currentCandidates) {
+      try {
+        if (await file.exists()) {
+          hasCurrentFile = true;
+        }
+      } on FileSystemException {
+        // Permission or I/O errors while probing a current config path must
+        // not silently fall back to legacy ReMusic settings.
+        hasCurrentFile = true;
+      } on Object {
+        // Treat unexpected errors as non-fatal and continue probing candidates.
+      }
+      final settings = await _tryRead(file);
+      if (settings != null) return settings;
+    }
+    // If a current settings file already exists (even if unreadable/corrupt),
+    // do not silently fall back to legacy ReMusic settings.
+    if (hasCurrentFile) return null;
 
-    for (final file in candidates) {
+    // Read-only migration fallback for users upgrading from ReMusic.
+    final legacyCandidates =
+        _legacyConfigFiles ??
+        [
+          File(_exeConfigPath(AppConstants.legacySettingsFileName)),
+          File(
+            _userConfigPath(
+              AppConstants.legacyAppName,
+              AppConstants.legacySettingsFileName,
+            ),
+          ),
+        ];
+    for (final file in legacyCandidates) {
       final settings = await _tryRead(file);
       if (settings != null) return settings;
     }

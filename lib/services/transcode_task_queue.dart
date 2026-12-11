@@ -84,6 +84,12 @@ class TranscodeTaskQueue {
     final results = <TranscodeResult>[];
     if (runnable.isEmpty) return results;
 
+    for (final item in runnable) {
+      item.status = TranscodeItemStatus.queued;
+      item.progress = 0.0;
+      item.message = null;
+    }
+
     final concurrency = request.concurrency
         .clamp(
           AppConstants.transcodeConcurrencyMin,
@@ -115,6 +121,15 @@ class TranscodeTaskQueue {
         (_) => worker(),
       ),
     );
+    if (_cancelled) {
+      for (final item in runnable) {
+        if (item.status == TranscodeItemStatus.queued) {
+          item.status = TranscodeItemStatus.ready;
+          item.progress = null;
+          onItemUpdated(item);
+        }
+      }
+    }
     return results;
   }
 
