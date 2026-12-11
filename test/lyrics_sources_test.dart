@@ -855,6 +855,171 @@ void main() {
         expect(capturedUri?.path, isNot(contains('%25')));
       },
     );
+
+    test(
+      'NeteaseLyricsSource throws LyricSourceHttpException on non-200 JSON code',
+      () async {
+        final source = NeteaseLyricsSource(
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({'code': -460, 'msg': 'Cheating'}),
+              200,
+            ),
+          ),
+        );
+        addTearDown(source.close);
+
+        await expectLater(
+          source.search(const LyricSearchQuery(title: 'Test')),
+          throwsA(
+            isA<LyricSourceHttpException>()
+                .having((e) => e.statusCode, 'statusCode', -460)
+                .having((e) => e.message, 'message', contains('Cheating')),
+          ),
+        );
+      },
+    );
+
+    test(
+      'QqMusicLyricsSource preserves primary musicu HTTP error when smartbox returns empty',
+      () async {
+        final source = QqMusicLyricsSource(
+          client: MockClient((request) async {
+            if (request.url.host == 'u.y.qq.com') {
+              return http.Response(
+                'rate limit',
+                429,
+                headers: {'retry-after': '4'},
+              );
+            }
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'song': {'itemlist': []},
+                },
+              }),
+              200,
+            );
+          }),
+        );
+        addTearDown(source.close);
+
+        await expectLater(
+          source.search(const LyricSearchQuery(title: 'Test')),
+          throwsA(
+            isA<LyricSourceHttpException>()
+                .having((e) => e.statusCode, 'statusCode', 429)
+                .having((e) => e.retryAfterHeader, 'retryAfterHeader', '4'),
+          ),
+        );
+      },
+    );
+
+    test(
+      'QqMusicLyricsSource splits timeout budget so smartbox can succeed after musicu hangs',
+      () async {
+        final source = QqMusicLyricsSource(
+          timeout: const Duration(milliseconds: 120),
+          client: MockClient((request) async {
+            if (request.url.host == 'u.y.qq.com') {
+              await Future<void>.delayed(const Duration(milliseconds: 500));
+              return http.Response('{}', 200);
+            }
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'song': {
+                    'itemlist': [
+                      {'id': '99', 'name': 'Test', 'singer': 'Artist'},
+                    ],
+                  },
+                },
+              }),
+              200,
+            );
+          }),
+        );
+        addTearDown(source.close);
+
+        final results = await source.search(
+          const LyricSearchQuery(title: 'Test'),
+        );
+        expect(results, hasLength(1));
+        expect(results.single.id, '99');
+      },
+    );
+
+    test('LrclibLyricsSource always sets hasVerbatimHint to false', () async {
+      final source = LrclibLyricsSource(
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode([
+              {
+                'id': 1,
+                'trackName': 'Test',
+                'artistName': 'Artist',
+                'syncedLyrics': '[00:01.00]Hello',
+                'hasWordSync': true,
+              },
+            ]),
+            200,
+          ),
+        ),
+      );
+      addTearDown(source.close);
+
+      final results = await source.search(
+        const LyricSearchQuery(title: 'Test'),
+      );
+      expect(results.single.hasVerbatimHint, isFalse);
+    });
+
+    test(
+      'LyricsRepository strict tier enforces lyricMaxAutoFetchPerSource across buckets for the same source',
+      () async {
+        var fetchCalls = 0;
+        final source = _StubSource(
+          id: LyricSourceId.netease,
+          onSearch: (_) async => const [
+            LyricCandidate(
+              sourceId: LyricSourceId.netease,
+              id: 'v1',
+              title: 'Exact Song',
+              artists: ['Artist'],
+              hasVerbatimHint: true,
+            ),
+            LyricCandidate(
+              sourceId: LyricSourceId.netease,
+              id: 'v2',
+              title: 'Exact Song',
+              artists: ['Artist'],
+              hasVerbatimHint: true,
+            ),
+            LyricCandidate(
+              sourceId: LyricSourceId.netease,
+              id: 'l1',
+              title: 'Exact Song',
+              artists: ['Artist'],
+              hasVerbatimHint: false,
+            ),
+          ],
+          onFetch: (_) async {
+            fetchCalls++;
+            return null;
+          },
+        );
+        final repo = LyricsRepository(sources: [source]);
+        addTearDown(repo.close);
+
+        final match = await repo.fetchBestMatch(
+          const LyricSearchQuery(title: 'Exact Song', artists: ['Artist']),
+          enabledSources: const [LyricSourceId.netease],
+          maxFetchAttempts: 10,
+        );
+        expect(match, isNull);
+        expect(fetchCalls, AppConstants.lyricMaxAutoFetchPerSource);
+      },
+    );
   });
 }
 
