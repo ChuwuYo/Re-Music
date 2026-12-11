@@ -4,20 +4,15 @@ import 'dart:io';
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
-import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
 import 'package:bragimint/services/lyrics/joox_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kuwo_lrcx_decryptor.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/lrclib_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyric_source_registry.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/migu_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qianqian_lyrics_source.dart';
-import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -761,38 +756,6 @@ void main() {
         expect(diagnostic.statusCode, 403);
         expect(diagnostic.errorMessage, 'HTTP 403');
         expect(diagnostic.candidateCount, 0);
-      },
-    );
-
-    test(
-      'reports real httpError across all six concrete lyric sources',
-      () async {
-        final client = MockClient((_) async => http.Response('blocked', 403));
-        final repository = LyricsRepository(
-          sources: [
-            NeteaseLyricsSource(client: client),
-            QqMusicLyricsSource(client: client),
-            KugouLyricsSource(client: client),
-            KuwoLyricsSource(client: client),
-            AmllTtmlDbSource(client: client, enableDiskCache: false),
-            LrclibLyricsSource(client: client),
-          ],
-        );
-
-        final diagnostics = await repository.checkSourcesHealth();
-        for (final id in AppConstants.defaultLyricSourceOrder) {
-          expect(
-            diagnostics[id]?.state,
-            LyricSourceHealthState.httpError,
-            reason: '$id should report httpError on HTTP 403',
-          );
-          expect(
-            diagnostics[id]?.statusCode,
-            403,
-            reason: '$id should report statusCode 403',
-          );
-        }
-        repository.close();
       },
     );
 

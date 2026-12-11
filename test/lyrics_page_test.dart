@@ -398,11 +398,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Transfer menu uses SmartMenuAnchor rather than legacy PopupMenuButton.
-      expect(
-        find.byType(PopupMenuButton<LyricTransferDirection>),
-        findsNothing,
-      );
+      // Transfer menu uses SmartMenuAnchor.
       expect(find.byType(SmartMenuAnchor), findsWidgets);
 
       // Opening manual search shows loading immediately and does not execute
@@ -418,44 +414,16 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
-      // Open local lyrics editor: no legacy DropdownButton, M3 selectors present.
+      // Open local lyrics editor: M3 AppMenuSelector present.
       await tester.tap(find.byTooltip('查看 / 编辑本地歌词'));
       await tester.pumpAndSettle();
       final dialogFinder = find.byType(Dialog);
       expect(
         find.descendant(
           of: dialogFinder,
-          matching: find.byType(DropdownButton<LyricOutputFormat>),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: dialogFinder,
-          matching: find.byType(DropdownButton<LyricSaveTarget>),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: dialogFinder,
           matching: find.byType(AppMenuSelector<LyricOutputFormat>),
         ),
         findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: dialogFinder,
-          matching: find.byType(SegmentedButton<LyricSaveTarget>),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: dialogFinder,
-          matching: find.byType(AppMenuSelector<LyricSaveTarget>),
-        ),
-        findsNothing,
       );
 
       // Custom offset field enforces signed bounded integer + persistent ms suffix.

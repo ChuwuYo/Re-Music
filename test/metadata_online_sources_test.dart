@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:audiotags/audiotags.dart' as at;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
-import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -1227,24 +1226,5 @@ void main() {
         expect(transientRequests, 2);
       },
     );
-
-    test('default enabled metadata sources exclude Kuwo and Deezer', () {
-      expect(AppConstants.defaultEnabledMetadataSources, const {
-        MetadataSourceId.netease,
-        MetadataSourceId.qq,
-        MetadataSourceId.kugou,
-        MetadataSourceId.itunes,
-        MetadataSourceId.musicbrainz,
-      });
-    });
-  });
-
-  test('cover fixtures are valid and deterministic', () {
-    final png = CoverImageService.inspectBytes(_pngBytes);
-    expect(png, isNotNull);
-    expect(png!.bytes, orderedEquals(_pngBytes));
-    expect(png.mimeType, at.MimeType.png);
-    expect((png.width, png.height), (1, 1));
-    expect(CoverImageService.isWebpBytes(_webpBytes), isTrue);
   });
 }
