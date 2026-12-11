@@ -939,5 +939,41 @@ void main() {
         );
       },
     );
+
+    test(
+      'readTagForWrite and writeTag preserve original error when repair throws',
+      () async {
+        await expectLater(
+          MetadataService.readTagForWrite(
+            'dummy.flac',
+            reader: (_) => throw const FormatException('original read error'),
+            repairer: (_) => throw StateError('repair boom'),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'original read error',
+            ),
+          ),
+        );
+        await expectLater(
+          MetadataService.writeTag(
+            'dummy.flac',
+            at.Tag(title: 'X', pictures: const []),
+            writer: (_, _) =>
+                throw const FormatException('original write error'),
+            repairer: (_) => throw StateError('repair boom'),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'original write error',
+            ),
+          ),
+        );
+      },
+    );
   });
 }

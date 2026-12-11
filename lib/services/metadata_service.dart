@@ -58,15 +58,28 @@ class MetadataService {
   /// If reading fails on a FLAC file with a corrupted `last_metadata_block`
   /// flag, repairs the flag once and retries. Pure read-only paths should call
   /// `AudioTags.read` directly to avoid mutating files on disk.
+  static Future<bool> _tryRepairFlacForRetry(
+    String filePath, {
+    Future<bool> Function(String path)? repairer,
+  }) async {
+    try {
+      return await (repairer ?? repairFlacLastMetadataBlockFlag)(filePath);
+    } catch (error) {
+      debugPrint('FLAC header repair retry skipped for $filePath: $error');
+      return false;
+    }
+  }
+
   static Future<at.Tag?> readTagForWrite(
     String filePath, {
     @visibleForTesting Future<at.Tag?> Function(String path)? reader,
+    @visibleForTesting Future<bool> Function(String path)? repairer,
   }) async {
     final readFn = reader ?? at.AudioTags.read;
     try {
       return await readFn(filePath);
     } catch (_) {
-      if (await repairFlacLastMetadataBlockFlag(filePath)) {
+      if (await _tryRepairFlacForRetry(filePath, repairer: repairer)) {
         return await readFn(filePath);
       }
       rethrow;
@@ -81,18 +94,19 @@ class MetadataService {
     String filePath,
     at.Tag tag, {
     @visibleForTesting Future<void> Function(String path, at.Tag tag)? writer,
+    @visibleForTesting Future<bool> Function(String path)? repairer,
   }) async {
     final writeFn = writer ?? at.AudioTags.write;
     try {
       await writeFn(filePath, tag);
     } catch (_) {
-      if (await repairFlacLastMetadataBlockFlag(filePath)) {
+      if (await _tryRepairFlacForRetry(filePath, repairer: repairer)) {
         await writeFn(filePath, tag);
       } else {
         rethrow;
       }
     }
-    await repairFlacLastMetadataBlockFlag(filePath);
+    await (repairer ?? repairFlacLastMetadataBlockFlag)(filePath);
   }
 
   /// Ensures a FLAC metadata block chain ending at a valid audio frame sync
