@@ -47,6 +47,8 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   bool _isSaving = false;
   bool _isKeywordEmpty = false;
   bool _showEmptyKeywordError = false;
+  bool _hasLocalCover = false;
+  bool _userToggledCover = false;
   bool _userUncheckedCover = false;
   bool _userUncheckedTitle = false;
   bool _userUncheckedArtist = false;
@@ -107,12 +109,39 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
     final provider = context.read<AudioProvider>();
     _initialKeyword = provider.buildInitialOnlineSearchKeyword(widget.file);
     _coverSaveTarget = provider.coverSaveTarget;
+    _hasLocalCover = widget.file.metadata?.pictures.isNotEmpty ?? false;
+    _userUncheckedCover = _hasLocalCover;
+    if (!_hasLocalCover) {
+      unawaited(_detectLocalCover(provider));
+    }
     _enabledSources = Set<MetadataSourceId>.from(
       MetadataSourceRegistry.defaultEnabledIds,
     );
     _keywordController = TextEditingController(text: _initialKeyword)
       ..addListener(_onKeywordChanged);
     _isKeywordEmpty = _initialKeyword.trim().isEmpty;
+  }
+
+  Future<void> _detectLocalCover(AudioProvider provider) async {
+    Future<void> check(Future<Object?> future) async {
+      try {
+        final result = await future;
+        if (!mounted || result == null) return;
+        setState(() {
+          _hasLocalCover = true;
+          if (!_userToggledCover) {
+            _userUncheckedCover = true;
+          }
+        });
+      } on Object {
+        // 忽略读取失败，保持默认行为。
+      }
+    }
+
+    await Future.wait([
+      check(provider.loadEmbeddedCover(widget.file)),
+      check(provider.loadSidecarCover(widget.file)),
+    ]);
   }
 
   void _onKeywordChanged() {
@@ -194,7 +223,8 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       _cover = null;
       _coverRequested = false;
       _coverState = _CoverLoadState.loading;
-      _userUncheckedCover = false;
+      _userToggledCover = false;
+      _userUncheckedCover = _hasLocalCover;
       _userUncheckedTitle = false;
       _userUncheckedArtist = false;
       _userUncheckedAlbum = false;
@@ -870,9 +900,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                                 _coverState != _CoverLoadState.loading) ||
                             _isSaving
                         ? null
-                        : (value) => setState(
-                            () => _userUncheckedCover = value == false,
-                          ),
+                        : (value) => setState(() {
+                            _userToggledCover = true;
+                            _userUncheckedCover = value == false;
+                          }),
                     title: Text(l10n.metadataSearchApplyCover),
                   ),
                   if ((_coverState == _CoverLoadState.loading ||

@@ -1122,7 +1122,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Switch cover destination to external-only ("仅外挂") and uncheck text fields.
+        // Enable cover apply (defaults to unchecked when local sidecar exists),
+        // switch cover destination to external-only ("仅外挂"), and uncheck text fields.
+        await tester.tap(find.widgetWithText(CheckboxListTile, '同时写入封面'));
+        await tester.pump();
         await tester.tap(find.widgetWithText(ChoiceChip, '仅外挂'));
         await tester.pump();
         await tester.tap(find.text('标题'));
@@ -1173,6 +1176,76 @@ void main() {
         expect(await written.exists(), isTrue);
         expect(await written.readAsBytes(), orderedEquals(_samplePng));
         expect(file.path, audioPath);
+      },
+    );
+
+    testWidgets(
+      'defaults cover checkbox to unchecked when track already has a local cover, while keeping preview',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/has_cover.flac');
+        file.metadata!.pictures.add(
+          Picture(
+            Uint8List.fromList([1, 2, 3]),
+            'image/png',
+            PictureType.coverFront,
+          ),
+        );
+
+        bool? capturedUpdateCover;
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, _) async => const MetadataSearchOutcome(
+            results: [
+              MetadataMatchResult(
+                candidate: MetadataCandidate(
+                  sourceId: MetadataSourceId.netease,
+                  id: '1',
+                  title: 'Song A',
+                  artists: ['Artist A'],
+                  album: 'Album A',
+                  coverUrl: 'https://example.com/cover.png',
+                ),
+                score: 1.0,
+              ),
+            ],
+            totalSourceCount: 1,
+            failedSourceCount: 0,
+          ),
+          onApply:
+              (
+                _, {
+                String? title,
+                String? trackArtist,
+                String? album,
+                CoverImageData? cover,
+                bool updateCover = false,
+                CoverSaveTarget coverSaveTarget = CoverSaveTarget.embedded,
+              }) async {
+                capturedUpdateCover = updateCover;
+                return true;
+              },
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        final coverCheckbox = tester.widget<CheckboxListTile>(
+          find.widgetWithText(CheckboxListTile, '同时写入封面'),
+        );
+        expect(coverCheckbox.value, isFalse);
+
+        await tester.tap(find.text('应用并保存'));
+        await tester.pumpAndSettle();
+
+        expect(capturedUpdateCover, isFalse);
       },
     );
   });
