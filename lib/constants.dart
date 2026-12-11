@@ -84,7 +84,8 @@ class AppConstants {
   static const String qianqianTrackLinkEndpoint =
       'https://music.91q.com/v1/song/tracklink';
   static const String qianqianAppId = '16073360';
-  static const String qianqianSignSecret = '0b50b02fd0d73a9c4c8c3a781c30845f';
+  static const String qianqianSignSecret =
+      '0b50b02fd0d73a9c4c8c3a781c30845f'; // ggignore
   static const String qianqianReferer = 'https://music.91q.com/player';
   static const List<String> qianqianLyricHostSuffixes = [
     'taihe.com',
