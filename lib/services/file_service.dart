@@ -22,7 +22,9 @@ class FileService {
   }
 
   static Future<String?> pickDirectory() async {
-    return FilePicker.getDirectoryPath();
+    final uri = await FilePicker.pickDirectory();
+    if (uri == null) return null;
+    return uri.scheme == 'file' ? uri.toFilePath() : uri.path;
   }
 
   /// Opens a native file picker for selecting a single cover image.
@@ -63,10 +65,9 @@ class FileService {
       mimeType: mimeType,
       dialogTitle: dialogTitle,
       initialDirectory: validInitialDir,
-      type: allowedExtensions != null && allowedExtensions.isNotEmpty
-          ? FileType.custom
-          : FileType.any,
-      allowedExtensions: allowedExtensions,
+      windowsOptions: allowedExtensions != null && allowedExtensions.isNotEmpty
+          ? WindowsOptions(saveExtensions: allowedExtensions)
+          : const WindowsOptions(),
     );
     if (uri == null) return null;
     return uri.scheme == 'file' ? uri.toFilePath() : uri.path;
