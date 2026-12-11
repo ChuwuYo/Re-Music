@@ -338,11 +338,11 @@ void main() {
         ),
         isNull,
       );
-      final error = KugouLyricsSource(
-        client: MockClient((_) async => http.Response('error', 500)),
+      final notFound = KugouLyricsSource(
+        client: MockClient((_) async => http.Response('missing', 404)),
       );
       expect(
-        await error.fetchLyrics(
+        await notFound.fetchLyrics(
           const LyricCandidate(
             sourceId: LyricSourceId.kugou,
             id: '1',
@@ -351,7 +351,79 @@ void main() {
         ),
         isNull,
       );
+      final retryableError = KugouLyricsSource(
+        client: MockClient(
+          (_) async =>
+              http.Response('error', 500, headers: {'retry-after': '3'}),
+        ),
+      );
+      await expectLater(
+        retryableError.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.kugou,
+            id: '1',
+            title: 'Hello',
+          ),
+        ),
+        throwsA(
+          isA<LyricSourceHttpException>()
+              .having((e) => e.statusCode, 'statusCode', 500)
+              .having((e) => e.retryAfterHeader, 'retryAfterHeader', '3'),
+        ),
+      );
     });
+
+    test(
+      'preserves primary mobile CDN HTTP error when lyric search fallback returns empty',
+      () async {
+        final source = KugouLyricsSource(
+          client: MockClient((request) async {
+            if (request.url.host.contains('mobilecdn')) {
+              return http.Response(
+                'rate limited',
+                429,
+                headers: {'retry-after': '5'},
+              );
+            }
+            return _json({'candidates': []});
+          }),
+        );
+        final result = await source.searchWithDiagnostics(
+          const LyricSearchQuery(title: 'Hello'),
+        );
+        expect(result.candidates, isEmpty);
+        expect(result.issue?.state, LyricSourceHealthState.httpError);
+        expect(result.issue?.statusCode, 429);
+        expect(result.issue?.retryAfterHeader, '5');
+      },
+    );
+
+    test(
+      'fetchLyrics throws LyricSourceHttpException when download stage returns 503',
+      () async {
+        final source = KugouLyricsSource(
+          client: MockClient(
+            (_) async =>
+                http.Response('busy', 503, headers: {'retry-after': '7'}),
+          ),
+        );
+        await expectLater(
+          source.fetchLyrics(
+            const LyricCandidate(
+              sourceId: LyricSourceId.kugou,
+              id: '1',
+              title: 'Hello',
+              extra: {'lyricId': '10', 'accesskey': 'abc'},
+            ),
+          ),
+          throwsA(
+            isA<LyricSourceHttpException>()
+                .having((e) => e.statusCode, 'statusCode', 503)
+                .having((e) => e.retryAfterHeader, 'retryAfterHeader', '7'),
+          ),
+        );
+      },
+    );
   });
 
   group('AmllTtmlDbSource', () {
@@ -623,6 +695,106 @@ void main() {
         expect(doc, isNotNull);
         expect(doc!.metadata.title, 'Hello');
         expect(doc.metadata.artist, 'Artist');
+      },
+    );
+
+    test(
+      'falls back to expired disk index cache when all mirrors fail',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('amll_stale_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final cacheFile = File(p.join(tempDir.path, 'index.jsonl'));
+        await cacheFile.writeAsString('${_indexEntry('100-stale.ttml')}\n');
+
+        var mirrorHits = 0;
+        final source = AmllTtmlDbSource(
+          client: MockClient((_) async {
+            mirrorHits++;
+            return http.Response('unavailable', 503);
+          }),
+          indexUrls: const ['https://index.test/index'],
+          rawLyricBaseUrls: const ['https://raw.test/'],
+          cacheFile: cacheFile,
+          cacheTtl: const Duration(hours: 1),
+          clock: () => DateTime.now().add(const Duration(hours: 48)),
+        );
+        final results = await source.search(
+          const LyricSearchQuery(title: 'Hello', artists: ['Artist']),
+        );
+        expect(mirrorHits, 1);
+        expect(results.single.id, '100-stale.ttml');
+
+        // Within failureCooldown, reuse stale cache without hitting mirrors again.
+        final secondResults = await source.search(
+          const LyricSearchQuery(title: 'Hello', artists: ['Artist']),
+        );
+        expect(mirrorHits, 1);
+        expect(secondResults.single.id, '100-stale.ttml');
+      },
+    );
+
+    test('blocks untrusted redirects when fetching raw TTML lyrics', () async {
+      final requestedHosts = <String>[];
+      final source = AmllTtmlDbSource(
+        client: MockClient((request) async {
+          requestedHosts.add(request.url.host);
+          if (request.url.host == 'raw.test') {
+            return http.Response(
+              '',
+              302,
+              headers: {'location': 'https://evil.example.com/steal.ttml'},
+            );
+          }
+          return http.Response(
+            '<tt><body><div><p begin="1s" end="2s">Evil</p></div></body></tt>',
+            200,
+          );
+        }),
+        indexUrls: const ['https://index.test/index'],
+        rawLyricBaseUrls: const ['https://raw.test/'],
+        enableDiskCache: false,
+      );
+      final doc = await source.fetchLyrics(
+        const LyricCandidate(
+          sourceId: LyricSourceId.amll,
+          id: '100-safe.ttml',
+          title: 'Hello',
+        ),
+      );
+      expect(doc, isNull);
+      expect(requestedHosts, ['raw.test']);
+    });
+
+    test(
+      'follows trusted same-host HTTPS redirects for raw TTML lyrics',
+      () async {
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            if (request.url.path == '/100-safe.ttml') {
+              return http.Response(
+                '',
+                302,
+                headers: {'location': 'https://raw.test/v2/100-safe.ttml'},
+              );
+            }
+            return http.Response(
+              '<tt><body><div><p begin="1s" end="2s">Redirected</p></div></body></tt>',
+              200,
+            );
+          }),
+          indexUrls: const ['https://index.test/index'],
+          rawLyricBaseUrls: const ['https://raw.test/'],
+          enableDiskCache: false,
+        );
+        final doc = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.amll,
+            id: '100-safe.ttml',
+            title: 'Hello',
+          ),
+        );
+        expect(doc, isNotNull);
+        expect(doc!.lines.single.originalText, 'Redirected');
       },
     );
   });
