@@ -150,6 +150,8 @@ class LyricsMatcher {
 
   /// Returns a score in [0, 1]. Missing album/duration metadata is excluded
   /// from the denominator so known fields can receive the full score.
+  /// Candidate-missing artists remain penalized when the query provides artists
+  /// so artistless title-only candidates cannot falsely reach high-confidence auto-match.
   static double score(LyricSearchQuery query, LyricCandidate candidate) {
     return scorePrepared(
       PreparedLyricQuery.from(query),
@@ -283,19 +285,31 @@ class LyricsMatcher {
         remainingQuery.add(queryArtist);
       }
     }
-    for (final queryArtist in remainingQuery) {
-      var best = 0.0;
-      String? bestCandidate;
-      for (final candidateArtist in unmatched) {
-        final similarity = _similarity(queryArtist, candidateArtist);
-        if (similarity > best) {
-          best = similarity;
-          bestCandidate = candidateArtist;
+    if (remainingQuery.isNotEmpty && unmatched.isNotEmpty) {
+      final candidateList = unmatched.toList(growable: false);
+      final pairs = <({int qIndex, int cIndex, double similarity})>[];
+      for (var q = 0; q < remainingQuery.length; q++) {
+        for (var c = 0; c < candidateList.length; c++) {
+          final similarity = _similarity(remainingQuery[q], candidateList[c]);
+          if (similarity > 0.0) {
+            pairs.add((qIndex: q, cIndex: c, similarity: similarity));
+          }
         }
       }
-      matches += best;
-      if (best >= 0.85 && bestCandidate != null) {
-        unmatched.remove(bestCandidate);
+      pairs.sort((a, b) => b.similarity.compareTo(a.similarity));
+      final usedQuery = <int>{};
+      final usedCandidate = <int>{};
+      for (final pair in pairs) {
+        if (usedQuery.contains(pair.qIndex) ||
+            usedCandidate.contains(pair.cIndex)) {
+          continue;
+        }
+        usedQuery.add(pair.qIndex);
+        usedCandidate.add(pair.cIndex);
+        matches += pair.similarity;
+        if (pair.similarity >= 0.85) {
+          unmatched.remove(candidateList[pair.cIndex]);
+        }
       }
     }
     final average = matches / queryArtists.length;
@@ -391,14 +405,14 @@ class LyricsMatcher {
     return previous[bLen];
   }
 
-  /// Ranks candidates using two confidence tiers:
-  /// 1. High-confidence matches (`score >= highConfidenceScore`)
-  /// 2. Eligible fuzzy matches (`minScore <= score < highConfidenceScore`)
-  /// 3. Below-threshold results (`score < minScore`)
+  /// Ranks candidates using three confidence tiers (higher tier wins):
+  /// - Tier 2: High-confidence matches (`score >= highConfidenceScore`)
+  /// - Tier 1: Eligible fuzzy matches (`minScore <= score < highConfidenceScore`)
+  /// - Tier 0: Below-threshold results (`score < minScore`)
   ///
-  /// Within tier 1 (`>= highConfidenceScore`), strictly honors [preferVerbatim]
+  /// Within tier 2 (`>= highConfidenceScore`), strictly honors [preferVerbatim]
   /// (verbatim hint first), then [sourcePriority], then raw score descending.
-  /// Within tier 2 (fuzzy), ranks by raw score descending first.
+  /// Within tier 1 (fuzzy), ranks by raw score descending first.
   static List<LyricMatchResult> rankCandidates(
     LyricSearchQuery query,
     Iterable<LyricCandidate> candidates, {

@@ -144,6 +144,61 @@ void main() {
           ),
           1.0,
         );
+        // Partial fuzzy artist match (< 0.85) must not double-count one
+        // candidate artist across multiple query artists, while still keeping
+        // extraPenalty for low-similarity unmatched candidates.
+        final singlePartialScore = LyricsMatcher.score(
+          const LyricSearchQuery(
+            title: 'Hello',
+            artists: ['Alpha Band', 'Beta Band'],
+          ),
+          candidate(
+            title: 'Hello',
+            artists: ['Gamma Band'],
+            album: '',
+            durationMs: null,
+          ),
+        );
+        final twoPartialScore = LyricsMatcher.score(
+          const LyricSearchQuery(
+            title: 'Hello',
+            artists: ['Alpha Band', 'Beta Band'],
+          ),
+          candidate(
+            title: 'Hello',
+            artists: ['Gamma Band', 'Delta Band'],
+            album: '',
+            durationMs: null,
+          ),
+        );
+        expect(singlePartialScore, lessThan(twoPartialScore));
+
+        // Unrelated extra artist sharing characters still incurs extraPenalty.
+        final withWrongExtra = LyricsMatcher.score(
+          const LyricSearchQuery(
+            title: 'Hello',
+            artists: ['Taylor Swift', 'Ed Sheeran'],
+          ),
+          candidate(
+            title: 'Hello',
+            artists: ['Taylor Swift', 'Drake'],
+            album: '',
+            durationMs: null,
+          ),
+        );
+        final withoutWrongExtra = LyricsMatcher.score(
+          const LyricSearchQuery(
+            title: 'Hello',
+            artists: ['Taylor Swift', 'Ed Sheeran'],
+          ),
+          candidate(
+            title: 'Hello',
+            artists: ['Taylor Swift', 'Ed Sheeran'],
+            album: '',
+            durationMs: null,
+          ),
+        );
+        expect(withWrongExtra, lessThan(withoutWrongExtra));
       },
     );
 
