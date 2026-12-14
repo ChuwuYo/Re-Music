@@ -590,6 +590,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
           context,
           message: l10n.metadataSavedSuccess,
           adaptiveHorizontalMargin: true,
+          coversWindow: false,
         );
         navigator.pop();
       } else {

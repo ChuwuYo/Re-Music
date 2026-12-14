@@ -274,6 +274,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
         context,
         message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
         adaptiveHorizontalMargin: true,
+        coversWindow: false,
       );
       navigator.pop();
     } catch (error) {

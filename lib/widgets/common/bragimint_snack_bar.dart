@@ -43,6 +43,7 @@ class BragiMintSnackBar {
     bool adaptiveHorizontalMargin = false,
     double horizontalMargin = AppConstants.snackBarDefaultHorizontalMargin,
     double bottomMargin = AppConstants.snackBarDefaultBottomMargin,
+    bool? coversWindow,
   }) {
     if (clearPrevious) dismissCurrent();
 
@@ -53,7 +54,8 @@ class BragiMintSnackBar {
     } on ProviderNotFoundException {
       navigation = null;
     }
-    final coversWindow = ModalRoute.of(context) is PopupRoute;
+    final effectiveCoversWindow =
+        coversWindow ?? ModalRoute.of(context) is PopupRoute;
     late final _ToastHandle handle;
     final entry = OverlayEntry(
       builder: (context) => _BragiMintToastOverlay(
@@ -64,7 +66,7 @@ class BragiMintSnackBar {
         horizontalMargin: horizontalMargin,
         bottomMargin: bottomMargin,
         navigation: navigation,
-        coversWindow: coversWindow,
+        coversWindow: effectiveCoversWindow,
         handle: handle,
         onDismiss: () {
           if (identical(_activeHandle, handle)) {

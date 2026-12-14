@@ -13,8 +13,10 @@ import 'package:bragimint/constants.dart';
 import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/models/audio_file.dart';
 import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/providers/navigation_provider.dart';
 import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
+import 'package:bragimint/widgets/common/bragimint_snack_bar.dart';
 import 'package:bragimint/widgets/metadata/metadata_search_dialog.dart';
 
 // Valid 1x1 RGB PNG fixture.
@@ -140,6 +142,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
     this.onSearch,
     this.onFetchCover,
     this.onFetchCoverResult,
+    this.onLoadSidecarCover,
     this.onApply,
     List<AudioFile>? initialFiles,
   }) : _injectedFiles = initialFiles;
@@ -155,6 +158,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
   onFetchCover;
   final Future<CoverFetchResult> Function(MetadataCandidate candidate)?
   onFetchCoverResult;
+  final Future<SidecarCoverInfo?> Function(AudioFile file)? onLoadSidecarCover;
   final Future<bool> Function(
     AudioFile file, {
     String? title,
@@ -175,7 +179,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
 
   @override
   Future<SidecarCoverInfo?> loadSidecarCover(AudioFile file) async =>
-      existingSidecar;
+      onLoadSidecarCover != null ? onLoadSidecarCover!(file) : existingSidecar;
 
   @override
   Future<SidecarCoverInfo> saveSidecarCover(
@@ -1327,11 +1331,309 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isFalse);
+        expect(
+          find.text('Old Artist / Second Artist → Old Artist / Second Artist'),
+          findsOneWidget,
+        );
 
         final applyButton = tester.widget<FilledButton>(
           find.widgetWithText(FilledButton, '应用并保存'),
         );
         expect(applyButton.onPressed, isNull);
+      },
+    );
+
+    testWidgets(
+      're-evaluates tag field checkboxes on candidate switch even after manual toggles',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/switch_candidates.flac');
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, enabledSources) async {
+            if (enabledSources == null ||
+                !enabledSources.contains(MetadataSourceId.netease)) {
+              return const MetadataSearchOutcome(
+                results: [],
+                totalSourceCount: 1,
+                failedSourceCount: 0,
+              );
+            }
+            return const MetadataSearchOutcome(
+              results: [
+                MetadataMatchResult(
+                  candidate: MetadataCandidate(
+                    sourceId: MetadataSourceId.netease,
+                    id: 'cand-1',
+                    title: 'Old Title',
+                    artists: ['Artist B'],
+                    album: 'Old Album',
+                  ),
+                  score: 1.0,
+                ),
+                MetadataMatchResult(
+                  candidate: MetadataCandidate(
+                    sourceId: MetadataSourceId.netease,
+                    id: 'cand-2',
+                    title: 'New Title',
+                    artists: ['Old Artist'],
+                    album: 'New Album',
+                  ),
+                  score: 0.9,
+                ),
+              ],
+              totalSourceCount: 1,
+              failedSourceCount: 0,
+            );
+          },
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        // Candidate 1: only artist differs.
+        expect(tester.widget<Checkbox>(_fieldCheckbox('标题')).value, isFalse);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isTrue);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('专辑')).value, isFalse);
+
+        // Manually override title and artist on Candidate 1.
+        await tester.tap(_fieldCheckbox('标题'));
+        await tester.tap(_fieldCheckbox('曲目艺术家'));
+        await tester.pump();
+        expect(tester.widget<Checkbox>(_fieldCheckbox('标题')).value, isTrue);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isFalse);
+
+        // Switching to Candidate 2 recomputes all field defaults from diff.
+        await tester.tap(find.text('New Title'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Checkbox>(_fieldCheckbox('标题')).value, isTrue);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isFalse);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('专辑')).value, isTrue);
+
+        // Switching back to Candidate 1 recomputes again rather than keeping stale overrides.
+        await tester.tap(find.text('Old Title').first);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Checkbox>(_fieldCheckbox('标题')).value, isFalse);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isTrue);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('专辑')).value, isFalse);
+      },
+    );
+
+    testWidgets(
+      'guards apply against re-entrancy during sidecar lookup and restores state on shared-cover cancel',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = _createTestFile('C:/music/reentrancy.flac');
+        final sidecarCompleter = Completer<SidecarCoverInfo?>();
+        var applySidecarLookupCount = 0;
+        var applyCount = 0;
+        var initialDetectionDone = false;
+
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, enabledSources) async {
+            if (enabledSources == null ||
+                !enabledSources.contains(MetadataSourceId.netease)) {
+              return const MetadataSearchOutcome(
+                results: [],
+                totalSourceCount: 1,
+                failedSourceCount: 0,
+              );
+            }
+            return const MetadataSearchOutcome(
+              results: [
+                MetadataMatchResult(
+                  candidate: MetadataCandidate(
+                    sourceId: MetadataSourceId.netease,
+                    id: 'sidecar-check',
+                    title: 'New Title',
+                    artists: ['Old Artist'],
+                    album: 'Old Album',
+                    coverUrl: 'https://example.com/cover.png',
+                  ),
+                  score: 1.0,
+                ),
+              ],
+              totalSourceCount: 1,
+              failedSourceCount: 0,
+            );
+          },
+          onLoadSidecarCover: (_) {
+            if (!initialDetectionDone) {
+              initialDetectionDone = true;
+              return Future.value(null);
+            }
+            applySidecarLookupCount++;
+            return sidecarCompleter.future;
+          },
+          onApply:
+              (
+                _, {
+                String? title,
+                String? trackArtist,
+                String? album,
+                CoverImageData? cover,
+                bool updateCover = false,
+                CoverSaveTarget coverSaveTarget = CoverSaveTarget.embedded,
+              }) async {
+                applyCount++;
+                return true;
+              },
+        )..setCoverSaveTarget(CoverSaveTarget.sidecar);
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        final applyFinder = find.widgetWithText(FilledButton, '应用并保存');
+        await tester.tap(applyFinder);
+        await tester.pump();
+
+        // Button must already be disabled while awaiting loadSidecarCover.
+        expect(tester.widget<FilledButton>(applyFinder).onPressed, isNull);
+        expect(applySidecarLookupCount, 1);
+
+        // Second tap must not re-enter.
+        await tester.tap(applyFinder, warnIfMissed: false);
+        await tester.pump();
+        expect(applySidecarLookupCount, 1);
+
+        // Complete with a folder-shared sidecar and cancel the confirm dialog.
+        sidecarCompleter.complete(
+          SidecarCoverInfo(
+            path: 'C:/music/cover.png',
+            fileName: 'cover.png',
+            scope: SidecarCoverScope.folderShared,
+            cover: CoverImageService.inspectBytes(_samplePng)!,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.text('取消').last);
+        await tester.pumpAndSettle();
+
+        expect(applyCount, 0);
+        expect(tester.widget<FilledButton>(applyFinder).onPressed, isNotNull);
+      },
+    );
+
+    testWidgets(
+      'pop-and-toast success SnackBar respects sidebar inset and uses existing track title when title is unchecked',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(BragiMintSnackBar.dismissCurrent);
+
+        final file = _createTestFile(
+          'C:/music/raw_filename_track.flac',
+          title: 'Existing Song Title',
+        );
+        final navigation = NavigationController();
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, enabledSources) async {
+            if (enabledSources == null ||
+                !enabledSources.contains(MetadataSourceId.netease)) {
+              return const MetadataSearchOutcome(
+                results: [],
+                totalSourceCount: 1,
+                failedSourceCount: 0,
+              );
+            }
+            return const MetadataSearchOutcome(
+              results: [
+                MetadataMatchResult(
+                  candidate: MetadataCandidate(
+                    sourceId: MetadataSourceId.netease,
+                    id: 'artist-only',
+                    title: 'Existing Song Title',
+                    artists: ['Updated Artist'],
+                    album: 'Old Album',
+                  ),
+                  score: 1.0,
+                ),
+              ],
+              totalSourceCount: 1,
+              failedSourceCount: 0,
+            );
+          },
+          onApply:
+              (
+                _, {
+                String? title,
+                String? trackArtist,
+                String? album,
+                CoverImageData? cover,
+                bool updateCover = false,
+                CoverSaveTarget coverSaveTarget = CoverSaveTarget.embedded,
+              }) async => true,
+        );
+        addTearDown(navigation.dispose);
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<NavigationController>.value(
+                value: navigation,
+              ),
+              ChangeNotifierProvider<AudioProvider>.value(value: provider),
+            ],
+            child: MaterialApp(
+              locale: const Locale('zh'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => MetadataSearchDialog(file: file),
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<Checkbox>(_fieldCheckbox('标题')).value, isFalse);
+        expect(tester.widget<Checkbox>(_fieldCheckbox('曲目艺术家')).value, isTrue);
+
+        await tester.tap(find.widgetWithText(FilledButton, '应用并保存'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        // Toast should display existing track title rather than raw filename.
+        final toastText = find.textContaining('Existing Song Title');
+        expect(toastText, findsOneWidget);
+        expect(find.textContaining('raw_filename_track.flac'), findsNothing);
+
+        // Because coversWindow: false is passed on pop-and-toast, Positioned left inset matches sidebar width.
+        final positioned = tester.widget<Positioned>(
+          find.ancestor(of: toastText, matching: find.byType(Positioned)).first,
+        );
+        expect(positioned.left, AppConstants.sidebarExpandedWidth);
       },
     );
 

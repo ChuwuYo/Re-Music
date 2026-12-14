@@ -437,6 +437,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
         context,
         message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
         adaptiveHorizontalMargin: true,
+        coversWindow: false,
       );
       navigator.pop();
     } catch (error) {

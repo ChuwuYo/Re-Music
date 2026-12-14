@@ -50,9 +50,6 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   bool _hasLocalCover = false;
   bool _userToggledCover = false;
   bool _userUncheckedCover = false;
-  bool _userToggledTitle = false;
-  bool _userToggledArtist = false;
-  bool _userToggledAlbum = false;
   bool _userUncheckedTitle = false;
   bool _userUncheckedArtist = false;
   bool _userUncheckedAlbum = false;
@@ -129,7 +126,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
     Future<void> check(Future<Object?> future) async {
       try {
         final result = await future;
-        if (!mounted || result == null) return;
+        if (!mounted || result == null || _hasLocalCover) return;
         setState(() {
           _hasLocalCover = true;
           if (!_userToggledCover) {
@@ -228,9 +225,6 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       _coverState = _CoverLoadState.loading;
       _userToggledCover = false;
       _userUncheckedCover = _hasLocalCover;
-      _userToggledTitle = false;
-      _userToggledArtist = false;
-      _userToggledAlbum = false;
       _userUncheckedTitle = false;
       _userUncheckedArtist = false;
       _userUncheckedAlbum = false;
@@ -377,9 +371,9 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       _cover = null;
       _coverRequested = false;
       _coverState = _CoverLoadState.loading;
-      if (!_userToggledTitle) _userUncheckedTitle = sameTitle;
-      if (!_userToggledArtist) _userUncheckedArtist = sameArtist;
-      if (!_userToggledAlbum) _userUncheckedAlbum = sameAlbum;
+      _userUncheckedTitle = sameTitle;
+      _userUncheckedArtist = sameArtist;
+      _userUncheckedAlbum = sameAlbum;
     });
     await _loadCover(match.candidate, requestSeq);
   }
@@ -437,63 +431,75 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   Future<void> _applySelected() async {
     final selected = _selected;
     if (!_canApply || selected == null) return;
+    final applyTitle = _effectiveApplyTitle;
+    final applyArtist = _effectiveApplyArtist;
+    final applyAlbum = _effectiveApplyAlbum;
+    final applyCover = _effectiveApplyCover;
+    final cover = applyCover ? _cover : null;
+    final coverSaveTarget = _coverSaveTarget;
     final provider = context.read<AudioProvider>();
     final l10n = AppLocalizations.of(context)!;
-
-    if (_effectiveApplyCover && _coverSaveTarget != CoverSaveTarget.embedded) {
-      final existingSidecar = await provider.loadSidecarCover(widget.file);
-      if (!mounted) return;
-      if (existingSidecar != null && existingSidecar.isFolderShared) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(l10n.coverSidecarSharedConfirmTitle),
-            content: Text(
-              l10n.coverSidecarSharedConfirmBody(existingSidecar.fileName),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.confirm),
-              ),
-            ],
-          ),
-        );
-        if (confirmed != true || !mounted) return;
-      }
-    }
+    final navigator = Navigator.of(context);
 
     setState(() => _isSaving = true);
-    final navigator = Navigator.of(context);
     try {
+      if (applyCover && coverSaveTarget != CoverSaveTarget.embedded) {
+        final existingSidecar = await provider.loadSidecarCover(widget.file);
+        if (!mounted) return;
+        if (existingSidecar != null && existingSidecar.isFolderShared) {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(l10n.coverSidecarSharedConfirmTitle),
+              content: Text(
+                l10n.coverSidecarSharedConfirmBody(existingSidecar.fileName),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(l10n.confirm),
+                ),
+              ],
+            ),
+          );
+          if (!mounted) return;
+          if (confirmed != true) {
+            setState(() => _isSaving = false);
+            return;
+          }
+        }
+      }
+
       final applied = await provider.applyOnlineMetadata(
         widget.file,
-        title: _effectiveApplyTitle ? selected.candidate.title : null,
-        trackArtist: _effectiveApplyArtist
+        title: applyTitle ? selected.candidate.title : null,
+        trackArtist: applyArtist
             ? provider.formatCandidateTrackArtist(selected.candidate.artists)
             : null,
-        album: _effectiveApplyAlbum ? selected.candidate.album : null,
-        updateCover: _effectiveApplyCover,
-        cover: _effectiveApplyCover ? _cover : null,
-        coverSaveTarget: _coverSaveTarget,
+        album: applyAlbum ? selected.candidate.album : null,
+        updateCover: applyCover,
+        cover: cover,
+        coverSaveTarget: coverSaveTarget,
       );
       if (!mounted) return;
       if (!applied) {
         setState(() => _isSaving = false);
         return;
       }
+      final displayName = applyTitle
+          ? selected.candidate.title
+          : (widget.file.title.isNotEmpty
+                ? widget.file.title
+                : widget.file.originalFileName);
       BragiMintSnackBar.showFloating(
         context,
-        message: l10n.metadataSearchAppliedSuccess(
-          _effectiveApplyTitle
-              ? selected.candidate.title
-              : widget.file.originalFileName,
-        ),
+        message: l10n.metadataSearchAppliedSuccess(displayName),
         adaptiveHorizontalMargin: true,
+        coversWindow: false,
       );
       navigator.pop();
     } catch (error) {
@@ -995,6 +1001,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
 
   Widget _buildFieldDiff(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final provider = context.read<AudioProvider>();
     final candidate = _selected!.candidate;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1010,23 +1017,21 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
           currentValue: widget.file.title,
           candidateValue: candidate.title,
           value: _effectiveApplyTitle,
-          onChanged: (checked) => setState(() {
-            _userToggledTitle = true;
-            _userUncheckedTitle = !checked;
-          }),
+          onChanged: (checked) =>
+              setState(() => _userUncheckedTitle = !checked),
         ),
         _buildFieldRow(
           context,
           label: l10n.metadataTrackArtist,
-          currentValue: widget.file.trackArtist,
-          candidateValue: context
-              .read<AudioProvider>()
-              .formatCandidateTrackArtist(candidate.artists),
+          currentValue: provider.formatCandidateTrackArtist(
+            widget.file.trackArtistParts,
+          ),
+          candidateValue: provider.formatCandidateTrackArtist(
+            candidate.artists,
+          ),
           value: _effectiveApplyArtist,
-          onChanged: (checked) => setState(() {
-            _userToggledArtist = true;
-            _userUncheckedArtist = !checked;
-          }),
+          onChanged: (checked) =>
+              setState(() => _userUncheckedArtist = !checked),
         ),
         _buildFieldRow(
           context,
@@ -1034,10 +1039,8 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
           currentValue: widget.file.album,
           candidateValue: candidate.album,
           value: _effectiveApplyAlbum,
-          onChanged: (checked) => setState(() {
-            _userToggledAlbum = true;
-            _userUncheckedAlbum = !checked;
-          }),
+          onChanged: (checked) =>
+              setState(() => _userUncheckedAlbum = !checked),
         ),
       ],
     );
