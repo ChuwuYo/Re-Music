@@ -11,6 +11,7 @@ class LyricTaskItem {
     required this.fileName,
     required this.title,
     this.artists = const [],
+    this.rawArtists,
     this.album = '',
     this.durationMs,
     this.localSyncType = LyricSyncType.none,
@@ -29,6 +30,7 @@ class LyricTaskItem {
   final String fileName;
   final String title;
   final List<String> artists;
+  final List<String>? rawArtists;
   final String album;
   final int? durationMs;
 
@@ -59,6 +61,7 @@ class LyricTaskItem {
     String? fileName,
     String? title,
     List<String>? artists,
+    List<String>? rawArtists,
     String? album,
     int? durationMs,
     LyricSyncType? localSyncType,
@@ -83,6 +86,7 @@ class LyricTaskItem {
       fileName: fileName ?? this.fileName,
       title: title ?? this.title,
       artists: artists ?? this.artists,
+      rawArtists: rawArtists ?? this.rawArtists,
       album: album ?? this.album,
       durationMs: durationMs ?? this.durationMs,
       localSyncType: localSyncType ?? this.localSyncType,
@@ -116,6 +120,7 @@ class LyricTaskItem {
             other.fileName == fileName &&
             other.title == title &&
             listEquals(other.artists, artists) &&
+            listEquals(other.rawArtists, rawArtists) &&
             other.album == album &&
             other.durationMs == durationMs &&
             other.localSyncType == localSyncType &&
@@ -136,6 +141,7 @@ class LyricTaskItem {
     fileName,
     title,
     Object.hashAll(artists),
+    rawArtists == null ? null : Object.hashAll(rawArtists!),
     album,
     durationMs,
     localSyncType,

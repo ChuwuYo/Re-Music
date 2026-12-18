@@ -3,9 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
-import '../../providers/audio_provider.dart';
 import '../../providers/lyrics_provider.dart';
-import '../../services/file_service.dart';
 import '../common/app_dropdown_menu.dart';
 import '../common/bragimint_snack_bar.dart';
 import '../common/control_panel_card.dart';
@@ -24,35 +22,19 @@ class LyricsControlPanel extends StatelessWidget {
     final controlsLocked = provider.isBusy;
 
     Future<void> handleAddFiles() async {
-      final paths = await FileService.pickFiles();
-      if (!context.mounted || paths.isEmpty) return;
-      final audio = context.read<AudioProvider>();
-      await context.read<LyricsProvider>().addFiles(
-        paths,
-        replace: audio.singleFileAddMode == FileAddMode.replace,
-        artistSplitDelimiters: audio.artistSplitDelimiters,
-      );
+      await readProvider.pickAndAddFiles();
     }
 
     Future<void> handleScanDirectory() async {
-      final path = await FileService.pickDirectory();
-      if (!context.mounted || path == null) return;
-      final files = await FileService.scanDirectory(path);
+      final result = await readProvider.pickAndScanDirectory();
       if (!context.mounted) return;
-      if (files.isEmpty) {
+      if (!result.cancelled && result.foundCount == 0) {
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.scanDirectoryEmpty,
           adaptiveHorizontalMargin: true,
         );
-        return;
       }
-      final audio = context.read<AudioProvider>();
-      await context.read<LyricsProvider>().addFiles(
-        files,
-        replace: audio.directoryAddMode == FileAddMode.replace,
-        artistSplitDelimiters: audio.artistSplitDelimiters,
-      );
     }
 
     Future<void> handleTransfer(LyricTransferDirection direction) async {
@@ -77,9 +59,7 @@ class LyricsControlPanel extends StatelessWidget {
     }
 
     Future<void> handlePickSidecarDirectory() async {
-      final picked = await FileService.pickDirectory();
-      if (!context.mounted || picked == null) return;
-      readProvider.setSidecarDirectory(picked);
+      await readProvider.pickSidecarDirectory();
     }
 
     return ControlPanelCard(

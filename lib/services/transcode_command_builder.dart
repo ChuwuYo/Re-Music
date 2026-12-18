@@ -6,6 +6,7 @@ import '../constants.dart';
 import '../models/audio_probe_info.dart';
 import '../models/transcode_decision.dart';
 import '../models/transcode_request.dart';
+import 'file_service.dart';
 
 class TranscodeCommandPlan {
   final List<String> arguments;
@@ -23,8 +24,7 @@ class TranscodeCommandBuilder {
   const TranscodeCommandBuilder();
 
   static String normalizePath(String path) {
-    final normalized = p.normalize(path);
-    return Platform.isWindows ? normalized.toLowerCase() : normalized;
+    return FileService.canonicalPathKey(path);
   }
 
   TranscodeCommandPlan build({

@@ -8,7 +8,6 @@ import '../../models/lyric_document.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
 import '../../services/error_message_mapper.dart';
-import '../../services/file_service.dart';
 import '../../services/lyrics/lyric_source_registry.dart';
 import '../../services/lyrics/lyrics_source.dart';
 import '../common/bragimint_snack_bar.dart';
@@ -24,14 +23,10 @@ typedef SaveLyricTextFileCallback =
 
 /// 单曲手动搜词、候选切换、预览应用与另存下载对话框。
 class LyricsSearchDialog extends StatefulWidget {
-  const LyricsSearchDialog({
-    super.key,
-    required this.item,
-    this.saveTextFile = FileService.saveTextFile,
-  });
+  const LyricsSearchDialog({super.key, required this.item, this.saveTextFile});
 
   final LyricTaskItem item;
-  final SaveLyricTextFileCallback saveTextFile;
+  final SaveLyricTextFileCallback? saveTextFile;
 
   @override
   State<LyricsSearchDialog> createState() => _LyricsSearchDialogState();
@@ -218,17 +213,12 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     final provider = context.read<LyricsProvider>();
     final l10n = AppLocalizations.of(context)!;
     try {
-      final formatted = provider.formatPreview(
+      final savedPath = await provider.exportPreviewLyrics(
         doc,
         item: widget.item,
         sourceId: selected.candidate.sourceId,
-      );
-      final savedPath = await widget.saveTextFile(
         dialogTitle: l10n.lyricsDownloadDialogTitle,
-        fileName: provider.suggestedDownloadFileName(widget.item),
-        content: formatted,
-        initialDirectory: provider.suggestedDownloadDirectory(widget.item),
-        allowedExtensions: [provider.downloadExtension],
+        saveTextFile: widget.saveTextFile,
       );
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -442,8 +432,10 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                                     final match = _candidates[index];
                                     final candidate = match.candidate;
                                     final isSelected = _selected == match;
+                                    final detail = _candidateDetail(candidate);
                                     return ListTile(
                                       dense: true,
+                                      isThreeLine: detail.isNotEmpty,
                                       selected: isSelected,
                                       selectedColor: scheme.primary,
                                       title: Text(
@@ -456,18 +448,30 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      subtitle: Text(
-                                        [
-                                          if (candidate.artists.isNotEmpty)
-                                            candidate.artists.join(' / '),
-                                          LyricSourceRegistry.labelOf(
-                                            candidate.sourceId,
-                                            l10n,
+                                      subtitle: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            [
+                                              if (candidate.artists.isNotEmpty)
+                                                candidate.artists.join(' / '),
+                                              LyricSourceRegistry.labelOf(
+                                                candidate.sourceId,
+                                                l10n,
+                                              ),
+                                              '${(match.score * 100).round()}%',
+                                            ].join(' · '),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                          '${(match.score * 100).round()}%',
-                                        ].join(' · '),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                          if (detail.isNotEmpty)
+                                            Text(
+                                              detail,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                        ],
                                       ),
                                       onTap: _isSaving
                                           ? null
@@ -631,4 +635,15 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       ),
     );
   }
+}
+
+/// Secondary line (album and duration) that tells same-titled candidates apart.
+String _candidateDetail(LyricCandidate candidate) {
+  final ms = candidate.durationMs;
+  final seconds = ms == null ? null : ms ~/ 1000;
+  return [
+    if (candidate.album.isNotEmpty) candidate.album,
+    if (seconds != null)
+      '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+  ].join(' · ');
 }

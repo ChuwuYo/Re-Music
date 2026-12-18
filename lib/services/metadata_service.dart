@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:audiotags/audiotags.dart' as at;
 import '../constants.dart';
@@ -68,22 +69,141 @@ class MetadataService {
 
   /// Reads existing tags as the read-modify-write step before a tag write.
   /// If reading fails on a FLAC file with a corrupted `last_metadata_block`
-  /// flag, repairs the flag once and retries. Pure read-only paths should call
-  /// `AudioTags.read` directly to avoid mutating files on disk.
+  /// flag, repairs the flag once and retries. Also preserves multi-value
+  /// artists from Vorbis/ID3 headers so `audiotags`' single-value getters
+  /// never truncate secondary artists on write-back.
+  /// Pure read-only paths should call `AudioTags.read` directly to avoid
+  /// mutating files on disk.
   static Future<at.Tag?> readTagForWrite(
     String filePath, {
     @visibleForTesting Future<at.Tag?> Function(String path)? reader,
     @visibleForTesting Future<bool> Function(String path)? repairer,
   }) async {
     final readFn = reader ?? at.AudioTags.read;
+    at.Tag? tag;
     try {
-      return await readFn(filePath);
+      tag = await readFn(filePath);
     } catch (_) {
       if (await _tryRepairFlacForRetry(filePath, repairer: repairer)) {
-        return await readFn(filePath);
+        tag = await readFn(filePath);
+      } else {
+        rethrow;
       }
-      rethrow;
     }
+    return _enrichTagArtistsFromDisk(filePath, tag);
+  }
+
+  static Map<String, List<String>> _readDirectStructuredArtistsIsolate(
+    String filePath,
+  ) {
+    try {
+      final vorbis = VorbisArtistTagParser.readArtists(filePath);
+      final vorbisTrack =
+          vorbis[AppConstants.tagArtistTrackKey] ?? const <String>[];
+      final vorbisAlbum =
+          vorbis[AppConstants.tagArtistAlbumKey] ?? const <String>[];
+      if (vorbisTrack.isNotEmpty || vorbisAlbum.isNotEmpty) {
+        return vorbis;
+      }
+      return Mp3ArtistTagParser.readArtists(filePath);
+    } catch (_) {
+      return const {
+        AppConstants.tagArtistTrackKey: <String>[],
+        AppConstants.tagArtistAlbumKey: <String>[],
+      };
+    }
+  }
+
+  static Future<at.Tag?> _enrichTagArtistsFromDisk(
+    String filePath,
+    at.Tag? tag,
+  ) async {
+    if (tag == null) return null;
+    if (!await File(filePath).exists()) return tag;
+    final parsed = await compute(_readDirectStructuredArtistsIsolate, filePath);
+    final rawTrack = parsed[AppConstants.tagArtistTrackKey] ?? const <String>[];
+    final rawAlbum = parsed[AppConstants.tagArtistAlbumKey] ?? const <String>[];
+    final splitTrack = ArtistNameService.splitArtistValues(
+      rawTrack,
+      delimiters: const [],
+    );
+    final splitAlbum = ArtistNameService.splitArtistValues(
+      rawAlbum,
+      delimiters: const [],
+    );
+    final joinedTrack = splitTrack.length > 1
+        ? ArtistNameService.joinArtists(splitTrack)
+        : null;
+    final joinedAlbum = splitAlbum.length > 1
+        ? ArtistNameService.joinArtists(splitAlbum)
+        : null;
+    if ((joinedTrack == null || joinedTrack.isEmpty) &&
+        (joinedAlbum == null || joinedAlbum.isEmpty)) {
+      return tag;
+    }
+    return at.Tag(
+      title: tag.title,
+      trackArtist: (joinedTrack != null && joinedTrack.isNotEmpty)
+          ? joinedTrack
+          : tag.trackArtist,
+      album: tag.album,
+      albumArtist: (joinedAlbum != null && joinedAlbum.isNotEmpty)
+          ? joinedAlbum
+          : tag.albumArtist,
+      trackNumber: tag.trackNumber,
+      trackTotal: tag.trackTotal,
+      discNumber: tag.discNumber,
+      discTotal: tag.discTotal,
+      year: tag.year,
+      genre: tag.genre,
+      lyrics: tag.lyrics,
+      duration: tag.duration,
+      pictures: tag.pictures,
+      bpm: tag.bpm,
+    );
+  }
+
+  /// Pure read-only helper for fetching embedded lyrics from [filePath].
+  static Future<String?> readEmbeddedLyrics(
+    String filePath, {
+    @visibleForTesting Future<at.Tag?> Function(String path)? reader,
+  }) async {
+    final tag = await (reader ?? at.AudioTags.read)(filePath);
+    final raw = tag?.lyrics;
+    return (raw != null && raw.trim().isNotEmpty) ? raw : null;
+  }
+
+  /// Updates only the embedded [lyrics] field on [filePath] while preserving
+  /// all other audiotags-supported fields (including multi-value artists and
+  /// embedded pictures).
+  static Future<void> writeEmbeddedLyrics(
+    String filePath,
+    String lyrics, {
+    @visibleForTesting Future<at.Tag?> Function(String path)? reader,
+    @visibleForTesting Future<void> Function(String path, at.Tag tag)? writer,
+    @visibleForTesting Future<bool> Function(String path)? repairer,
+  }) async {
+    final existing = await readTagForWrite(
+      filePath,
+      reader: reader,
+      repairer: repairer,
+    );
+    final updatedTag = at.Tag(
+      title: existing?.title,
+      trackArtist: existing?.trackArtist,
+      album: existing?.album,
+      albumArtist: existing?.albumArtist,
+      trackNumber: existing?.trackNumber,
+      trackTotal: existing?.trackTotal,
+      discNumber: existing?.discNumber,
+      discTotal: existing?.discTotal,
+      bpm: existing?.bpm,
+      lyrics: lyrics,
+      year: existing?.year,
+      genre: existing?.genre,
+      pictures: existing?.pictures ?? const [],
+    );
+    await writeTag(filePath, updatedTag, writer: writer, repairer: repairer);
   }
 
   /// Writes audio tags via `audiotags`, repairing a corrupted FLAC
@@ -281,9 +401,9 @@ class MetadataService {
     final metadata = readMetadata(File(filePath), getImage: false);
     // Fix third-party bug in audio_metadata_reader 1.4.2 where FlacParser & OggParser
     // copy artist.firstOrNull into language.
-    final ext = filePath.toLowerCase();
+    final ext = p.extension(filePath).toLowerCase();
     final isVorbisContainer =
-        ext.endsWith('.flac') || ext.endsWith('.ogg') || ext.endsWith('.oga');
+        ext == '.flac' || ext == '.ogg' || ext == '.oga' || ext == '.opus';
     if (isVorbisContainer &&
         metadata.language != null &&
         metadata.language == metadata.artist) {
@@ -295,7 +415,14 @@ class MetadataService {
   static Future<ExtendedTagDetails?> getTagDetails(String filePath) async {
     try {
       final parsed = await compute(_readStructuredMetadataIsolate, filePath);
-      final tags = await at.AudioTags.read(filePath);
+      at.Tag? tags;
+      try {
+        tags = await at.AudioTags.read(filePath);
+      } catch (e) {
+        debugPrint(
+          'AudioTags.read fallback in getTagDetails for $filePath: $e',
+        );
+      }
 
       final structuredArtists =
           (parsed['artists'] as Map<dynamic, dynamic>?)

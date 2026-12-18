@@ -95,7 +95,8 @@ jobs:
           DOWNLOAD_URL=$(gh api repos/${{ github.repository }}/releases/${{ steps.previous.outputs.prev_id }} \
             --jq ".assets[] | select(.name == \"ffmpeg.zip\") | .browser_download_url")
           echo "Downloading ffmpeg.zip from: $DOWNLOAD_URL"
-          curl -L -H "Authorization: token $GH_TOKEN" -o ffmpeg.zip "$DOWNLOAD_URL"
+          curl -fsSL --retry 3 -H "Authorization: token $GH_TOKEN" -o ffmpeg.zip "$DOWNLOAD_URL"
+          unzip -tq ffmpeg.zip
           echo "Downloaded $(du -sh ffmpeg.zip | cut -f1)"
 
       - name: Upload ffmpeg.zip to current release

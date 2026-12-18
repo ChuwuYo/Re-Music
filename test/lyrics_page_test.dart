@@ -513,6 +513,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Duration is shown on its own detail line to tell candidates apart.
+      expect(find.text('4:29'), findsOneWidget);
+
       await tester.tap(find.text('下载文件'));
       await tester.pumpAndSettle();
 
@@ -522,6 +525,100 @@ void main() {
       expect(capturedContent, contains('[00:01.00]故事的[00:01.50]小黄花[00:02.00]'));
       expect(find.text('已保存歌词文件：sunny.lrc'), findsOneWidget);
       expect(find.byType(LyricsSearchDialog), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'LyricsEditorDialog keeps dialog open and switches to remaining dirty carrier when both carriers were edited',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final io = _TestIoService(
+        {
+          '/music/dual2.flac': const LyricTaskItem(
+            filePath: '/music/dual2.flac',
+            fileName: 'dual2.flac',
+            title: 'Dual2',
+            artists: ['Artist'],
+            localSyncType: LyricSyncType.line,
+            hasEmbeddedLyric: true,
+            sidecarPath: '/music/dual2.lrc',
+            existingLyricsText: '[00:01.00]Embedded orig',
+          ),
+        },
+        inspections: {
+          '/music/dual2.flac': const LocalLyricInspection(
+            syncType: LyricSyncType.line,
+            hasEmbeddedLyric: true,
+            sidecarPath: '/music/dual2.lrc',
+            rawText: '[00:01.00]Embedded orig',
+            embeddedText: '[00:01.00]Embedded orig',
+            sidecarText: '[00:01.00]Sidecar orig',
+          ),
+        },
+      );
+      final lyricsProvider = LyricsProvider(
+        repository: LyricsRepository(sources: const []),
+        ioService: io,
+      );
+      addTearDown(lyricsProvider.dispose);
+      await lyricsProvider.addFiles(['/music/dual2.flac']);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: lyricsProvider,
+          child: const MaterialApp(
+            locale: Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: LyricsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('查看 / 编辑本地歌词'));
+      await tester.pumpAndSettle();
+
+      final dialogFinder = find.byType(Dialog);
+      final editorField = find
+          .descendant(of: dialogFinder, matching: find.byType(TextField))
+          .last;
+
+      // Edit embedded carrier.
+      await tester.enterText(editorField, '[00:01.00]Embedded edited');
+      await tester.pump();
+
+      // Switch to sidecar and edit it too.
+      await tester.tap(
+        find.descendant(of: dialogFinder, matching: find.text('外挂文件')).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(editorField, '[00:02.00]Sidecar edited');
+      await tester.pump();
+
+      // Save sidecar: dialog must NOT close and must switch to dirty embedded tab.
+      await tester.tap(find.text('保存（外挂文件）'));
+      await tester.pumpAndSettle();
+
+      expect(io.writeLog, hasLength(1));
+      expect(io.writeLog.first.target, LyricSaveTarget.sidecar);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(
+        tester.widget<TextField>(editorField).controller!.text,
+        '[00:01.00]Embedded edited',
+      );
+      expect(find.text('保存（内嵌标签）'), findsOneWidget);
+
+      // Save embedded carrier: now both carriers are clean and dialog closes.
+      await tester.tap(find.text('保存（内嵌标签）'));
+      await tester.pumpAndSettle();
+
+      expect(io.writeLog, hasLength(2));
+      expect(io.writeLog.last.target, LyricSaveTarget.embedded);
+      expect(io.written['/music/dual2.flac'], '[00:01.00]Embedded edited');
+      expect(find.byType(Dialog), findsNothing);
     },
   );
 }

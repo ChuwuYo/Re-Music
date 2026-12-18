@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <b>A Windows desktop audio management tool for batch renaming, tag & cover management, online metadata/lyrics workflows, and audio transcoding</b>
+  <b>A Windows desktop audio management tool for batch renaming, tag & cover management, online metadata/lyrics, and audio transcoding</b>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 ## Introduction
 
-**BragiMint** is a Windows desktop audio file management tool built with Flutter. It brings together metadata-based batch renaming, per-track tag and embedded/sidecar cover management, on-demand single-track online metadata matching, multi-source lyrics retrieval and offline editing (with verbatim and translation support), and FFmpeg-powered audio downsampling/transcoding in one clean Material 3 interface.
+**BragiMint** is a Windows desktop app built with Flutter for tidying a local music library: metadata-based batch renaming, tag and cover editing, on-demand online metadata and lyrics matching, and FFmpeg-powered transcoding, all in one Material 3 interface.
 
 ## Preview
 
@@ -36,43 +36,28 @@
 </p>
 <p align="center"><sub>Settings page (dark theme)</sub></p>
 
-## Key Features
+## Features
 
-*   **Batch Renaming**: Reads audio metadata with customizable naming templates (`{artist}`, `{albumArtist}`, `{title}`, `{album}`, `{track}`, `{index}`), multi-artist splitting, preferred separators, and artist count limits
-*   **Music Tag & Cover Management**:
-    *   Per-track editing with separate Track Artist and Album Artist, plus album, track/disc numbers, year, genre, and BPM
-    *   Embedded and sidecar cover management: replace, export, quick JPEG compression, remove, and sidecar naming options
-    *   On-demand single-track online metadata & cover matching (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive)
-*   **Lyrics Workbench**:
-    *   Concurrent multi-source matching, manual search/download, and per-source availability diagnostics (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, AMLL-TTML-DB, LRCLIB)
-    *   Verbatim/Enhanced/line LRC and TTML export, with translation/romanization layouts
-    *   Embedded or custom-folder sidecar saving, offline editing with offset shifting, and batch Embedded ↔ Sidecar conversion
-*   **Audio Transcoding**: FFprobe/FFmpeg-based downsampling-only conversion (no upsampling) to FLAC, WAV, ALAC (`.m4a`), or MP3 (`128–320 kbps`) with lossless presets (`48kHz/24bit`, `44.1kHz/24bit`, `44.1kHz/16bit`), smart skip rules, optional triangular dither, artwork/metadata preservation, concurrent queues, and task cancellation/retry
+*   **Batch renaming**: custom templates (`{artist}`, `{albumArtist}`, `{title}`, `{album}`, `{track}`, `{index}`) with multi-artist splitting rules
+*   **Tags & covers**: edit tags per track; manage embedded and sidecar covers (replace, export, compress, remove); match metadata and covers online from multiple public sources
+*   **Lyrics**: multi-source matching and manual search; LRC (line, enhanced, verbatim) and TTML output with translation layouts; embedded or sidecar saving, offline editing with offset shifting, and batch Embedded ↔ Sidecar conversion
+*   **Transcoding**: downsampling-only conversion (no upsampling) to FLAC, WAV, ALAC, or MP3, with smart skip rules, concurrent queues, and cancel/retry
 
 ## Supported Formats
 
-**BragiMint** supports various common audio file formats:
-
-*   **MP3** (`.mp3`)
-*   **FLAC** (`.flac`)
-*   **WAV** (`.wav`, transcode input & output)
-*   **M4A / AAC** (`.m4a`, `.aac`)
-*   **OGG / Opus** (`.ogg`, `.opus`)
-*   **WMA** (`.wma`)
-*   **WavPack** (`.wv`)
-*   **DSD** (`.dsf`, `.dff`)
-*   **Lyrics** (`.lrc`, `.ttml` sidecar & import)
-*   **Cover Artwork** (`.jpg`/`.jpeg`, `.png`, `.bmp`, `.gif`, `.tiff`, `.webp` import with JPEG quick compression and export)
+*   **Audio**: MP3, FLAC, WAV, M4A/AAC, OGG/Opus, WMA, WavPack (`.wv`), DSD (`.dsf`, `.dff`)
+*   **Lyrics**: `.lrc`, `.ttml`
+*   **Cover images**: JPEG, PNG, BMP, GIF, TIFF, WebP
 
 ## Download & Use
 
-Download the latest portable build from [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest): unzip it and run `bragimint.exe` directly — no installer required.
+Download the latest portable build from [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest), unzip it, and run `bragimint.exe`. No installer required.
 
-Transcoding relies on FFmpeg/FFprobe; if they are missing, the app detects this and guides you to download them.
+Transcoding needs `ffmpeg.exe` and `ffprobe.exe`. If FFmpeg is already on your `PATH`, nothing else is required. Otherwise the transcoding page tells you what is missing and links to the download page and the folder to put the two files in.
 
 ## Getting Started
 
-Requires Flutter ≥3.38.6 and Visual Studio C++ tools (Windows desktop).
+Requires Flutter ≥3.38.6 and the Visual Studio C++ tools (Windows desktop).
 
 ```bash
 git clone https://github.com/ChuwuYo/Re-Music.git
@@ -81,13 +66,13 @@ flutter pub get
 flutter run -d windows
 ```
 
-Release build (auto-increments the build number):
+Release build (see the header of [build.ps1](build.ps1) for all options):
 
 ```powershell
-.\build.ps1 -Version "0.3.1"
+.\build.ps1 -Version "<version>" -PackageZip
 ```
 
-Or manually: `flutter build windows --release` — artifacts in `build/windows/x64/runner/Release/`, distribute as a zip.
+Contributors: please read [AGENTS.md](AGENTS.md) for architecture rules and the required checks (`dart format .`, `flutter analyze`, `flutter test`).
 
 ## Acknowledgements
 

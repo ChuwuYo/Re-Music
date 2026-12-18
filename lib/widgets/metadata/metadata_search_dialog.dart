@@ -9,7 +9,6 @@ import '../../models/audio_file.dart';
 import '../../providers/audio_provider.dart';
 import '../../services/cover_image_service.dart';
 import '../../services/error_message_mapper.dart';
-import '../../services/metadata/metadata_repository.dart';
 import '../../services/metadata/metadata_source.dart';
 import '../../services/metadata/metadata_source_registry.dart';
 import '../common/bragimint_snack_bar.dart';
@@ -67,7 +66,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
     final results = [
       for (final id in _enabledSources) ...?_resultsBySource[id],
     ];
-    results.sort(MetadataRepository.compareMatchResults);
+    results.sort(AudioProvider.compareOnlineMatchResults);
     return results;
   }
 
@@ -115,7 +114,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       unawaited(_detectLocalCover(provider));
     }
     _enabledSources = Set<MetadataSourceId>.from(
-      MetadataSourceRegistry.defaultEnabledIds,
+      provider.metadataEnabledSources,
     );
     _keywordController = TextEditingController(text: _initialKeyword)
       ..addListener(_onKeywordChanged);
@@ -282,7 +281,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
           final shouldUpgrade =
               _selected == null ||
               (_selected != top &&
-                  MetadataRepository.compareMatchResults(top, _selected!) < 0);
+                  AudioProvider.compareOnlineMatchResults(top, _selected!) < 0);
           if (shouldUpgrade) {
             unawaited(_selectCandidate(top));
           }
@@ -311,6 +310,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       setState(() {
         _enabledSources.remove(id);
       });
+      context.read<AudioProvider>().setMetadataEnabledSources([
+        for (final sourceId in MetadataSourceRegistry.allIds)
+          if (_enabledSources.contains(sourceId)) sourceId,
+      ]);
       final visible = _visibleCandidates;
       if (_selected != null && !visible.contains(_selected)) {
         if (visible.isNotEmpty) {
@@ -328,6 +331,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       return;
     }
     setState(() => _enabledSources.add(id));
+    context.read<AudioProvider>().setMetadataEnabledSources([
+      for (final sourceId in MetadataSourceRegistry.allIds)
+        if (_enabledSources.contains(sourceId)) sourceId,
+    ]);
     if (_fetchedSources.contains(id)) {
       final visible = _visibleCandidates;
       if (_selected == null && visible.isNotEmpty) {
@@ -944,8 +951,12 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                             selected: _coverSaveTarget == target,
                             onSelected: _isSaving
                                 ? null
-                                : (_) =>
-                                      setState(() => _coverSaveTarget = target),
+                                : (_) {
+                                    setState(() => _coverSaveTarget = target);
+                                    context
+                                        .read<AudioProvider>()
+                                        .setCoverSaveTarget(target);
+                                  },
                             visualDensity: VisualDensity.compact,
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,

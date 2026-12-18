@@ -1706,5 +1706,51 @@ void main() {
         expect(capturedUpdateCover, isFalse);
       },
     );
+
+    testWidgets(
+      'persists toggled metadata sources and cover save target onto AudioProvider',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final file = _createTestFile('C:/music/persist.flac');
+        const candidate = MetadataCandidate(
+          sourceId: MetadataSourceId.itunes,
+          id: 'it-persist',
+          title: 'Matched Title',
+          artists: ['Artist A'],
+          album: 'Album A',
+          coverUrl: 'https://example.com/cover.png',
+        );
+        final provider = _FakeOnlineAudioProvider(
+          initialFiles: [file],
+          onSearch: (_, _, sources) async => MetadataSearchOutcome(
+            results: (sources?.contains(MetadataSourceId.itunes) ?? false)
+                ? const [MetadataMatchResult(candidate: candidate, score: 0.95)]
+                : const [],
+            totalSourceCount: 1,
+            failedSourceCount: 0,
+          ),
+        );
+        addTearDown(provider.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(MetadataSearchDialog(file: file), provider: provider),
+        );
+        await tester.pumpAndSettle();
+
+        // Enable Deezer (off by default) and switch cover target to '仅外挂'.
+        await tester.tap(find.widgetWithText(FilterChip, 'Deezer'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, '仅外挂'));
+        await tester.pump();
+
+        expect(
+          provider.metadataEnabledSources,
+          contains(MetadataSourceId.deezer),
+        );
+        expect(provider.coverSaveTarget, CoverSaveTarget.sidecar);
+      },
+    );
   });
 }

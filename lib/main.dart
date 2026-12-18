@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -13,15 +14,28 @@ import 'providers/theme_provider.dart';
 import 'providers/transcode_provider.dart';
 import 'screens/home_page.dart';
 import 'services/configs_service.dart';
+import 'services/file_task_coordinator.dart';
+import 'services/lyrics/lyrics_repository.dart';
+import 'services/metadata/metadata_repository.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await windowManager.ensureInitialized();
+  if (AppConstants.usesCustomWindowChrome) {
+    await windowManager.ensureInitialized();
+  }
 
   final configsStore = AppConfigsStore();
-  final audioProvider = AudioProvider();
-  final transcodeProvider = TranscodeProvider();
-  final lyricsProvider = LyricsProvider();
+  final sharedHttpClient = http.Client();
+  final fileTaskCoordinator = FileTaskCoordinator();
+  final audioProvider = AudioProvider(
+    coordinator: fileTaskCoordinator,
+    metadataRepository: MetadataRepository.production(client: sharedHttpClient),
+  );
+  final transcodeProvider = TranscodeProvider(coordinator: fileTaskCoordinator);
+  final lyricsProvider = LyricsProvider(
+    coordinator: fileTaskCoordinator,
+    repository: LyricsRepository(client: sharedHttpClient),
+  );
   final localeController = LocaleController();
   final themeController = ThemeController();
   final navigationController = NavigationController();
@@ -48,6 +62,7 @@ void main() async {
     );
     audioProvider.setCoverSidecarNaming(settings.coverSidecarNaming);
     audioProvider.setCoverSaveTarget(settings.coverSaveTarget);
+    audioProvider.setMetadataEnabledSources(settings.metadataEnabledSources);
     audioProvider.setSingleFileAddMode(settings.singleFileAddMode);
     audioProvider.setDirectoryAddMode(settings.directoryAddMode);
     navigationController.setSidebarExpanded(settings.sidebarExpanded);
@@ -99,6 +114,7 @@ void main() async {
       coverCompressionMaxDimension: audioProvider.coverCompressionMaxDimension,
       coverSidecarNaming: audioProvider.coverSidecarNaming,
       coverSaveTarget: audioProvider.coverSaveTarget,
+      metadataEnabledSources: audioProvider.metadataEnabledSources,
       singleFileAddMode: audioProvider.singleFileAddMode,
       directoryAddMode: audioProvider.directoryAddMode,
       sidebarExpanded: navigationController.sidebarExpanded,
@@ -146,22 +162,24 @@ void main() async {
   lyricsProvider.addListener(scheduleSave);
   navigationController.addListener(scheduleSave);
 
-  const windowOptions = WindowOptions(
-    size: Size(
-      AppConstants.defaultWindowWidth,
-      AppConstants.defaultWindowHeight,
-    ),
-    minimumSize: Size(
-      AppConstants.minimumWindowWidth,
-      AppConstants.minimumWindowHeight,
-    ),
-    titleBarStyle: TitleBarStyle.hidden,
-    windowButtonVisibility: false,
-  );
-  await windowManager.waitUntilReadyToShow(windowOptions, () async {
-    await windowManager.show();
-    await windowManager.focus();
-  });
+  if (AppConstants.usesCustomWindowChrome) {
+    const windowOptions = WindowOptions(
+      size: Size(
+        AppConstants.defaultWindowWidth,
+        AppConstants.defaultWindowHeight,
+      ),
+      minimumSize: Size(
+        AppConstants.minimumWindowWidth,
+        AppConstants.minimumWindowHeight,
+      ),
+      titleBarStyle: TitleBarStyle.hidden,
+      windowButtonVisibility: false,
+    );
+    await windowManager.waitUntilReadyToShow(windowOptions, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
 
   runApp(
     MultiProvider(

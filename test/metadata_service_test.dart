@@ -975,5 +975,204 @@ void main() {
         );
       },
     );
+
+    test(
+      'readTagForWrite and writeEmbeddedLyrics preserve multi-value Vorbis artists on FLAC',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-multi-artist-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/multi_artist.flac');
+
+        List<int> le32(int value) => [
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ];
+        final comments = [
+          'ARTIST=Jay Chou',
+          'ARTIST=Ashin',
+          'ALBUMARTIST=Album A',
+          'ALBUMARTIST=Album B',
+        ];
+        final vorbisPayload = <int>[
+          ...le32(4),
+          ...('test'.codeUnits),
+          ...le32(comments.length),
+          for (final comment in comments) ...[
+            ...le32(comment.length),
+            ...comment.codeUnits,
+          ],
+        ];
+        await file.writeAsBytes(
+          buildFlac(
+            blocks: [
+              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 4, isLast: true, payload: vorbisPayload),
+            ],
+          ),
+          flush: true,
+        );
+
+        at.Tag? capturedTag;
+        await MetadataService.writeEmbeddedLyrics(
+          file.path,
+          '[00:01.00]Hello',
+          reader: (_) async => at.Tag(
+            title: 'Song',
+            // Simulate audiotags returning only the first Vorbis artist value.
+            trackArtist: 'Jay Chou',
+            albumArtist: 'Album A',
+            album: 'Album',
+            pictures: const [],
+          ),
+          writer: (_, tag) async {
+            capturedTag = tag;
+          },
+          repairer: (_) async => false,
+        );
+
+        expect(capturedTag, isNotNull);
+        expect(capturedTag!.trackArtist, 'Jay Chou; Ashin');
+        expect(capturedTag!.albumArtist, 'Album A; Album B');
+        expect(capturedTag!.lyrics, '[00:01.00]Hello');
+        expect(capturedTag!.title, 'Song');
+      },
+    );
+
+    test(
+      'readTagForWrite does not split single artist containing slash or enumeration comma',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-slash-artist-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/acdc.flac');
+
+        List<int> le32(int value) => [
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ];
+        const comments = ['ARTIST=AC/DC', 'ALBUMARTIST=22/7'];
+        final vorbisPayload = <int>[
+          ...le32(4),
+          ...('test'.codeUnits),
+          ...le32(comments.length),
+          for (final comment in comments) ...[
+            ...le32(comment.length),
+            ...comment.codeUnits,
+          ],
+        ];
+        await file.writeAsBytes(
+          buildFlac(
+            blocks: [
+              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 4, isLast: true, payload: vorbisPayload),
+            ],
+          ),
+          flush: true,
+        );
+
+        final enriched = await MetadataService.readTagForWrite(
+          file.path,
+          reader: (_) async => at.Tag(
+            title: 'Back In Black',
+            trackArtist: 'AC/DC',
+            albumArtist: '22/7',
+            pictures: const [],
+          ),
+          repairer: (_) async => false,
+        );
+
+        expect(enriched?.trackArtist, 'AC/DC');
+        expect(enriched?.albumArtist, '22/7');
+      },
+    );
+
+    test(
+      'readTagForWrite parses multi-value Vorbis artists after leading ID3v2 header on FLAC',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-id3v2-prefix-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/id3_prefixed.flac');
+
+        List<int> le32(int value) => [
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ];
+        const comments = ['ARTIST=Artist One', 'ARTIST=Artist Two'];
+        final vorbisPayload = <int>[
+          ...le32(4),
+          ...('test'.codeUnits),
+          ...le32(comments.length),
+          for (final comment in comments) ...[
+            ...le32(comment.length),
+            ...comment.codeUnits,
+          ],
+        ];
+        final flacBytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+            (type: 4, isLast: true, payload: vorbisPayload),
+          ],
+        );
+        // Valid 10-byte ID3v2.3 header with 16-byte payload (synchsafe 0,0,0,16).
+        final id3Prefix = <int>[
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x10,
+          ...List<int>.filled(16, 0),
+        ];
+        await file.writeAsBytes([...id3Prefix, ...flacBytes], flush: true);
+
+        final enriched = await MetadataService.readTagForWrite(
+          file.path,
+          reader: (_) async => at.Tag(
+            title: 'Song',
+            trackArtist: 'Artist One',
+            pictures: const [],
+          ),
+          repairer: (_) async => false,
+        );
+
+        expect(enriched?.trackArtist, 'Artist One; Artist Two');
+      },
+    );
+
+    test(
+      'readEmbeddedLyrics returns null for blank lyrics and preserves text',
+      () async {
+        expect(
+          await MetadataService.readEmbeddedLyrics(
+            'dummy.flac',
+            reader: (_) async => at.Tag(lyrics: '   ', pictures: const []),
+          ),
+          isNull,
+        );
+        expect(
+          await MetadataService.readEmbeddedLyrics(
+            'dummy.flac',
+            reader: (_) async =>
+                at.Tag(lyrics: '[00:01.00]Line', pictures: const []),
+          ),
+          '[00:01.00]Line',
+        );
+      },
+    );
   });
 }

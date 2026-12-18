@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/lyrics_provider.dart';
-import '../../services/file_service.dart';
 import '../../services/lyrics/lyric_source_registry.dart';
 import '../../services/lyrics/lyrics_source.dart';
 import '../common/selectable_card.dart';
@@ -38,6 +37,7 @@ class LyricsSettings extends StatelessWidget {
         _SidecarDirectorySelector(
           directory: provider.sidecarDirectory,
           onChanged: readProvider.setSidecarDirectory,
+          onPickCustomDirectory: readProvider.pickSidecarDirectory,
         ),
         const SizedBox(height: AppConstants.spacingLarge),
         _OptionGroup<LyricOutputFormat>(
@@ -132,17 +132,12 @@ class _SidecarDirectorySelector extends StatelessWidget {
   const _SidecarDirectorySelector({
     required this.directory,
     required this.onChanged,
+    required this.onPickCustomDirectory,
   });
 
   final String? directory;
   final ValueChanged<String?> onChanged;
-
-  Future<void> _pickDirectory() async {
-    final picked = await FileService.pickDirectory();
-    if (picked != null && picked.trim().isNotEmpty) {
-      onChanged(picked);
-    }
-  }
+  final Future<void> Function() onPickCustomDirectory;
 
   @override
   Widget build(BuildContext context) {
@@ -187,7 +182,7 @@ class _SidecarDirectorySelector extends StatelessWidget {
                 horizontal: AppConstants.spacingMedium,
                 vertical: AppConstants.spacingSmall,
               ),
-              onTap: _pickDirectory,
+              onTap: onPickCustomDirectory,
               child: Text(
                 l10n.lyricsSidecarCustomFolder,
                 style: TextStyle(
@@ -237,7 +232,7 @@ class _SidecarDirectorySelector extends StatelessWidget {
                 ),
                 const SizedBox(width: AppConstants.spacingSmall),
                 TextButton.icon(
-                  onPressed: _pickDirectory,
+                  onPressed: onPickCustomDirectory,
                   icon: const Icon(
                     Icons.folder_open_outlined,
                     size: AppConstants.iconSizeMedium,

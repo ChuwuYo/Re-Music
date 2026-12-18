@@ -3,9 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
-import '../../providers/audio_provider.dart';
 import '../../providers/transcode_provider.dart';
-import '../../services/file_service.dart';
 import '../common/app_dropdown_menu.dart';
 import '../common/control_panel_card.dart';
 import '../common/file_import_buttons.dart';
@@ -25,44 +23,25 @@ class TranscodeControlPanel extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     Future<void> handleAddFiles() async {
-      final paths = await FileService.pickFiles(
-        allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
-      );
-      if (!context.mounted || paths.isEmpty) return;
-      final audio = context.read<AudioProvider>();
-      await context.read<TranscodeProvider>().addFiles(
-        paths,
-        replace: audio.singleFileAddMode == FileAddMode.replace,
-      );
+      await context.read<TranscodeProvider>().pickAndAddFiles();
     }
 
     Future<void> handleScanDirectory() async {
-      final path = await FileService.pickDirectory();
-      if (!context.mounted || path == null) return;
-      final files = await FileService.scanDirectory(
-        path,
-        allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
-      );
+      final result = await context
+          .read<TranscodeProvider>()
+          .pickAndScanDirectory();
       if (!context.mounted) return;
-      if (files.isEmpty) {
+      if (!result.cancelled && result.foundCount == 0) {
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.scanDirectoryEmpty,
           adaptiveHorizontalMargin: true,
         );
-        return;
       }
-      final audio = context.read<AudioProvider>();
-      await context.read<TranscodeProvider>().addFiles(
-        files,
-        replace: audio.directoryAddMode == FileAddMode.replace,
-      );
     }
 
     Future<void> handlePickOutputDirectory() async {
-      final path = await FileService.pickDirectory();
-      if (!context.mounted || path == null) return;
-      context.read<TranscodeProvider>().setOutputDirectory(path);
+      await context.read<TranscodeProvider>().pickOutputDirectory();
     }
 
     Future<void> handleOpenDownloadPage() async {

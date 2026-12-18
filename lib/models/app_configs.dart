@@ -21,6 +21,7 @@ class AppConfigs {
   final int coverCompressionMaxDimension;
   final CoverSidecarNaming coverSidecarNaming;
   final CoverSaveTarget coverSaveTarget;
+  final List<MetadataSourceId> metadataEnabledSources;
   final FileAddMode singleFileAddMode;
   final FileAddMode directoryAddMode;
   final bool sidebarExpanded;
@@ -67,6 +68,7 @@ class AppConfigs {
         AppConstants.defaultCoverCompressionMaxDimension,
     this.coverSidecarNaming = AppConstants.defaultCoverSidecarNaming,
     this.coverSaveTarget = AppConstants.defaultCoverSaveTarget,
+    this.metadataEnabledSources = AppConstants.defaultMetadataEnabledSources,
     required this.singleFileAddMode,
     required this.directoryAddMode,
     required this.sidebarExpanded,
@@ -116,6 +118,7 @@ class AppConfigs {
           AppConstants.defaultCoverCompressionMaxDimension,
       coverSidecarNaming: AppConstants.defaultCoverSidecarNaming,
       coverSaveTarget: AppConstants.defaultCoverSaveTarget,
+      metadataEnabledSources: AppConstants.defaultMetadataEnabledSources,
       singleFileAddMode: AppConstants.defaultSingleFileAddMode,
       directoryAddMode: AppConstants.defaultDirectoryAddMode,
       sidebarExpanded: AppConstants.defaultSidebarExpanded,
@@ -217,6 +220,9 @@ class AppConfigs {
       coverCompressionMaxDimension: coverCompressionMaxDimension,
       coverSidecarNaming: coverSidecarNaming,
       coverSaveTarget: coverSaveTarget,
+      metadataEnabledSources: _parseMetadataEnabledSources(
+        json['metadataEnabledSources'],
+      ),
       singleFileAddMode: _parseFileAddMode(
         singleFileAddModeRaw,
         AppConstants.defaultSingleFileAddMode,
@@ -306,6 +312,9 @@ class AppConfigs {
       'coverCompressionMaxDimension': coverCompressionMaxDimension,
       'coverSidecarNaming': coverSidecarNaming.name,
       'coverSaveTarget': coverSaveTarget.name,
+      'metadataEnabledSources': metadataEnabledSources
+          .map((s) => s.name)
+          .toList(),
       'singleFileAddMode': singleFileAddMode.name,
       'directoryAddMode': directoryAddMode.name,
       'sidebarExpanded': sidebarExpanded,
@@ -699,6 +708,28 @@ class AppConfigs {
     return AppConstants.defaultCoverSaveTarget;
   }
 
+  static List<MetadataSourceId> _parseMetadataEnabledSources(Object? raw) {
+    if (raw is List) {
+      final parsed = <MetadataSourceId>[];
+      for (final item in raw) {
+        if (item is String) {
+          for (final v in MetadataSourceId.values) {
+            if (v.name == item) {
+              parsed.add(v);
+              break;
+            }
+          }
+        }
+      }
+      if (parsed.isNotEmpty) {
+        return AppConstants.sanitizeMetadataEnabledSources(parsed);
+      }
+    }
+    return List<MetadataSourceId>.from(
+      AppConstants.defaultMetadataEnabledSources,
+    );
+  }
+
   static String _parseLyricSortCriteria(Object? raw) {
     if (raw is String) {
       switch (raw) {
@@ -732,6 +763,7 @@ class AppConfigs {
         other.coverCompressionMaxDimension == coverCompressionMaxDimension &&
         other.coverSidecarNaming == coverSidecarNaming &&
         other.coverSaveTarget == coverSaveTarget &&
+        listEquals(other.metadataEnabledSources, metadataEnabledSources) &&
         other.singleFileAddMode == singleFileAddMode &&
         other.directoryAddMode == directoryAddMode &&
         other.sidebarExpanded == sidebarExpanded &&
@@ -779,6 +811,7 @@ class AppConfigs {
     coverCompressionMaxDimension,
     coverSidecarNaming,
     coverSaveTarget,
+    Object.hashAll(metadataEnabledSources),
     singleFileAddMode,
     directoryAddMode,
     sidebarExpanded,

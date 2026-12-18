@@ -10,6 +10,7 @@ import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
 import 'package:bragimint/services/lyrics/krc_decryptor.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 http.Response _json(Object body, {int status = 200}) => http.Response(
@@ -797,5 +798,45 @@ void main() {
         expect(doc!.lines.single.originalText, 'Redirected');
       },
     );
+
+    test(
+      'rejects oversized AMLL index responses via content-length cap',
+      () async {
+        final source = AmllTtmlDbSource(
+          client: MockClient.streaming((request, _) async {
+            return http.StreamedResponse(
+              const Stream<List<int>>.empty(),
+              200,
+              contentLength: AppConstants.amllMaxIndexBytes + 1,
+            );
+          }),
+          indexUrls: const ['https://index.test/index'],
+          rawLyricBaseUrls: const ['https://raw.test/'],
+          enableDiskCache: false,
+        );
+        final results = await source.search(
+          const LyricSearchQuery(title: 'Test'),
+        );
+        expect(results, isEmpty);
+      },
+    );
+  });
+
+  test('LyricsRepository registers all nine cataloged sources', () {
+    final repository = LyricsRepository(
+      client: MockClient((_) async => http.Response('', 500)),
+    );
+    expect(repository.registeredSourceIds, [
+      LyricSourceId.netease,
+      LyricSourceId.qq,
+      LyricSourceId.kugou,
+      LyricSourceId.kuwo,
+      LyricSourceId.migu,
+      LyricSourceId.qianqian,
+      LyricSourceId.joox,
+      LyricSourceId.amll,
+      LyricSourceId.lrclib,
+    ]);
+    repository.close();
   });
 }

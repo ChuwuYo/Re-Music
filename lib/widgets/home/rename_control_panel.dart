@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../providers/audio_provider.dart';
-import '../../services/file_service.dart';
 import '../common/app_dropdown_menu.dart';
 import '../common/control_panel_card.dart';
 import '../common/bragimint_snack_bar.dart';
@@ -87,27 +86,20 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
                 child: FileImportButtonGroup(
                   enabled: !isProcessing,
                   onAddFiles: () async {
-                    final provider = context.read<AudioProvider>();
-                    final paths = await FileService.pickFiles();
-                    if (!mounted) return;
-                    if (paths.isEmpty) return;
-                    await provider.addSingleFiles(paths);
+                    await context.read<AudioProvider>().pickAndAddFiles();
                   },
                   onScanDirectory: () async {
-                    final provider = context.read<AudioProvider>();
-                    final path = await FileService.pickDirectory();
-                    if (path == null) return;
-                    final files = await FileService.scanDirectory(path);
+                    final result = await context
+                        .read<AudioProvider>()
+                        .pickAndScanDirectory();
                     if (!context.mounted) return;
-                    if (files.isEmpty) {
+                    if (!result.cancelled && result.foundCount == 0) {
                       BragiMintSnackBar.showFloating(
                         context,
                         message: l10n.scanDirectoryEmpty,
                         adaptiveHorizontalMargin: true,
                       );
-                      return;
                     }
-                    await provider.addDirectoryFiles(files);
                   },
                 ),
               ),

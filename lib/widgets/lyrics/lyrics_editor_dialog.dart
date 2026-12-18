@@ -9,7 +9,6 @@ import '../../l10n/app_localizations.dart';
 import '../../models/lyric_task_item.dart';
 import '../../providers/lyrics_provider.dart';
 import '../../services/error_message_mapper.dart';
-import '../../services/file_service.dart';
 import '../../services/lyrics/lyrics_io_service.dart';
 import '../common/app_menu_selector.dart';
 import '../common/bragimint_snack_bar.dart';
@@ -54,11 +53,6 @@ class LyricsEditorDialog extends StatefulWidget {
 }
 
 class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
-  static const int _syncClassifyDebounceThresholdChars = 4096;
-  static const Duration _syncClassifyDebounceDuration = Duration(
-    milliseconds: 150,
-  );
-
   final TextEditingController _textController = TextEditingController();
   final TextEditingController _offsetController = TextEditingController();
   late final TextInputFormatter _offsetFormatter = _SignedBoundedIntFormatter(
@@ -189,7 +183,8 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       return;
     }
 
-    if (text.length <= _syncClassifyDebounceThresholdChars) {
+    if (text.length <=
+        AppConstants.lyricsEditorClassifyDebounceThresholdChars) {
       _classifyTimer?.cancel();
       final nextSync = context.read<LyricsProvider>().classifyLyricsText(text);
       if (hasContent != _hasContent || nextSync != _syncType || dirtyChanged) {
@@ -209,16 +204,19 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       });
     }
     _classifyTimer?.cancel();
-    _classifyTimer = Timer(_syncClassifyDebounceDuration, () {
-      if (!mounted) return;
-      final current = _textController.text;
-      final nextSync = context.read<LyricsProvider>().classifyLyricsText(
-        current,
-      );
-      if (nextSync != _syncType) {
-        setState(() => _syncType = nextSync);
-      }
-    });
+    _classifyTimer = Timer(
+      AppConstants.lyricsEditorClassifyDebounceDuration,
+      () {
+        if (!mounted) return;
+        final current = _textController.text;
+        final nextSync = context.read<LyricsProvider>().classifyLyricsText(
+          current,
+        );
+        if (nextSync != _syncType) {
+          setState(() => _syncType = nextSync);
+        }
+      },
+    );
   }
 
   Future<void> _loadLocalLyrics() async {
@@ -325,14 +323,10 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
 
   Future<void> _importFromFile() async {
     if (_isSaving || _isLoading) return;
-    final paths = await FileService.pickFiles(
-      allowedExtensions: AppConstants.supportedSidecarLyricExtensions,
-    );
-    if (!mounted || paths.isEmpty) return;
     final provider = context.read<LyricsProvider>();
     try {
-      final loaded = await provider.readExternalLyricFile(paths.first);
-      if (!mounted) return;
+      final loaded = await provider.pickAndReadExternalLyricFile();
+      if (!mounted || loaded == null) return;
       _setEditorText(loaded.text);
       _draftBySource[_activeSource] = loaded.text;
       _warningBySource[_activeSource] = loaded.hasDecodingWarning;
@@ -433,6 +427,50 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
         setState(() => _isSaving = false);
         return;
       }
+      final savedSource = _activeSource;
+      _initialDraftBySource[savedSource] = content;
+      _draftBySource[savedSource] = content;
+      if (effectiveTarget == LyricSaveTarget.both) {
+        for (final source in _LocalLyricSource.values) {
+          _initialDraftBySource[source] = content;
+          _draftBySource[source] = content;
+        }
+      }
+      final currentInspection = _inspection;
+      final hadDualCarriers =
+          (currentInspection?.embeddedText?.trim().isNotEmpty ?? false) &&
+          (currentInspection?.sidecarText?.trim().isNotEmpty ?? false);
+      if (currentInspection != null) {
+        _inspection = provider.buildInspectionAfterSave(
+          currentInspection: currentInspection,
+          filePath: widget.item.filePath,
+          content: content,
+          effectiveTarget: effectiveTarget,
+          outputFormat: _outputFormat,
+          syncType: _syncType,
+          savedSidecarTab: savedSource == _LocalLyricSource.sidecar,
+          hasDecodingWarning: _hasDecodingWarning,
+        );
+      }
+      final otherSource = savedSource == _LocalLyricSource.embedded
+          ? _LocalLyricSource.sidecar
+          : _LocalLyricSource.embedded;
+      final hasOtherUnsaved =
+          hadDualCarriers &&
+          effectiveTarget != LyricSaveTarget.both &&
+          _draftBySource.containsKey(otherSource) &&
+          _draftBySource[otherSource] !=
+              (_initialDraftBySource[otherSource] ?? '');
+      if (hasOtherUnsaved) {
+        _isSaving = false;
+        _switchSource(otherSource);
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
+          adaptiveHorizontalMargin: true,
+        );
+        return;
+      }
       BragiMintSnackBar.showFloating(
         context,
         message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
@@ -442,6 +480,23 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       navigator.pop();
     } catch (error) {
       if (!mounted) return;
+      if (error is LyricPartialSaveException && error.embeddedSaved) {
+        _initialDraftBySource[_LocalLyricSource.embedded] = content;
+        _draftBySource[_LocalLyricSource.embedded] = content;
+        final currentInspection = _inspection;
+        if (currentInspection != null) {
+          _inspection = provider.buildInspectionAfterSave(
+            currentInspection: currentInspection,
+            filePath: widget.item.filePath,
+            content: content,
+            effectiveTarget: LyricSaveTarget.embedded,
+            outputFormat: _outputFormat,
+            syncType: _syncType,
+            savedSidecarTab: false,
+            hasDecodingWarning: _hasDecodingWarning,
+          );
+        }
+      }
       setState(() => _isSaving = false);
       BragiMintSnackBar.showFloating(
         context,

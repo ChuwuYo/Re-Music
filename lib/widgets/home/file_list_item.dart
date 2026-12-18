@@ -48,9 +48,7 @@ class FileListItem extends StatelessWidget {
     AppLocalizations l10n,
     ColorScheme colorScheme,
   ) {
-    final isProcessing = context.select<AudioProvider, bool>(
-      (p) => p.isProcessing,
-    );
+    final isProcessing = context.select<AudioProvider, bool>((p) => p.isBusy);
     final canEdit =
         !isProcessing &&
         (file.status == ProcessingStatus.success || file.metadata != null);

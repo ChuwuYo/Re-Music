@@ -6,7 +6,10 @@ import 'package:path/path.dart' as p;
 import '../constants.dart';
 import '../models/transcode_item.dart';
 import '../models/transcode_request.dart';
+import '../models/audio_probe_info.dart';
 import '../services/ffmpeg_binary_service.dart';
+import '../services/file_service.dart';
+import '../services/file_task_coordinator.dart';
 import '../services/probe_service.dart';
 import '../services/transcode_command_builder.dart';
 import '../services/transcode_rule_engine.dart';
@@ -27,12 +30,22 @@ class TranscodeBatchSummary {
 }
 
 class TranscodeProvider extends ChangeNotifier {
+  final FileTaskCoordinator _coordinator;
+  late final FileTaskListener _coordinatorListener;
   final FfmpegBinaryService _binaryService;
   final TranscodeRuleEngine _ruleEngine;
   final TranscodeCommandBuilder _commandBuilder;
   final bool Function(String path) _directoryExists;
   final bool Function(String path) _fileExists;
   final ProbeCommandRunner? _probeRunner;
+  final Future<List<String>> Function({List<String>? allowedExtensions})
+  _pickFiles;
+  final Future<String?> Function() _pickDirectory;
+  final Future<List<String>> Function(
+    String path, {
+    List<String>? allowedExtensions,
+  })
+  _scanDirectory;
 
   static bool _defaultDirectoryExists(String path) =>
       Directory(path).existsSync();
@@ -68,18 +81,36 @@ class TranscodeProvider extends ChangeNotifier {
   }
 
   TranscodeProvider({
+    FileTaskCoordinator? coordinator,
     FfmpegBinaryService? binaryService,
     TranscodeRuleEngine? ruleEngine,
     TranscodeCommandBuilder? commandBuilder,
     bool Function(String path)? directoryExists,
     bool Function(String path)? fileExists,
     ProbeCommandRunner? probeRunner,
-  }) : _binaryService = binaryService ?? const FfmpegBinaryService(),
+    @visibleForTesting
+    Future<List<String>> Function({List<String>? allowedExtensions})? pickFiles,
+    @visibleForTesting Future<String?> Function()? pickDirectory,
+    @visibleForTesting
+    Future<List<String>> Function(
+      String path, {
+      List<String>? allowedExtensions,
+    })?
+    scanDirectory,
+  }) : _coordinator = coordinator ?? FileTaskCoordinator(),
+       _binaryService = binaryService ?? const FfmpegBinaryService(),
        _ruleEngine = ruleEngine ?? const TranscodeRuleEngine(),
        _commandBuilder = commandBuilder ?? const TranscodeCommandBuilder(),
        _directoryExists = directoryExists ?? _defaultDirectoryExists,
        _fileExists = fileExists ?? _defaultFileExists,
-       _probeRunner = probeRunner {
+       _probeRunner = probeRunner,
+       _pickFiles = pickFiles ?? FileService.pickFiles,
+       _pickDirectory = pickDirectory ?? FileService.pickDirectory,
+       _scanDirectory = scanDirectory ?? FileService.scanDirectory {
+    _coordinatorListener = FileTaskListener(
+      onFileRenamed: _handleCoordinatorFileRenamed,
+    );
+    _coordinator.addListener(_coordinatorListener);
     refreshBinaryStatus();
   }
 
@@ -136,12 +167,7 @@ class TranscodeProvider extends ChangeNotifier {
       _outputDirectory != null &&
       !_directoryExists(_outputDirectory!);
 
-  String _pathKey(String path) {
-    final normalized = p.normalize(path);
-    return Platform.isWindows || Platform.isMacOS
-        ? normalized.toLowerCase()
-        : normalized;
-  }
+  String _pathKey(String path) => FileService.canonicalPathKey(path);
 
   TranscodeRequest get currentRequest => TranscodeRequest(
     outputFormat: _outputFormat,
@@ -292,6 +318,20 @@ class TranscodeProvider extends ChangeNotifier {
       return;
     }
 
+    _isBusy = true;
+    _progress = 0.0;
+    notifyListeners();
+
+    try {
+      await _ingestPaths(paths, replace: replace);
+    } finally {
+      _isBusy = false;
+      _progress = 0.0;
+      _safeNotifyListeners();
+    }
+  }
+
+  Future<void> _ingestPaths(List<String> paths, {required bool replace}) async {
     final existingPaths = replace
         ? <String>{}
         : _items.map((item) => _pathKey(item.inputPath)).toSet();
@@ -311,33 +351,82 @@ class TranscodeProvider extends ChangeNotifier {
       _items.clear();
     }
     _items.addAll(newItems);
-    _isBusy = true;
-    _progress = 0.0;
     notifyListeners();
 
-    try {
-      var completed = 0;
-      for (
-        int index = 0;
-        index < newItems.length;
-        index += AppConstants.transcodeProbeConcurrency
-      ) {
-        final chunk = newItems
-            .skip(index)
-            .take(AppConstants.transcodeProbeConcurrency)
-            .toList(growable: false);
-        await Future.wait(chunk.map(_probeAndDecide));
-        completed += chunk.length;
-        _progress = completed / newItems.length;
-        notifyListeners();
-      }
+    var completed = 0;
+    for (
+      int index = 0;
+      index < newItems.length;
+      index += AppConstants.transcodeProbeConcurrency
+    ) {
+      final chunk = newItems
+          .skip(index)
+          .take(AppConstants.transcodeProbeConcurrency)
+          .toList(growable: false);
+      await Future.wait(chunk.map(_probeAndDecide));
+      if (_disposed) return;
+      completed += chunk.length;
+      _progress = completed / newItems.length;
+      _safeNotifyListeners();
+    }
 
+    if (!_disposed) {
       _refreshDecisions();
+    }
+  }
+
+  Future<void> pickAndAddFiles() async {
+    if (_isBusy || _disposed) return;
+    final paths = await _pickFiles(
+      allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
+    );
+    if (_disposed || _isBusy || paths.isEmpty) return;
+    await addFiles(
+      paths,
+      replace: _coordinator.singleFileAddMode == FileAddMode.replace,
+    );
+  }
+
+  Future<({bool cancelled, int foundCount})> pickAndScanDirectory() async {
+    if (_isBusy || _disposed) return (cancelled: true, foundCount: 0);
+    final dirPath = await _pickDirectory();
+    if (dirPath == null || _disposed || _isBusy) {
+      return (cancelled: true, foundCount: 0);
+    }
+    refreshBinaryStatus();
+    if (_probeService == null) {
+      _safeNotifyListeners();
+      return (cancelled: true, foundCount: 0);
+    }
+    _isBusy = true;
+    _progress = 0.0;
+    _safeNotifyListeners();
+    try {
+      final files = await _scanDirectory(
+        dirPath,
+        allowedExtensions: AppConstants.supportedTranscodeInputExtensions,
+      );
+      if (_disposed) return (cancelled: true, foundCount: 0);
+      if (files.isEmpty) {
+        return (cancelled: false, foundCount: 0);
+      }
+      await _ingestPaths(
+        files,
+        replace: _coordinator.directoryAddMode == FileAddMode.replace,
+      );
+      return (cancelled: false, foundCount: files.length);
     } finally {
       _isBusy = false;
       _progress = 0.0;
       _safeNotifyListeners();
     }
+  }
+
+  Future<void> pickOutputDirectory() async {
+    if (_isBusy || _disposed) return;
+    final path = await _pickDirectory();
+    if (_disposed || path == null) return;
+    setOutputDirectory(path);
   }
 
   TranscodeTaskQueue? _activeQueue;
@@ -350,9 +439,64 @@ class TranscodeProvider extends ChangeNotifier {
     }
   }
 
+  void _handleCoordinatorFileRenamed(String oldPath, String newPath) {
+    if (_disposed) return;
+    final oldKey = _pathKey(oldPath);
+    final index = _items.indexWhere(
+      (item) => _pathKey(item.inputPath) == oldKey,
+    );
+    if (index < 0) return;
+    final current = _items[index];
+    if (current.status == TranscodeItemStatus.running) {
+      return;
+    }
+    final newKey = _pathKey(newPath);
+    if (oldKey != newKey &&
+        _items.any((item) => _pathKey(item.inputPath) == newKey)) {
+      if (current.status == TranscodeItemStatus.queued) {
+        return;
+      }
+      _items.removeAt(index);
+      _refreshDecisions();
+      return;
+    }
+    final oldProbe = current.probeInfo;
+    final updatedProbe = oldProbe == null
+        ? null
+        : AudioProbeInfo(
+            path: newPath,
+            extension: p.extension(newPath),
+            codecName: oldProbe.codecName,
+            kind: oldProbe.kind,
+            sampleFormat: oldProbe.sampleFormat,
+            sampleRate: oldProbe.sampleRate,
+            bitDepth: oldProbe.bitDepth,
+            bitRate: oldProbe.bitRate,
+            durationSeconds: oldProbe.durationSeconds,
+          );
+    if (current.status == TranscodeItemStatus.queued) {
+      current.updateQueuedInput(newPath, updatedProbe: updatedProbe);
+      _safeNotifyListeners();
+      return;
+    }
+    _items[index] = TranscodeItem(
+      inputPath: newPath,
+      probeInfo: updatedProbe,
+      decision: current.decision,
+      plannedOutputPath: current.plannedOutputPath,
+      tempOutputPath: current.tempOutputPath,
+      actualOutputPath: current.actualOutputPath,
+      status: current.status,
+      progress: current.progress,
+      message: current.message,
+    );
+    _refreshDecisions();
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _coordinator.removeListener(_coordinatorListener);
     _activeQueue?.cancel();
     super.dispose();
   }
@@ -399,18 +543,31 @@ class TranscodeProvider extends ChangeNotifier {
       ffmpegExecutablePath: _binaryPaths!.ffmpegPath,
       probeService: _probeService!,
       commandBuilder: _commandBuilder,
+      coordinator: _coordinator,
     );
     _activeQueue = queue;
     _cancelRequested = false;
     _isBusy = true;
     _progress = 0.0;
     _safeNotifyListeners();
+    final notifiedReplacements = <TranscodeItem>{};
+    final requestSnapshot = currentRequest;
     try {
       final results = await queue.run(
         items: _items,
-        request: currentRequest,
+        request: requestSnapshot,
         onItemUpdated: (item) {
           _progress = _calculateExecutionProgress(runnable);
+          if (requestSnapshot.outputMode ==
+                  TranscodeOutputMode.replaceOriginal &&
+              item.status == TranscodeItemStatus.success &&
+              item.actualOutputPath != null &&
+              notifiedReplacements.add(item)) {
+            _coordinator.notifyFileReplaced(
+              item.inputPath,
+              item.actualOutputPath!,
+            );
+          }
           _safeNotifyListeners();
         },
       );

@@ -45,6 +45,15 @@ class MetadataRepository {
     };
   }
 
+  /// Production factory that always wires [InternetAddress.lookup] for SSRF
+  /// DNS validation even when injecting a shared [http.Client].
+  factory MetadataRepository.production({required http.Client client}) {
+    return MetadataRepository(
+      client: client,
+      dnsLookup: InternetAddress.lookup,
+    );
+  }
+
   final Duration _timeout;
   final Duration _coverTimeout;
   final int _maxCoverBytes;

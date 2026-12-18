@@ -216,20 +216,18 @@ class AmllTtmlDbSource extends LyricsSource {
     LyricSourceIssue? lastMirrorIssue;
     for (final indexUrl in _indexUrls) {
       try {
-        final response = await _client
-            .get(Uri.parse(indexUrl))
-            .timeout(_timeout);
-        if (response.statusCode != 200) {
+        final fetched = await _fetchIndexBytes(Uri.parse(indexUrl));
+        if (fetched.statusCode != 200) {
           lastMirrorIssue = LyricSourceIssue(
             state: LyricSourceHealthState.httpError,
-            statusCode: response.statusCode,
-            message: 'AMLL-TTML-DB index HTTP ${response.statusCode}',
-            retryAfterHeader: response.headers['retry-after'],
+            statusCode: fetched.statusCode,
+            message: 'AMLL-TTML-DB index HTTP ${fetched.statusCode}',
+            retryAfterHeader: fetched.retryAfterHeader,
             retryable: false,
           );
           continue;
         }
-        final bytes = response.bodyBytes;
+        final bytes = fetched.bytes;
         final entries = await _parseIndexBytesAsync(bytes);
         if (entries.isEmpty) {
           lastMirrorIssue = const LyricSourceIssue(
@@ -292,6 +290,66 @@ class AmllTtmlDbSource extends LyricsSource {
       return compute(_parseIndexBytes, bytes);
     }
     return _parseIndexBytes(bytes);
+  }
+
+  Future<({int statusCode, String? retryAfterHeader, Uint8List bytes})>
+  _fetchIndexBytes(Uri initialUri) async {
+    var currentUri = initialUri;
+    final deadline = DateTime.now().add(_timeout);
+    for (var hop = 0; hop <= AppConstants.metadataCoverMaxRedirects; hop++) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) {
+        throw TimeoutException('AMLL-TTML-DB index request timed out');
+      }
+      final request = http.Request('GET', currentUri)..followRedirects = false;
+      final streamed = await _client.send(request).timeout(remaining);
+      if (streamed.statusCode >= 300 && streamed.statusCode < 400) {
+        await streamed.stream.drain<void>();
+        final location = streamed.headers['location'];
+        if (location == null || location.trim().isEmpty) {
+          return (
+            statusCode: streamed.statusCode,
+            retryAfterHeader: streamed.headers['retry-after'],
+            bytes: Uint8List(0),
+          );
+        }
+        final nextUri = currentUri.resolve(location.trim());
+        if (nextUri.scheme != 'https') {
+          throw const FormatException(
+            'AMLL-TTML-DB index redirect must use HTTPS',
+          );
+        }
+        currentUri = nextUri;
+        continue;
+      }
+      if (streamed.statusCode != 200) {
+        await streamed.stream.drain<void>();
+        return (
+          statusCode: streamed.statusCode,
+          retryAfterHeader: streamed.headers['retry-after'],
+          bytes: Uint8List(0),
+        );
+      }
+      final contentLength = streamed.contentLength;
+      if (contentLength != null &&
+          contentLength > AppConstants.amllMaxIndexBytes) {
+        await streamed.stream.drain<void>();
+        throw const FormatException('AMLL-TTML-DB index exceeds max size');
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in streamed.stream.timeout(remaining)) {
+        if (builder.length + chunk.length > AppConstants.amllMaxIndexBytes) {
+          throw const FormatException('AMLL-TTML-DB index exceeds max size');
+        }
+        builder.add(chunk);
+      }
+      return (
+        statusCode: 200,
+        retryAfterHeader: streamed.headers['retry-after'],
+        bytes: builder.takeBytes(),
+      );
+    }
+    throw const FormatException('AMLL-TTML-DB index exceeded max redirects');
   }
 
   Future<void> _writeDiskCache(Uint8List bytes) async {

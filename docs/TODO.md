@@ -61,6 +61,16 @@
 - [x] 音频规格降采样与格式转换：基于原生 `ffprobe` / `ffmpeg` 进程驱动，支持 `FLAC` / `WAV` / `ALAC (.m4a)` / `MP3` 输出、无损预设（`48kHz/24bit`、`44.1kHz/24bit`、`44.1kHz/16bit`）与 MP3 固定码率档位（`128/192/256/320 kbps`）、自动跳过已达标与有损转无损文件、可选三角抖动、保留封面与元数据、并发队列与多种输出路径策略。
 - [x] 缺少 FFmpeg 时在转码面板提供自动探测、下载引导、打开存放目录及“刷新检查”重检按钮。
 
+### 2. 自定义 FFmpeg / FFprobe 路径
+- [ ] **允许用户手动指定 FFmpeg 与 FFprobe 的位置**（完整实现，而非仅改一个输入框）：
+  - **配置与持久化**：在 `AppConfigs` 新增 `ffmpegPath` / `ffprobePath`（可空，空表示自动查找），按 AGENTS.md 流程补齐字段、安全解析（`_parseFoo`）、`defaults()` / `fromJson` / `toJson` / `==` / `hashCode`、`main.dart` 的 `applySettings` 与 `currentConfigsSnapshot()`，并在 `test/app_configs_test.dart` 补测试。
+  - **解析优先级**：`FfmpegBinaryService.resolve()` 改为「用户指定路径 > 程序同级与 `tools/ffmpeg/windows/` > `%LOCALAPPDATA%` > 系统 `PATH`」；用户指定的路径无效时明确报错，不静默回退，避免用错版本。同时覆盖仅需 `ffmpeg` 的封面转换回退 `resolveFfmpeg()`。
+  - **选择方式**：既可分别选择 `ffmpeg` 与 `ffprobe` 可执行文件，也可选择所在文件夹后自动匹配同目录下的两个文件；提供“恢复自动检测”。
+  - **校验**：保存前检查文件存在且可执行，并运行 `-version` 验证确为 FFmpeg / FFprobe（超时与失败给出本地化提示）；路径变更后立即重新检测并刷新转码页红框与按钮状态。
+  - **入口**：在「设置 → 转码设置」新增路径配置项（显示当前生效路径与来源：自定义 / 内置目录 / 系统 PATH），转码页缺失提示中也提供“指定路径”快捷入口；文件选择等 I/O 放在 provider / service 层，UI 层只做展示。
+  - **跨平台就绪**：可执行文件名不再写死 `.exe`，按平台取名；下载页与打开文件夹入口按平台分支，为日后支持非 Windows 桌面端做准备。
+  - **文案与测试**：补齐 `app_en.arb` / `app_zh.arb` 并执行 `flutter gen-l10n`；为解析优先级、无效路径、恢复自动检测与持久化补充单元与组件测试；完成后更新 README 的 FFmpeg 说明。
+
 ---
 
 ## 四、 外观与个性化 (Appearance)

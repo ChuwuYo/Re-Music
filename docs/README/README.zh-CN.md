@@ -38,38 +38,22 @@
 
 ## 主要功能
 
-*   **批量重命名**: 基于音频元数据与自定义模板（`{artist}`、`{albumArtist}`、`{title}`、`{album}`、`{track}`、`{index}`）生成新文件名，支持多艺术家拆分规则、首选连接符与上限控制
-*   **音乐标签与封面管理**:
-    *   单曲标签物理写回（区分曲目艺术家与专辑艺术家、专辑、音轨/光盘编号、年份、流派与 BPM）
-    *   单曲内嵌与外挂封面管理（更换、导出、快速 JPEG 压缩、移除及外挂命名规则）
-    *   单曲手动在线匹配元数据与封面（支持网易云、QQ、酷狗、酷我、咪咕、千千、JOOX、iTunes、Deezer 与 MusicBrainz / Cover Art Archive）
-*   **歌词匹配与编辑**:
-    *   网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、咪咕音乐、千千音乐、JOOX、AMLL-TTML-DB 与 LRCLIB 多源并发匹配，支持手动搜词预览下载与单源可用性诊断
-    *   支持方括号逐字 LRC、尖括号增强 LRC、标准行级 LRC 与 TTML 导出，支持同时间戳多行与同行斜杠分隔翻译排版
-    *   支持内嵌与自定义外挂目录保存、离线编辑与毫秒级时间偏移调整，以及批量内嵌 ↔ 外挂互转
-*   **音频转码与降采样**: 基于 FFprobe / FFmpeg 实现只降不升的规格降采样与格式转换，支持 FLAC、WAV、ALAC (`.m4a`) 与 MP3（`128–320 kbps`）输出、无损预设档位（`48kHz/24bit`、`44.1kHz/24bit`、`44.1kHz/16bit`）、智能跳过已达标与有损转无损文件、可选三角抖动、保留封面元数据、并发队列与任务取消/失败重试
+*   **批量重命名**: 自定义模板（{artist}、{albumArtist}、{title}、{album}、{track}、{index}）与多艺术家拆分规则
+*   **标签与封面**: 单曲标签编辑；内嵌与外挂封面管理（更换、导出、压缩、移除）；多个公开来源在线匹配元数据与封面
+*   **歌词**: 多源匹配与手动搜索；支持 LRC（行级、增强、逐字）与 TTML 导出及翻译排版；内嵌或外挂保存、离线编辑与时间偏移、批量内嵌 ↔ 外挂互转
+*   **转码**: 只降不升的格式转换，输出 FLAC、WAV、ALAC 或 MP3，带智能跳过规则、并发队列与取消/重试
 
 ## 支持格式
 
-**BragiMint** 支持多种常见的音频文件格式：
-
-*   **MP3** (`.mp3`)
-*   **FLAC** (`.flac`)
-*   **WAV** (`.wav`，支持转码输入与输出)
-*   **M4A / AAC** (`.m4a`, `.aac`)
-*   **OGG / Opus** (`.ogg`, `.opus`)
-*   **WMA** (`.wma`)
-*   **WavPack** (`.wv`)
-*   **DSD** (`.dsf`, `.dff`)
-*   **歌词** (`.lrc`, `.ttml` 外挂读取与导出)
-*   **封面图片** (`.jpg`/`.jpeg`, `.png`, `.bmp`, `.gif`, `.tiff`, `.webp` 导入，支持快速 JPEG 压缩与导出)
+*   **音频**: MP3、FLAC、WAV、M4A/AAC、OGG/Opus、WMA、WavPack（.wv）、DSD（.dsf、.dff）
+*   **歌词**: .lrc、.ttml
+*   **封面图片**: JPEG、PNG、BMP、GIF、TIFF、WebP
 
 ## 下载与使用
 
-从 [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest) 下载最新便携版：解压后直接运行 `bragimint.exe`，无需安装。
+从 [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest) 下载最新便携版，解压后运行 ragimint.exe 即可，无需安装。
 
-转码功能依赖 FFmpeg/FFprobe；未检测到时应用会引导下载它们的可执行文件压缩包。
-
+转码需要 fmpeg.exe 与 fprobe.exe。如果 FFmpeg 已在系统 PATH 中，无需任何额外操作；否则转码页面会提示缺少的文件，并提供下载页面和存放文件夹的入口。
 ## 快速开始 (Getting Started)
 
 需要 Flutter ≥3.38.6 与 Visual Studio C++ 工具（Windows 桌面）。
@@ -81,13 +65,13 @@ flutter pub get
 flutter run -d windows
 ```
 
-发布构建（自动递增构建号）：
+发布构建（完整参数见 [build.ps1](../../build.ps1) 文件头注释）：
 
 ```powershell
-.\build.ps1 -Version "0.3.1"
+.\build.ps1 -Version "<version>" -PackageZip
 ```
 
-或手动：`flutter build windows --release`，产物在 `build/windows/x64/runner/Release/`，压缩即可分发。
+参与贡献请先阅读 [AGENTS.md](../../AGENTS.md)（架构规则与必需检查：dart format .、lutter analyze、lutter test）。
 
 ## 开源致谢 (Acknowledgements)
 

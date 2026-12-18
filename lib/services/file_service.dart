@@ -11,6 +11,14 @@ import '../constants.dart';
 class FileService {
   static const supportedExtensions = AppConstants.supportedAudioExtensions;
 
+  static String canonicalPathKey(String path) {
+    if (path.trim().isEmpty) return '';
+    final normalized = p.normalize(p.absolute(path));
+    return (Platform.isWindows || Platform.isMacOS)
+        ? normalized.toLowerCase()
+        : normalized;
+  }
+
   static Future<List<String>> pickFiles({
     List<String>? allowedExtensions,
   }) async {

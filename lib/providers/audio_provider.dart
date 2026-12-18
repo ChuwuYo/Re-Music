@@ -1,10 +1,14 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
 import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:audiotags/audiotags.dart' as at;
 import '../models/audio_file.dart';
+import '../services/artist_name_service.dart';
 import '../services/cover_image_service.dart';
 import '../services/file_service.dart';
+import '../services/file_task_coordinator.dart';
 import '../services/metadata/metadata_repository.dart';
 import '../services/metadata/metadata_source.dart';
 import '../services/metadata_service.dart';
@@ -13,14 +17,40 @@ import '../constants.dart';
 
 class AudioProvider extends ChangeNotifier {
   AudioProvider({
+    FileTaskCoordinator? coordinator,
     MetadataRepository? metadataRepository,
     Future<at.Tag?> Function(String path)? readExistingTag,
-  }) : _metadataRepository = metadataRepository,
+    @visibleForTesting Future<List<String>> Function()? pickFiles,
+    @visibleForTesting Future<String?> Function()? pickDirectory,
+    @visibleForTesting
+    Future<List<String>> Function(String path)? scanDirectory,
+  }) : _coordinator = coordinator ?? FileTaskCoordinator(),
+       _metadataRepository = metadataRepository,
        _ownsMetadataRepository = metadataRepository == null,
-       _readExistingTag = readExistingTag ?? MetadataService.readTagForWrite;
+       _readExistingTag = readExistingTag ?? MetadataService.readTagForWrite,
+       _pickFiles = pickFiles ?? FileService.pickFiles,
+       _pickDirectory = pickDirectory ?? FileService.pickDirectory,
+       _scanDirectory = scanDirectory ?? FileService.scanDirectory {
+    _coordinatorListener = FileTaskListener(
+      onLyricsChanged: _handleCoordinatorLyricsChanged,
+      onFileReplaced: _handleCoordinatorFileReplaced,
+      onArtistSplitDelimitersChanged:
+          _handleCoordinatorArtistSplitDelimitersChanged,
+    );
+    _coordinator.addListener(_coordinatorListener);
+  }
 
+  static final Object _reentrantLockZoneKey = Object();
+
+  final FileTaskCoordinator _coordinator;
+  late final FileTaskListener _coordinatorListener;
+  final Future<List<String>> Function() _pickFiles;
+  final Future<String?> Function() _pickDirectory;
+  final Future<List<String>> Function(String path) _scanDirectory;
+  final List<(String oldPath, String newPath)> _pendingReplacedFiles = [];
   bool _disposed = false;
   bool _isApplyingOnlineMetadata = false;
+  bool _isMutatingMetadata = false;
   ({String path, at.Tag? tag})? _preloadedExistingTag;
   MetadataRepository? _metadataRepository;
   final bool _ownsMetadataRepository;
@@ -50,11 +80,24 @@ class AudioProvider extends ChangeNotifier {
     return newName != null && file.originalFileName != newName;
   }
 
-  String _pathKey(String path) {
-    final normalized = p.normalize(path);
-    return (Platform.isWindows || Platform.isMacOS)
-        ? normalized.toLowerCase()
-        : normalized;
+  String _pathKey(String path) => FileService.canonicalPathKey(path);
+
+  bool _isReentrantForPath(String path) =>
+      Zone.current[_reentrantLockZoneKey] == _pathKey(path);
+
+  void _safeNotifyListeners() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  void _flushPendingCoordinatorEvents() {
+    if (_disposed || isBusy || _pendingReplacedFiles.isEmpty) return;
+    final pending = List<(String, String)>.of(_pendingReplacedFiles);
+    _pendingReplacedFiles.clear();
+    for (final (oldPath, newPath) in pending) {
+      _applyFileReplaced(oldPath, newPath);
+    }
   }
 
   List<AudioFile> get files {
@@ -110,9 +153,7 @@ class AudioProvider extends ChangeNotifier {
   List<String> _allowedArtistSeparators = List.from(
     AppConstants.defaultAllowedArtistSeparators,
   );
-  List<String> _artistSplitDelimiters = List.from(
-    AppConstants.defaultArtistSplitDelimiters,
-  );
+  List<String> get _artistSplitDelimiters => _coordinator.artistSplitDelimiters;
   int _maxArtistsInFileName = AppConstants.defaultMaxArtistsInFileName;
   String _artistOverflowSuffix = AppConstants.defaultArtistOverflowSuffix;
   int _coverCompressionQuality = AppConstants.defaultCoverCompressionQuality;
@@ -121,8 +162,9 @@ class AudioProvider extends ChangeNotifier {
   CoverSidecarNaming _coverSidecarNaming =
       AppConstants.defaultCoverSidecarNaming;
   CoverSaveTarget _coverSaveTarget = AppConstants.defaultCoverSaveTarget;
-  FileAddMode _singleFileAddMode = AppConstants.defaultSingleFileAddMode;
-  FileAddMode _directoryAddMode = AppConstants.defaultDirectoryAddMode;
+  List<MetadataSourceId> _metadataEnabledSources = List<MetadataSourceId>.from(
+    AppConstants.defaultMetadataEnabledSources,
+  );
 
   void setNamingPlaceholders({
     required String unknownArtist,
@@ -169,21 +211,27 @@ class AudioProvider extends ChangeNotifier {
 
   CoverSaveTarget get coverSaveTarget => _coverSaveTarget;
 
-  FileAddMode get singleFileAddMode => _singleFileAddMode;
-  FileAddMode get directoryAddMode => _directoryAddMode;
+  List<MetadataSourceId> get metadataEnabledSources =>
+      List<MetadataSourceId>.unmodifiable(_metadataEnabledSources);
 
-  void setArtistSplitDelimiters(Iterable<String> delimiters) {
-    final sanitized = AppConstants.sanitizeArtistSplitDelimiters(delimiters);
-    if (listEquals(_artistSplitDelimiters, sanitized)) return;
-    _artistSplitDelimiters = sanitized;
+  FileAddMode get singleFileAddMode => _coordinator.singleFileAddMode;
+  FileAddMode get directoryAddMode => _coordinator.directoryAddMode;
+
+  void _applyArtistSplitDelimitersLocally(List<String> delimiters) {
     for (final file in _files) {
-      file.artistSplitDelimiters = List<String>.from(_artistSplitDelimiters);
+      file.artistSplitDelimiters = List<String>.from(delimiters);
     }
     if (_sortCriteria == 'artist') {
       _sortFiles(_sortCriteria);
     }
     _updateNewFileNames();
-    notifyListeners();
+    _safeNotifyListeners();
+  }
+
+  void setArtistSplitDelimiters(Iterable<String> delimiters) {
+    final sanitized = AppConstants.sanitizeArtistSplitDelimiters(delimiters);
+    if (listEquals(_artistSplitDelimiters, sanitized)) return;
+    _coordinator.updateArtistSplitDelimiters(sanitized);
   }
 
   bool addArtistSplitDelimiter(String delimiter) {
@@ -245,6 +293,13 @@ class AudioProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setMetadataEnabledSources(Iterable<MetadataSourceId> sources) {
+    final sanitized = AppConstants.sanitizeMetadataEnabledSources(sources);
+    if (listEquals(_metadataEnabledSources, sanitized)) return;
+    _metadataEnabledSources = sanitized;
+    notifyListeners();
+  }
+
   Future<CoverImageData?> loadEmbeddedCover(AudioFile file) {
     return CoverImageService.readEmbeddedCover(file.path);
   }
@@ -271,20 +326,55 @@ class AudioProvider extends ChangeNotifier {
     AudioFile file,
     CoverImageData cover, {
     String? existingSidecarPath,
-  }) {
-    return CoverImageService.writeSidecarCover(
+  }) async {
+    Future<SidecarCoverInfo> runWrite() => CoverImageService.writeSidecarCover(
       file.path,
       cover,
       naming: _coverSidecarNaming,
       existingSidecarPath: existingSidecarPath,
     );
+    if (_isReentrantForPath(file.path)) {
+      return runWrite();
+    }
+    if (_disposed || isBusy) {
+      throw StateError('AudioProvider is busy');
+    }
+    final resolvedTarget = CoverImageService.resolveSidecarCoverTarget(
+      file.path,
+      naming: _coverSidecarNaming,
+      extension: cover.fileExtension,
+      existingSidecarPath: existingSidecarPath,
+    );
+    _isMutatingMetadata = true;
+    try {
+      return await _coordinator.withFileLocks([
+        file.path,
+        resolvedTarget.path,
+      ], runWrite);
+    } finally {
+      _isMutatingMetadata = false;
+      _flushPendingCoordinatorEvents();
+    }
   }
 
-  Future<void> removeSidecarCover(AudioFile file, String sidecarPath) {
-    return CoverImageService.deleteSidecarCover(
+  Future<void> removeSidecarCover(AudioFile file, String sidecarPath) async {
+    Future<void> runDelete() => CoverImageService.deleteSidecarCover(
       sidecarPath,
       audioFilePath: file.path,
     );
+    if (_isReentrantForPath(file.path)) {
+      return runDelete();
+    }
+    if (_disposed || isBusy) {
+      throw StateError('AudioProvider is busy');
+    }
+    _isMutatingMetadata = true;
+    try {
+      await _coordinator.withFileLocks([file.path, sidecarPath], runDelete);
+    } finally {
+      _isMutatingMetadata = false;
+      _flushPendingCoordinatorEvents();
+    }
   }
 
   Future<CoverImageData?> pickReplacementCover({String? dialogTitle}) async {
@@ -388,19 +478,36 @@ class AudioProvider extends ChangeNotifier {
   }
 
   void setSingleFileAddMode(FileAddMode mode) {
-    if (_singleFileAddMode == mode) return;
-    _singleFileAddMode = mode;
-    notifyListeners();
+    if (_coordinator.singleFileAddMode == mode) return;
+    _coordinator.singleFileAddMode = mode;
+    _safeNotifyListeners();
   }
 
   void setDirectoryAddMode(FileAddMode mode) {
-    if (_directoryAddMode == mode) return;
-    _directoryAddMode = mode;
-    notifyListeners();
+    if (_coordinator.directoryAddMode == mode) return;
+    _coordinator.directoryAddMode = mode;
+    _safeNotifyListeners();
+  }
+
+  static int compareOnlineMatchResults(
+    MetadataMatchResult a,
+    MetadataMatchResult b,
+  ) => MetadataRepository.compareMatchResults(a, b);
+
+  String formatArtistFileNamePreview(List<String> sampleArtists) {
+    return ArtistNameService.formatArtistsForFileName(
+      sampleArtists,
+      separator: artistSeparator,
+      maxArtists: _maxArtistsInFileName,
+      overflowSuffix: _artistOverflowSuffix,
+    );
   }
 
   bool _isProcessing = false;
   bool get isProcessing => _isProcessing;
+  bool get isMutatingMetadata =>
+      _isMutatingMetadata || _isApplyingOnlineMetadata;
+  bool get isBusy => _isProcessing || isMutatingMetadata;
 
   double _progress = 0;
   double get progress => _progress;
@@ -413,7 +520,7 @@ class AudioProvider extends ChangeNotifier {
   }
 
   Future<void> addFilesWithMode(List<String> paths, FileAddMode mode) async {
-    if (_isProcessing || paths.isEmpty) return;
+    if (isBusy || paths.isEmpty) return;
     if (mode == FileAddMode.replace) {
       await clearFiles();
     }
@@ -421,11 +528,45 @@ class AudioProvider extends ChangeNotifier {
   }
 
   Future<void> addSingleFiles(List<String> paths) async {
-    await addFilesWithMode(paths, _singleFileAddMode);
+    await addFilesWithMode(paths, singleFileAddMode);
   }
 
   Future<void> addDirectoryFiles(List<String> paths) async {
-    await addFilesWithMode(paths, _directoryAddMode);
+    await addFilesWithMode(paths, directoryAddMode);
+  }
+
+  Future<void> pickAndAddFiles() async {
+    if (isBusy || _disposed) return;
+    final paths = await _pickFiles();
+    if (_disposed || isBusy || paths.isEmpty) return;
+    await addSingleFiles(paths);
+  }
+
+  Future<({bool cancelled, int foundCount})> pickAndScanDirectory() async {
+    if (isBusy || _disposed) return (cancelled: true, foundCount: 0);
+    final dirPath = await _pickDirectory();
+    if (dirPath == null || _disposed || isBusy) {
+      return (cancelled: true, foundCount: 0);
+    }
+    _isProcessing = true;
+    _progress = 0;
+    notifyListeners();
+    try {
+      final files = await _scanDirectory(dirPath);
+      if (_disposed) return (cancelled: true, foundCount: 0);
+      if (files.isEmpty) {
+        return (cancelled: false, foundCount: 0);
+      }
+      if (directoryAddMode == FileAddMode.replace) {
+        _files = [];
+      }
+      await _ingestPaths(files);
+      return (cancelled: false, foundCount: files.length);
+    } finally {
+      _isProcessing = false;
+      _progress = 0;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void _updateNewFileNames() {
@@ -494,110 +635,140 @@ class AudioProvider extends ChangeNotifier {
     bool updateCover = false,
     CoverImageData? cover,
   }) async {
-    try {
-      final normalizedTrackArtist = _normalizeText(trackArtist);
-      final normalizedAlbumArtist = _normalizeText(albumArtist);
+    final reentrantFromApply = _isReentrantForPath(file.path);
+    if (_disposed ||
+        _isProcessing ||
+        (_isMutatingMetadata && !reentrantFromApply) ||
+        (_isApplyingOnlineMetadata && !reentrantFromApply)) {
+      throw StateError('AudioProvider is busy');
+    }
+    _isMutatingMetadata = true;
+    Future<void> runWrite() async {
+      try {
+        final normalizedTrackArtist = _normalizeText(trackArtist);
+        final normalizedAlbumArtist = _normalizeText(albumArtist);
 
-      at.Tag? existingTags;
-      final preloaded = _preloadedExistingTag;
-      if (preloaded != null && preloaded.path == file.path) {
-        existingTags = preloaded.tag;
-        _preloadedExistingTag = null;
-      } else {
-        try {
-          existingTags = await _readExistingTag(file.path);
-        } catch (_) {
-          if (await File(file.path).exists()) {
-            rethrow;
+        at.Tag? existingTags;
+        final preloaded = _preloadedExistingTag;
+        if (preloaded != null && preloaded.path == file.path) {
+          existingTags = preloaded.tag;
+          _preloadedExistingTag = null;
+        } else {
+          try {
+            existingTags = await _readExistingTag(file.path);
+          } catch (_) {
+            if (await File(file.path).exists()) {
+              rethrow;
+            }
           }
         }
-      }
 
-      final tags = at.Tag(
-        title: _normalizeText(title),
-        trackArtist: normalizedTrackArtist,
-        album: _normalizeText(album),
-        albumArtist: normalizedAlbumArtist,
-        trackNumber: _parseInt(trackNumber),
-        trackTotal: _parseInt(trackTotal),
-        discNumber: discNumber,
-        discTotal: discTotal,
-        bpm: bpm,
-        lyrics: lyrics != null
-            ? _normalizeNullableText(lyrics)
-            : existingTags?.lyrics,
-        year: _parseInt(year),
-        genre: _normalizeText(genre),
-        pictures: resolvePicturesForWrite(
-          existingTags?.pictures ?? const [],
-          updateCover: updateCover,
-          cover: cover,
-        ),
-      );
+        final tags = at.Tag(
+          title: _normalizeText(title),
+          trackArtist: normalizedTrackArtist,
+          album: _normalizeText(album),
+          albumArtist: normalizedAlbumArtist,
+          trackNumber: _parseInt(trackNumber),
+          trackTotal: _parseInt(trackTotal),
+          discNumber: discNumber,
+          discTotal: discTotal,
+          bpm: bpm,
+          lyrics: lyrics != null
+              ? _normalizeNullableText(lyrics)
+              : existingTags?.lyrics,
+          year: _parseInt(year),
+          genre: _normalizeText(genre),
+          pictures: resolvePicturesForWrite(
+            existingTags?.pictures ?? const [],
+            updateCover: updateCover,
+            cover: cover,
+          ),
+        );
 
-      await MetadataService.writeTag(file.path, tags);
+        await MetadataService.writeTag(file.path, tags);
 
-      // Re-read metadata to ensure consistency
-      final metadata = await MetadataService.getMetadata(file.path);
-      final tagDetails = await MetadataService.getTagDetails(file.path);
-      if (metadata != null) {
-        file.metadata = metadata;
-      } else {
-        final currentMetadata =
-            file.metadata ?? AudioMetadata(file: File(file.path));
-        currentMetadata.title = _normalizeText(title);
-        currentMetadata.artist = normalizedTrackArtist ?? normalizedAlbumArtist;
-        currentMetadata.album = _normalizeText(album);
-        currentMetadata.trackNumber = _parseInt(trackNumber);
-        currentMetadata.trackTotal = _parseInt(trackTotal);
-        currentMetadata.year = _parseYear(year);
-        if (language != null) {
-          currentMetadata.language = _normalizeText(language);
+        // Re-read metadata to ensure consistency
+        final metadata = await MetadataService.getMetadata(file.path);
+        final tagDetails = await MetadataService.getTagDetails(file.path);
+        if (metadata != null) {
+          file.metadata = metadata;
+        } else {
+          final currentMetadata =
+              file.metadata ?? AudioMetadata(file: File(file.path));
+          currentMetadata.title = _normalizeText(title);
+          currentMetadata.artist =
+              normalizedTrackArtist ?? normalizedAlbumArtist;
+          currentMetadata.album = _normalizeText(album);
+          currentMetadata.trackNumber = _parseInt(trackNumber);
+          currentMetadata.trackTotal = _parseInt(trackTotal);
+          currentMetadata.year = _parseYear(year);
+          if (language != null) {
+            currentMetadata.language = _normalizeText(language);
+          }
+          currentMetadata.genres = _parseGenres(genre);
+          file.metadata = currentMetadata;
         }
-        currentMetadata.genres = _parseGenres(genre);
-        file.metadata = currentMetadata;
-      }
-      _applyTagArtists(
-        file,
-        tagDetails?.artists,
-        fallbackTrackArtist: normalizedTrackArtist,
-        fallbackAlbumArtist: normalizedAlbumArtist,
-      );
-      _applyExtendedDetails(file, tagDetails);
+        _applyTagArtists(
+          file,
+          tagDetails?.artists,
+          fallbackTrackArtist: normalizedTrackArtist,
+          fallbackAlbumArtist: normalizedAlbumArtist,
+        );
+        _applyExtendedDetails(file, tagDetails);
 
-      file.comment = _normalizeText(comment);
-      file.discNumber = discNumber;
-      file.discTotal = discTotal;
-      file.bpm = bpm;
-      if (lyrics != null) {
-        file.lyrics = _normalizeNullableText(lyrics);
-      }
-      if (composer != null) {
-        file.composer = _normalizeNullableText(composer);
-      }
-      if (lyricist != null) {
-        file.lyricist = _normalizeNullableText(lyricist);
-      }
-      if (publisher != null) {
-        file.publisher = _normalizeNullableText(publisher);
-      }
-      if (customTags != null) {
-        file.customTags = Map<String, String>.from(customTags);
-      }
+        file.comment = _normalizeText(comment);
+        file.discNumber = discNumber;
+        file.discTotal = discTotal;
+        file.bpm = bpm;
+        if (lyrics != null) {
+          file.lyrics = _normalizeNullableText(lyrics);
+        }
+        if (composer != null) {
+          file.composer = _normalizeNullableText(composer);
+        }
+        if (lyricist != null) {
+          file.lyricist = _normalizeNullableText(lyricist);
+        }
+        if (publisher != null) {
+          file.publisher = _normalizeNullableText(publisher);
+        }
+        if (customTags != null) {
+          file.customTags = Map<String, String>.from(customTags);
+        }
 
-      if (file.status != ProcessingStatus.success) {
-        file.status = ProcessingStatus.success;
-        file.errorMessage = null;
+        if (file.status != ProcessingStatus.success) {
+          file.status = ProcessingStatus.success;
+          file.errorMessage = null;
+        }
+        _sortFiles(_sortCriteria);
+        _updateNewFileNames();
+        _coordinator.notifyMetadataChanged(
+          filePath: file.path,
+          title: file.title,
+          artists: file.trackArtistParts,
+          rawArtists: file.rawTagTrackArtists,
+          album: file.album,
+          embeddedLyrics: file.lyrics,
+        );
+        if (!_disposed) notifyListeners();
+      } catch (e) {
+        debugPrint('Error writing metadata: $e');
+        file.status = ProcessingStatus.error;
+        file.errorMessage = 'metadataWriteFailed:$e';
+        if (!_disposed) notifyListeners();
+        rethrow;
       }
-      _sortFiles(_sortCriteria);
-      _updateNewFileNames();
-      if (!_disposed) notifyListeners();
-    } catch (e) {
-      debugPrint('Error writing metadata: $e');
-      file.status = ProcessingStatus.error;
-      file.errorMessage = 'metadataWriteFailed:$e';
-      if (!_disposed) notifyListeners();
-      rethrow;
+    }
+
+    try {
+      if (reentrantFromApply) {
+        await runWrite();
+      } else {
+        await _coordinator.withFileLock(file.path, runWrite);
+      }
+    } finally {
+      _isMutatingMetadata = false;
+      _flushPendingCoordinatorEvents();
     }
   }
 
@@ -708,10 +879,7 @@ class AudioProvider extends ChangeNotifier {
     bool updateCover = false,
     CoverSaveTarget coverSaveTarget = CoverSaveTarget.embedded,
   }) async {
-    if (_disposed ||
-        _isProcessing ||
-        _isApplyingOnlineMetadata ||
-        !_files.contains(file)) {
+    if (_disposed || isBusy || !_files.contains(file)) {
       return false;
     }
     final effectiveUpdateCover = updateCover && cover != null;
@@ -733,132 +901,152 @@ class AudioProvider extends ChangeNotifier {
     }
     _isApplyingOnlineMetadata = true;
     try {
-      if (!await File(file.path).exists()) {
-        throw PathNotFoundException(
-          file.path,
-          const OSError('File not found', 2),
-        );
-      }
-
-      if (hasAudioTagWrite) {
-        final existingTags = await _readExistingTag(file.path);
-
-        if (_disposed || _isProcessing || !_files.contains(file)) {
-          return false;
-        }
-
-        final resolvedTitle = title ?? existingTags?.title ?? file.title;
-        // Prefer structured multi-value artists already parsed by MetadataService
-        // over audiotags' single-value artist getters so secondary artists are
-        // never truncated when untouched.
-        final existingTrackArtist = file.trackArtist.isNotEmpty
-            ? file.trackArtist
-            : (existingTags?.trackArtist ?? '');
-        final existingAlbumArtist = file.albumArtist.isNotEmpty
-            ? file.albumArtist
-            : (existingTags?.albumArtist ?? '');
-        final resolvedTrackArtist = trackArtist ?? existingTrackArtist;
-        final resolvedAlbumArtist = existingAlbumArtist;
-        final resolvedAlbum = album ?? existingTags?.album ?? file.album;
-        final resolvedTrackNumber =
-            (existingTags?.trackNumber ?? file.metadata?.trackNumber)
-                ?.toString() ??
-            '';
-        final resolvedTrackTotal =
-            (existingTags?.trackTotal ?? file.metadata?.trackTotal)
-                ?.toString() ??
-            '';
-        final resolvedYear =
-            (existingTags?.year ?? file.metadata?.year?.year)?.toString() ?? '';
-        final resolvedGenre =
-            existingTags?.genre ??
-            (file.metadata?.genres ?? const <String>[]).join(', ');
-
-        _preloadedExistingTag = (path: file.path, tag: existingTags);
-        try {
-          await updateMetadata(
-            file,
-            title: resolvedTitle,
-            trackArtist: resolvedTrackArtist,
-            albumArtist: resolvedAlbumArtist,
-            album: resolvedAlbum,
-            trackNumber: resolvedTrackNumber,
-            trackTotal: resolvedTrackTotal,
-            year: resolvedYear,
-            genre: resolvedGenre,
-            comment: file.comment ?? '',
-            discNumber: existingTags?.discNumber ?? file.discNumber,
-            discTotal: existingTags?.discTotal ?? file.discTotal,
-            bpm: existingTags?.bpm ?? file.bpm,
-            lyrics: existingTags?.lyrics ?? file.lyrics,
-            composer: file.composer,
-            lyricist: file.lyricist,
-            publisher: file.publisher,
-            customTags: file.customTags,
-            updateCover: writeEmbeddedCover,
-            cover: writeEmbeddedCover ? cover : null,
-          );
-        } finally {
-          _preloadedExistingTag = null;
-        }
-      }
-
+      final lockPaths = <String>[file.path];
       if (writeSidecarCover) {
-        if (_disposed || _isProcessing || !_files.contains(file)) {
-          return false;
-        }
-        final existingSidecar = await loadSidecarCover(file);
-        await saveSidecarCover(
-          file,
-          cover,
-          existingSidecarPath: existingSidecar?.path,
+        final resolvedSidecar = CoverImageService.resolveSidecarCoverTarget(
+          file.path,
+          naming: _coverSidecarNaming,
+          extension: cover.fileExtension,
         );
+        lockPaths.add(resolvedSidecar.path);
       }
-      return true;
+      return await _coordinator.withFileLocks(
+        lockPaths,
+        () => runZoned(() async {
+          if (!await File(file.path).exists()) {
+            throw PathNotFoundException(
+              file.path,
+              const OSError('File not found', 2),
+            );
+          }
+
+          if (hasAudioTagWrite) {
+            final existingTags = await _readExistingTag(file.path);
+
+            if (_disposed || _isProcessing || !_files.contains(file)) {
+              return false;
+            }
+
+            final resolvedTitle = title ?? existingTags?.title ?? file.title;
+            // Prefer structured multi-value artists already parsed by MetadataService
+            // over audiotags' single-value artist getters so secondary artists are
+            // never truncated when untouched.
+            final existingTrackArtist = file.trackArtist.isNotEmpty
+                ? file.trackArtist
+                : (existingTags?.trackArtist ?? '');
+            final existingAlbumArtist = file.albumArtist.isNotEmpty
+                ? file.albumArtist
+                : (existingTags?.albumArtist ?? '');
+            final resolvedTrackArtist = trackArtist ?? existingTrackArtist;
+            final resolvedAlbumArtist = existingAlbumArtist;
+            final resolvedAlbum = album ?? existingTags?.album ?? file.album;
+            final resolvedTrackNumber =
+                (existingTags?.trackNumber ?? file.metadata?.trackNumber)
+                    ?.toString() ??
+                '';
+            final resolvedTrackTotal =
+                (existingTags?.trackTotal ?? file.metadata?.trackTotal)
+                    ?.toString() ??
+                '';
+            final resolvedYear =
+                (existingTags?.year ?? file.metadata?.year?.year)?.toString() ??
+                '';
+            final resolvedGenre =
+                existingTags?.genre ??
+                (file.metadata?.genres ?? const <String>[]).join(', ');
+
+            _preloadedExistingTag = (path: file.path, tag: existingTags);
+            try {
+              await updateMetadata(
+                file,
+                title: resolvedTitle,
+                trackArtist: resolvedTrackArtist,
+                albumArtist: resolvedAlbumArtist,
+                album: resolvedAlbum,
+                trackNumber: resolvedTrackNumber,
+                trackTotal: resolvedTrackTotal,
+                year: resolvedYear,
+                genre: resolvedGenre,
+                comment: file.comment ?? '',
+                discNumber: existingTags?.discNumber ?? file.discNumber,
+                discTotal: existingTags?.discTotal ?? file.discTotal,
+                bpm: existingTags?.bpm ?? file.bpm,
+                lyrics: existingTags?.lyrics ?? file.lyrics,
+                composer: file.composer,
+                lyricist: file.lyricist,
+                publisher: file.publisher,
+                customTags: file.customTags,
+                updateCover: writeEmbeddedCover,
+                cover: writeEmbeddedCover ? cover : null,
+              );
+            } finally {
+              _preloadedExistingTag = null;
+            }
+          }
+
+          if (writeSidecarCover) {
+            if (_disposed || _isProcessing || !_files.contains(file)) {
+              return false;
+            }
+            final existingSidecar = await loadSidecarCover(file);
+            await saveSidecarCover(
+              file,
+              cover,
+              existingSidecarPath: existingSidecar?.path,
+            );
+          }
+          return true;
+        }, zoneValues: {_reentrantLockZoneKey: _pathKey(file.path)}),
+      );
     } finally {
       _isApplyingOnlineMetadata = false;
+      _flushPendingCoordinatorEvents();
     }
   }
 
   Future<void> addFiles(List<String> paths) async {
-    if (_isProcessing || paths.isEmpty) return;
+    if (isBusy || paths.isEmpty) return;
     _isProcessing = true;
     _progress = 0;
     notifyListeners();
 
     try {
-      final existingKeys = _files.map((f) => _pathKey(f.path)).toSet();
-      final newFiles = <AudioFile>[];
-      for (final path in paths) {
-        final key = _pathKey(path);
-        if (!existingKeys.add(key)) continue;
-        final file = File(path);
-        if (await file.exists()) {
-          final stat = await file.stat();
-          newFiles.add(
-            AudioFile(
-              path: path,
-              extension: p.extension(path),
-              size: stat.size,
-              modified: stat.modified,
-              artistSplitDelimiters: _artistSplitDelimiters,
-            ),
-          );
-        }
-      }
-
-      if (newFiles.isEmpty) return;
-
-      _files.addAll(newFiles);
-      _sortFiles(_sortCriteria);
-      notifyListeners();
-
-      await _fetchMetadata(newFiles);
+      await _ingestPaths(paths);
     } finally {
       _isProcessing = false;
       _progress = 0;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
+  }
+
+  Future<void> _ingestPaths(List<String> paths) async {
+    final existingKeys = _files.map((f) => _pathKey(f.path)).toSet();
+    final newFiles = <AudioFile>[];
+    for (final path in paths) {
+      final key = _pathKey(path);
+      if (!existingKeys.add(key)) continue;
+      final file = File(path);
+      if (await file.exists()) {
+        final stat = await file.stat();
+        newFiles.add(
+          AudioFile(
+            path: path,
+            extension: p.extension(path),
+            size: stat.size,
+            modified: stat.modified,
+            artistSplitDelimiters: _artistSplitDelimiters,
+          ),
+        );
+      }
+    }
+
+    if (newFiles.isEmpty) return;
+
+    _files.addAll(newFiles);
+    _sortFiles(_sortCriteria);
+    notifyListeners();
+
+    await _fetchMetadata(newFiles);
   }
 
   Future<void> _fetchMetadata(List<AudioFile> filesToProcess) async {
@@ -892,16 +1080,16 @@ class AudioProvider extends ChangeNotifier {
           _progress = completed / total;
         }),
       );
-      notifyListeners();
+      _safeNotifyListeners();
     }
 
     _sortFiles(_sortCriteria);
     _updateNewFileNames();
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void removeFile(AudioFile file) {
-    if (_isProcessing) return;
+    if (isBusy) return;
     final targetKey = _pathKey(file.path);
     final before = _files.length;
     _files.removeWhere(
@@ -914,13 +1102,13 @@ class AudioProvider extends ChangeNotifier {
   }
 
   Future<void> clearFiles() async {
-    if (_isProcessing) return;
+    if (isBusy) return;
     _files = [];
     notifyListeners();
   }
 
   Future<({int renamed, int failed})> renameAll() async {
-    if (_isProcessing) return (renamed: 0, failed: 0);
+    if (isBusy) return (renamed: 0, failed: 0);
     _isProcessing = true;
     _progress = 0;
     notifyListeners();
@@ -951,7 +1139,10 @@ class AudioProvider extends ChangeNotifier {
         var success = false;
         if (!occupied.contains(targetKey)) {
           occupied.add(targetKey);
-          success = await FileService.renameFile(file.path, newName);
+          success = await _coordinator.withFileLocks([
+            file.path,
+            targetPath,
+          ], () => FileService.renameFile(file.path, newName));
           if (!success) occupied.remove(targetKey);
         }
 
@@ -960,6 +1151,7 @@ class AudioProvider extends ChangeNotifier {
           renamed.add(file);
           file.status = ProcessingStatus.success;
           file.errorMessage = null;
+          _coordinator.notifyFileRenamed(file.path, targetPath);
         } else {
           file.status = ProcessingStatus.error;
           file.errorMessage = 'renameFailed';
@@ -1102,9 +1294,79 @@ class AudioProvider extends ChangeNotifier {
         .toList();
   }
 
+  void _handleCoordinatorArtistSplitDelimitersChanged(List<String> delimiters) {
+    if (_disposed) return;
+    _applyArtistSplitDelimitersLocally(delimiters);
+  }
+
+  void _handleCoordinatorLyricsChanged({
+    required String filePath,
+    String? embeddedLyrics,
+  }) {
+    if (_disposed || embeddedLyrics == null) return;
+    final key = _pathKey(filePath);
+    for (final file in _files) {
+      if (_pathKey(file.path) == key) {
+        file.lyrics = _normalizeNullableText(embeddedLyrics);
+        _safeNotifyListeners();
+        return;
+      }
+    }
+  }
+
+  void _handleCoordinatorFileReplaced(String oldPath, String newPath) {
+    if (_disposed) return;
+    if (isBusy) {
+      _pendingReplacedFiles.add((oldPath, newPath));
+      return;
+    }
+    _applyFileReplaced(oldPath, newPath);
+  }
+
+  void _applyFileReplaced(String oldPath, String newPath) {
+    final oldKey = _pathKey(oldPath);
+    final newKey = _pathKey(newPath);
+    if (oldKey == newKey) {
+      for (final file in _files) {
+        if (_pathKey(file.path) == oldKey) {
+          unawaited(_refreshReplacedFileInPlace(file));
+          return;
+        }
+      }
+      return;
+    }
+    final before = _files.length;
+    _files.removeWhere((file) => _pathKey(file.path) == oldKey);
+    if (_files.length != before) {
+      _updateNewFileNames();
+      _safeNotifyListeners();
+    }
+  }
+
+  Future<void> _refreshReplacedFileInPlace(AudioFile file) async {
+    if (_disposed) return;
+    try {
+      final stat = await File(file.path).stat();
+      if (_disposed || stat.type == FileSystemEntityType.notFound) return;
+      final metadata = await MetadataService.getMetadata(file.path);
+      final details = await MetadataService.getTagDetails(file.path);
+      if (_disposed || !_files.contains(file)) return;
+      if (metadata != null) {
+        file.metadata = metadata;
+      }
+      if (details != null) {
+        _applyTagArtists(file, details.artists);
+        _applyExtendedDetails(file, details);
+      }
+      _updateNewFileNames();
+      _safeNotifyListeners();
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _coordinator.removeListener(_coordinatorListener);
     if (_ownsMetadataRepository) {
       _metadataRepository?.close();
     }

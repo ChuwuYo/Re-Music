@@ -5,7 +5,8 @@ import 'audio_probe_info.dart';
 import 'transcode_decision.dart';
 
 class TranscodeItem {
-  final String inputPath;
+  String _inputPath;
+  String get inputPath => _inputPath;
   // Mutable by design: this object represents task runtime state and is
   // updated across probe/queue/execute phases to keep provider updates simple.
   AudioProbeInfo? probeInfo;
@@ -18,7 +19,7 @@ class TranscodeItem {
   String? message;
 
   TranscodeItem({
-    required this.inputPath,
+    required String inputPath,
     this.probeInfo,
     this.decision,
     this.plannedOutputPath,
@@ -27,7 +28,15 @@ class TranscodeItem {
     this.status = TranscodeItemStatus.pending,
     this.progress,
     this.message,
-  });
+  }) : _inputPath = inputPath;
+
+  void updateQueuedInput(String newPath, {AudioProbeInfo? updatedProbe}) {
+    if (status == TranscodeItemStatus.running) return;
+    _inputPath = newPath;
+    if (updatedProbe != null) {
+      probeInfo = updatedProbe;
+    }
+  }
 
   String get fileName => p.basename(inputPath);
 

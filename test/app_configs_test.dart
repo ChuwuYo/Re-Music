@@ -567,5 +567,42 @@ void main() {
         expect(unlimited.coverCompressionMaxDimension, 0);
       },
     );
+
+    test('persists metadataEnabledSources with fallback and deduplication', () {
+      final missing = AppConfigs.fromJson({});
+      expect(
+        missing.metadataEnabledSources,
+        AppConstants.defaultMetadataEnabledSources,
+      );
+
+      final invalid = AppConfigs.fromJson({
+        'metadataEnabledSources': ['unknown_source'],
+      });
+      expect(
+        invalid.metadataEnabledSources,
+        AppConstants.defaultMetadataEnabledSources,
+      );
+
+      final custom = AppConfigs.fromJson({
+        'metadataEnabledSources': ['deezer', 'itunes', 'deezer', 'invalid'],
+      });
+      expect(custom.metadataEnabledSources, [
+        MetadataSourceId.deezer,
+        MetadataSourceId.itunes,
+      ]);
+      final json = custom.toJson();
+      expect(json['metadataEnabledSources'], ['deezer', 'itunes']);
+      expect(AppConfigs.fromJson(json), custom);
+      expect(AppConfigs.fromJson(json).hashCode, custom.hashCode);
+      expect(
+        custom,
+        isNot(
+          AppConfigs.fromJson({
+            ...json,
+            'metadataEnabledSources': ['itunes'],
+          }),
+        ),
+      );
+    });
   });
 }

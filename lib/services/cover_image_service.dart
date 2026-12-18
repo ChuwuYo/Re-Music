@@ -105,6 +105,7 @@ class SidecarCoverInfo {
 }
 
 class CoverImageService {
+  static int _coverTempSequence = 0;
   CoverImageService._();
 
   static bool isWebpBytes(Uint8List bytes) =>
@@ -394,9 +395,10 @@ class CoverImageService {
       );
     }
 
+    final seq = ++_coverTempSequence;
     final tempPath = p.join(
       dirPath,
-      '.bragimint_cover_${DateTime.now().microsecondsSinceEpoch}.tmp',
+      '.bragimint_cover_${DateTime.now().microsecondsSinceEpoch}_$seq.tmp',
     );
     final tempFile = File(tempPath);
     try {

@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/audio_provider.dart';
-import '../../services/artist_name_service.dart';
 import '../common/selectable_card.dart';
 import '../common/setting_item_header.dart';
 
@@ -450,19 +449,18 @@ class _MaxArtistsSelector extends StatelessWidget {
     final overflowSuffix = context.select<AudioProvider, String>(
       (provider) => provider.artistOverflowSuffix,
     );
-    final activeSeparator = context.select<AudioProvider, String>(
+    context.select<AudioProvider, String>(
       (provider) => provider.artistSeparator,
     );
     final audioProvider = context.read<AudioProvider>();
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final preview = ArtistNameService.formatArtistsForFileName(
-      [l10n.artistSampleA, l10n.artistSampleB, l10n.artistSampleC],
-      separator: activeSeparator,
-      maxArtists: maxArtists,
-      overflowSuffix: overflowSuffix,
-    );
+    final preview = audioProvider.formatArtistFileNamePreview([
+      l10n.artistSampleA,
+      l10n.artistSampleB,
+      l10n.artistSampleC,
+    ]);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -22,7 +20,7 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
   @override
   void initState() {
     super.initState();
-    if (Platform.isWindows) {
+    if (AppConstants.usesCustomWindowChrome) {
       windowManager.addListener(this);
       _syncWindowState();
     }
@@ -30,14 +28,14 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
 
   @override
   void dispose() {
-    if (Platform.isWindows) {
+    if (AppConstants.usesCustomWindowChrome) {
       windowManager.removeListener(this);
     }
     super.dispose();
   }
 
   Future<void> _syncWindowState() async {
-    if (!Platform.isWindows) return;
+    if (!AppConstants.usesCustomWindowChrome) return;
     final maximized = await windowManager.isMaximized();
     if (!mounted) return;
     setState(() => _isMaximized = maximized);
@@ -61,7 +59,7 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
   }
 
   Future<void> _toggleMaximize() async {
-    if (!Platform.isWindows) return;
+    if (!AppConstants.usesCustomWindowChrome) return;
     if (_isMaximized) {
       await windowManager.unmaximize();
     } else {
@@ -75,7 +73,7 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final textStyle = Theme.of(context).textTheme.titleSmall;
-    final canUseWindowControls = Platform.isWindows;
+    final canUseWindowControls = AppConstants.usesCustomWindowChrome;
 
     return Material(
       color: scheme.surface,
@@ -128,58 +126,58 @@ class _BragiMintTitleBarState extends State<BragiMintTitleBar>
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: l10n?.windowMinimize,
-                onPressed: canUseWindowControls
-                    ? () => windowManager.minimize()
-                    : null,
-                icon: const Icon(
-                  Icons.remove,
-                  size: AppConstants.iconSizeMedium,
+              if (canUseWindowControls) ...[
+                IconButton(
+                  tooltip: l10n?.windowMinimize,
+                  onPressed: () => windowManager.minimize(),
+                  icon: const Icon(
+                    Icons.remove,
+                    size: AppConstants.iconSizeMedium,
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: _isMaximized
-                    ? l10n?.windowRestore
-                    : l10n?.windowMaximize,
-                onPressed: canUseWindowControls ? _toggleMaximize : null,
-                icon: Icon(
-                  _isMaximized ? Icons.filter_none : Icons.crop_square,
-                  size: AppConstants.iconSizeSmall,
+                IconButton(
+                  tooltip: _isMaximized
+                      ? l10n?.windowRestore
+                      : l10n?.windowMaximize,
+                  onPressed: _toggleMaximize,
+                  icon: Icon(
+                    _isMaximized ? Icons.filter_none : Icons.crop_square,
+                    size: AppConstants.iconSizeSmall,
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: l10n?.close,
-                onPressed: canUseWindowControls
-                    ? () => windowManager.close()
-                    : null,
-                style: ButtonStyle(
-                  shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
-                  backgroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.disabled)) return null;
-                    if (states.contains(WidgetState.pressed)) {
-                      return AppConstants.titleBarClosePressedColor;
-                    }
-                    if (states.contains(WidgetState.hovered)) {
-                      return AppConstants.titleBarCloseHoverColor;
-                    }
-                    return null;
-                  }),
-                  foregroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.disabled)) return null;
-                    if (states.contains(WidgetState.hovered) ||
-                        states.contains(WidgetState.pressed)) {
-                      return Colors.white;
-                    }
-                    return null;
-                  }),
+                IconButton(
+                  tooltip: l10n?.close,
+                  onPressed: () => windowManager.close(),
+                  style: ButtonStyle(
+                    shape: const WidgetStatePropertyAll(
+                      RoundedRectangleBorder(),
+                    ),
+                    backgroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.disabled)) return null;
+                      if (states.contains(WidgetState.pressed)) {
+                        return AppConstants.titleBarClosePressedColor;
+                      }
+                      if (states.contains(WidgetState.hovered)) {
+                        return AppConstants.titleBarCloseHoverColor;
+                      }
+                      return null;
+                    }),
+                    foregroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.disabled)) return null;
+                      if (states.contains(WidgetState.hovered) ||
+                          states.contains(WidgetState.pressed)) {
+                        return Colors.white;
+                      }
+                      return null;
+                    }),
+                  ),
+                  icon: const Icon(
+                    Icons.close,
+                    size: AppConstants.iconSizeMedium,
+                  ),
                 ),
-                icon: const Icon(
-                  Icons.close,
-                  size: AppConstants.iconSizeMedium,
-                ),
-              ),
-              const SizedBox(width: AppConstants.titleBarRightMargin),
+                const SizedBox(width: AppConstants.titleBarRightMargin),
+              ],
             ],
           ),
         ),

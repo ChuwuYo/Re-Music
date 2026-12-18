@@ -1,7 +1,20 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class AppConstants {
   AppConstants._();
+
+  /// Whether the current platform uses custom frameless window chrome via
+  /// `window_manager` (currently Windows; extendable to macOS/Linux once
+  /// native runner framing is enabled).
+  static bool get usesCustomWindowChrome =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  static const int lyricsEditorClassifyDebounceThresholdChars = 4096;
+  static const Duration lyricsEditorClassifyDebounceDuration = Duration(
+    milliseconds: 150,
+  );
+  static const int amllMaxIndexBytes = 32 * 1024 * 1024;
 
   /// Lyric processing defaults.
   static const LyricOutputFormat defaultLyricOutputFormat =
@@ -212,6 +225,34 @@ class AppConstants {
     }
     return ordered.isEmpty
         ? List<LyricSourceId>.from(defaultLyricSourceOrder)
+        : ordered;
+  }
+
+  /// 默认启用的在线元数据匹配源列表。
+  static const List<MetadataSourceId> defaultMetadataEnabledSources = [
+    MetadataSourceId.netease,
+    MetadataSourceId.qq,
+    MetadataSourceId.kugou,
+    MetadataSourceId.itunes,
+    MetadataSourceId.musicbrainz,
+  ];
+
+  /// 过滤并返回合法的在线元数据匹配源列表，保证至少包含一个可用源。
+  static List<MetadataSourceId> sanitizeMetadataEnabledSources(
+    Iterable<MetadataSourceId>? sources,
+  ) {
+    if (sources == null) {
+      return List<MetadataSourceId>.from(defaultMetadataEnabledSources);
+    }
+    final seen = <MetadataSourceId>{};
+    final ordered = <MetadataSourceId>[];
+    for (final source in sources) {
+      if (MetadataSourceId.values.contains(source) && seen.add(source)) {
+        ordered.add(source);
+      }
+    }
+    return ordered.isEmpty
+        ? List<MetadataSourceId>.from(defaultMetadataEnabledSources)
         : ordered;
   }
 
@@ -573,7 +614,7 @@ class AppConstants {
   static const String programFilesPath = 'program files';
   static const String windowsAppsPath = 'windowsapps';
   static const String appName = 'BragiMint';
-  static const String appVersion = '0.3.0';
+  static const String appVersion = '0.3.2';
 
   /// UI 尺寸常量
   static const double defaultMenuWidth = 260.0;
