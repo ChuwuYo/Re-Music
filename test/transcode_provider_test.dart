@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/providers/transcode_provider.dart';
@@ -56,6 +57,7 @@ class _ValidatingBinaryService extends FfmpegBinaryService {
   Future<bool> validateBinary(
     String path, {
     required String expectedTool,
+    Duration timeout = AppConstants.ffmpegValidationTimeout,
     Future<Process> Function(String executable, List<String> arguments)?
     startProcess,
   }) async => valid;
@@ -211,5 +213,29 @@ void main() {
           .pickAndSetCustomBinaryFolder();
       expect(folderResult, CustomBinaryPickResult.notFoundInFolder);
     });
+
+    test(
+      'syncs customFfmpegPathNotifier across set, pick, and reset',
+      () async {
+        final notifier = ValueNotifier<String?>(null);
+        addTearDown(notifier.dispose);
+        final provider = TranscodeProvider(
+          binaryService: const _ValidatingBinaryService(valid: true),
+          customFfmpegPathNotifier: notifier,
+          pickExecutableFile: () async => 'C:/picked/ffmpeg.exe',
+        );
+        addTearDown(provider.dispose);
+
+        provider.setCustomBinaryPaths(ffmpegPath: 'C:/set/ffmpeg.exe');
+        expect(notifier.value, 'C:/set/ffmpeg.exe');
+
+        final picked = await provider.pickAndSetCustomFfmpeg();
+        expect(picked, CustomBinaryPickResult.applied);
+        expect(notifier.value, 'C:/picked/ffmpeg.exe');
+
+        provider.resetCustomBinaryPaths();
+        expect(notifier.value, isNull);
+      },
+    );
   });
 }

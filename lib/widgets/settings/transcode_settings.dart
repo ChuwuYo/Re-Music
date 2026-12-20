@@ -46,13 +46,10 @@ class TranscodeSettings extends StatelessWidget {
 
     void handleRefresh() {
       readProvider.refreshBinaryStatus();
-      final errorKind = readProvider.binaryErrorKind;
-      final message = switch (errorKind) {
-        null => l10n.transcodeRefreshBinarySuccess,
-        FfmpegBinaryErrorKind.missing =>
-          l10n.transcodeRefreshBinaryStillMissing,
-        _ => ErrorMessageMapper.formatBinaryError(l10n, errorKind),
-      };
+      final message = ErrorMessageMapper.formatBinaryRefreshMessage(
+        l10n,
+        readProvider.binaryErrorKind,
+      );
       BragiMintSnackBar.showFloating(
         context,
         message: message,

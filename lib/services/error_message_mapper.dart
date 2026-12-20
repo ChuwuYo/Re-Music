@@ -33,6 +33,15 @@ class ErrorMessageMapper {
       l10n.transcodeCustomFfprobeInvalid,
   };
 
+  static String formatBinaryRefreshMessage(
+    AppLocalizations l10n,
+    FfmpegBinaryErrorKind? errorKind,
+  ) => switch (errorKind) {
+    null => l10n.transcodeRefreshBinarySuccess,
+    FfmpegBinaryErrorKind.missing => l10n.transcodeRefreshBinaryStillMissing,
+    _ => formatBinaryError(l10n, errorKind),
+  };
+
   static String? formatBinaryErrorKey(AppLocalizations l10n, String? key) =>
       switch (key) {
         null => null,

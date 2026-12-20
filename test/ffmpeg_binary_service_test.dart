@@ -136,20 +136,47 @@ void main() {
       expect(wrongTool, isFalse);
       expect(nonZero, isFalse);
     });
+
+    test('returns false and escalates kill on timeout', () async {
+      final process = _FakeProcess(
+        exitCode: 0,
+        stdoutBytes: const [],
+        hang: true,
+      );
+      final ok = await service.validateBinary(
+        fakeFfmpeg.path,
+        expectedTool: 'ffmpeg',
+        timeout: const Duration(milliseconds: 20),
+        startProcess: (_, _) async => process,
+      );
+      expect(ok, isFalse);
+      expect(process.killSignals, [
+        ProcessSignal.sigterm,
+        ProcessSignal.sigkill,
+      ]);
+    });
   });
 }
 
 class _FakeProcess implements Process {
-  _FakeProcess({required int exitCode, required List<int> stdoutBytes})
-    : _exitCode = Future.value(exitCode),
-      _stdout = Stream.fromIterable([stdoutBytes]),
-      _stderr = const Stream.empty(),
-      _stdin = IOSink(StreamController<List<int>>().sink);
+  _FakeProcess({
+    required int exitCode,
+    required List<int> stdoutBytes,
+    bool hang = false,
+  }) : _exitCode = hang ? Completer<int>().future : Future.value(exitCode),
+       _stdout = hang
+           ? StreamController<List<int>>().stream
+           : Stream.fromIterable([stdoutBytes]),
+       _stderr = hang
+           ? StreamController<List<int>>().stream
+           : const Stream.empty(),
+       _stdin = IOSink(StreamController<List<int>>().sink);
 
   final Future<int> _exitCode;
   final Stream<List<int>> _stdout;
   final Stream<List<int>> _stderr;
   final IOSink _stdin;
+  final List<ProcessSignal> killSignals = [];
 
   @override
   Future<int> get exitCode => _exitCode;
@@ -167,5 +194,8 @@ class _FakeProcess implements Process {
   int get pid => 0;
 
   @override
-  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) => true;
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    killSignals.add(signal);
+    return true;
+  }
 }

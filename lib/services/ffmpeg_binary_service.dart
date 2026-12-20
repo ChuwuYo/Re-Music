@@ -203,6 +203,7 @@ class FfmpegBinaryService {
   Future<bool> validateBinary(
     String path, {
     required String expectedTool,
+    Duration timeout = AppConstants.ffmpegValidationTimeout,
     Future<Process> Function(String executable, List<String> arguments)?
     startProcess,
   }) async {
@@ -214,6 +215,12 @@ class FfmpegBinaryService {
     Future<int>? exitCodeFuture;
     Future<String>? stdoutFuture;
     Future<void>? stderrFuture;
+    void ignorePendingFutures() {
+      exitCodeFuture?.ignore();
+      stdoutFuture?.ignore();
+      stderrFuture?.ignore();
+    }
+
     try {
       process = await (startProcess ?? Process.start)(normalized, ['-version']);
       try {
@@ -231,7 +238,7 @@ class FfmpegBinaryService {
         exitCodeFuture,
         stdoutFuture,
         stderrFuture,
-      ]).timeout(AppConstants.ffmpegValidationTimeout);
+      ]).timeout(timeout);
 
       final exitCode = results[0] as int;
       final stdout = (results[1] as String).toLowerCase();
@@ -240,20 +247,23 @@ class FfmpegBinaryService {
       }
       return stdout.contains('${expectedTool.toLowerCase()} version');
     } on TimeoutException {
-      stdoutFuture?.ignore();
-      stderrFuture?.ignore();
       if (process != null) {
         process.kill();
         try {
           await exitCodeFuture?.timeout(const Duration(milliseconds: 500));
+        } on TimeoutException {
+          process.kill(ProcessSignal.sigkill);
         } on Object {
           // Process may already be terminating.
         }
       }
+      ignorePendingFutures();
       return false;
     } on ProcessException {
+      ignorePendingFutures();
       return false;
     } on Exception {
+      ignorePendingFutures();
       return false;
     }
   }
