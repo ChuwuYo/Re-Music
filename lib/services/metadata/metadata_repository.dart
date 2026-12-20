@@ -47,10 +47,14 @@ class MetadataRepository {
 
   /// Production factory that always wires [InternetAddress.lookup] for SSRF
   /// DNS validation even when injecting a shared [http.Client].
-  factory MetadataRepository.production({required http.Client client}) {
+  factory MetadataRepository.production({
+    required http.Client client,
+    Future<CoverCompressionResult> Function(Uint8List bytes)? webpConverter,
+  }) {
     return MetadataRepository(
       client: client,
       dnsLookup: InternetAddress.lookup,
+      webpConverter: webpConverter,
     );
   }
 

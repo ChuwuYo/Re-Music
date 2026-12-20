@@ -66,8 +66,12 @@ class _StubBinaryService extends FfmpegBinaryService {
   const _StubBinaryService();
 
   @override
-  FfmpegBinaryPaths? resolve({String? executablePath}) =>
-      const FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe');
+  FfmpegBinaryResolution resolveDetailed({
+    String? customFfmpegPath,
+    String? customFfprobePath,
+  }) => const FfmpegBinaryResolution.found(
+    FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe'),
+  );
 }
 
 class _GatedLyricsSource extends LyricsSource {

@@ -66,9 +66,11 @@ class _FakeBinaryService extends FfmpegBinaryService {
   const _FakeBinaryService();
 
   @override
-  FfmpegBinaryPaths? resolve() => const FfmpegBinaryPaths(
-    ffmpegPath: 'ffmpeg.exe',
-    ffprobePath: 'ffprobe.exe',
+  FfmpegBinaryResolution resolveDetailed({
+    String? customFfmpegPath,
+    String? customFfprobePath,
+  }) => const FfmpegBinaryResolution.found(
+    FfmpegBinaryPaths(ffmpegPath: 'ffmpeg.exe', ffprobePath: 'ffprobe.exe'),
   );
 }
 

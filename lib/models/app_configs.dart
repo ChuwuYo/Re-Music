@@ -32,6 +32,8 @@ class AppConfigs {
   final bool enableTranscodeDither;
   final TranscodeOutputMode transcodeOutputMode;
   final String? transcodeOutputDirectory;
+  final String? ffmpegPath;
+  final String? ffprobePath;
   final int transcodeConcurrency;
   final String transcodeSortCriteria;
   final bool transcodeSortAscending;
@@ -79,6 +81,8 @@ class AppConfigs {
     required this.enableTranscodeDither,
     required this.transcodeOutputMode,
     required this.transcodeOutputDirectory,
+    this.ffmpegPath,
+    this.ffprobePath,
     required this.transcodeConcurrency,
     required this.transcodeSortCriteria,
     required this.transcodeSortAscending,
@@ -129,6 +133,8 @@ class AppConfigs {
       enableTranscodeDither: AppConstants.defaultEnableTranscodeDither,
       transcodeOutputMode: AppConstants.defaultTranscodeOutputMode,
       transcodeOutputDirectory: null,
+      ffmpegPath: null,
+      ffprobePath: null,
       transcodeConcurrency: AppConstants.defaultTranscodeConcurrency,
       transcodeSortCriteria: AppConstants.defaultTranscodeSortCriteria,
       transcodeSortAscending: AppConstants.defaultSortAscending,
@@ -253,9 +259,9 @@ class AppConfigs {
         transcodeOutputModeRaw,
         transcodeOutputDirectoryRaw,
       ),
-      transcodeOutputDirectory: _parseTranscodeOutputDirectory(
-        transcodeOutputDirectoryRaw,
-      ),
+      transcodeOutputDirectory: _parseOptionalPath(transcodeOutputDirectoryRaw),
+      ffmpegPath: _parseOptionalPath(json['ffmpegPath']),
+      ffprobePath: _parseOptionalPath(json['ffprobePath']),
       transcodeConcurrency: _parseTranscodeConcurrency(transcodeConcurrencyRaw),
       transcodeSortCriteria: _parseTranscodeSortCriteria(
         transcodeSortCriteriaRaw,
@@ -265,9 +271,7 @@ class AppConfigs {
           : AppConstants.defaultSortAscending,
       transcodeFilter: _parseTranscodeFilter(transcodeFilterRaw),
       lyricSaveTarget: _parseLyricSaveTarget(json['lyricSaveTarget']),
-      lyricSidecarDirectory: _parseTranscodeOutputDirectory(
-        json['lyricSidecarDirectory'],
-      ),
+      lyricSidecarDirectory: _parseOptionalPath(json['lyricSidecarDirectory']),
       lyricOutputFormat: _parseLyricOutputFormat(json['lyricOutputFormat']),
       lyricTranslationLayout: _parseLyricTranslationLayout(
         json['lyricTranslationLayout'],
@@ -325,6 +329,8 @@ class AppConfigs {
       'enableTranscodeDither': enableTranscodeDither,
       'transcodeOutputMode': transcodeOutputMode.name,
       'transcodeOutputDirectory': transcodeOutputDirectory,
+      'ffmpegPath': ffmpegPath,
+      'ffprobePath': ffprobePath,
       'transcodeConcurrency': transcodeConcurrency,
       'transcodeSortCriteria': transcodeSortCriteria,
       'transcodeSortAscending': transcodeSortAscending,
@@ -555,13 +561,13 @@ class AppConfigs {
   ) {
     final mode = _parseTranscodeOutputMode(raw);
     if (mode == TranscodeOutputMode.outputDirectory &&
-        _parseTranscodeOutputDirectory(directoryRaw) == null) {
+        _parseOptionalPath(directoryRaw) == null) {
       return AppConstants.defaultTranscodeOutputMode;
     }
     return mode;
   }
 
-  static String? _parseTranscodeOutputDirectory(Object? raw) {
+  static String? _parseOptionalPath(Object? raw) {
     if (raw is! String) return null;
     final trimmed = raw.trim();
     return trimmed.isEmpty ? null : trimmed;
@@ -774,6 +780,8 @@ class AppConfigs {
         other.enableTranscodeDither == enableTranscodeDither &&
         other.transcodeOutputMode == transcodeOutputMode &&
         other.transcodeOutputDirectory == transcodeOutputDirectory &&
+        other.ffmpegPath == ffmpegPath &&
+        other.ffprobePath == ffprobePath &&
         other.transcodeConcurrency == transcodeConcurrency &&
         other.transcodeSortCriteria == transcodeSortCriteria &&
         other.transcodeSortAscending == transcodeSortAscending &&
@@ -822,6 +830,8 @@ class AppConfigs {
     enableTranscodeDither,
     transcodeOutputMode,
     transcodeOutputDirectory,
+    ffmpegPath,
+    ffprobePath,
     transcodeConcurrency,
     transcodeSortCriteria,
     transcodeSortAscending,

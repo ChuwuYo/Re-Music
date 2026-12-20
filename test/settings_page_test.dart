@@ -8,6 +8,7 @@ import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/providers/audio_provider.dart';
 import 'package:bragimint/providers/locale_provider.dart';
 import 'package:bragimint/providers/lyrics_provider.dart';
+import 'package:bragimint/providers/navigation_provider.dart';
 import 'package:bragimint/providers/theme_provider.dart';
 import 'package:bragimint/providers/transcode_provider.dart';
 import 'package:bragimint/screens/settings_page.dart';
@@ -29,6 +30,7 @@ Widget _buildTestApp({
       ChangeNotifierProvider.value(value: themeController),
       ChangeNotifierProvider.value(value: transcodeProvider),
       ChangeNotifierProvider.value(value: lyricsProvider),
+      ChangeNotifierProvider(create: (_) => NavigationController()),
     ],
     child: const MaterialApp(
       locale: Locale('zh'),
@@ -177,7 +179,8 @@ void main() {
     await tester.tap(find.text('转码设置'));
     await tester.pumpAndSettle();
     expect(find.text('启用三角概率密度抖动'), findsOneWidget);
-    expect(find.byType(SettingItemHeader), findsNWidgets(2));
+    expect(find.text('FFmpeg 与 FFprobe 路径'), findsOneWidget);
+    expect(find.byType(SettingItemHeader), findsNWidgets(3));
 
     // Switch to Lyrics settings category.
     await tester.ensureVisible(find.text('歌词设置'));

@@ -537,6 +537,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transcodeSkipBinaryMissing => 'FFmpeg binaries are missing';
 
   @override
+  String get transcodeCustomFfmpegInvalid =>
+      'Custom FFmpeg path is invalid or missing';
+
+  @override
+  String get transcodeCustomFfprobeInvalid =>
+      'Custom FFprobe path is invalid or missing';
+
+  @override
+  String get transcodeConfigureBinaryPath => 'Configure path';
+
+  @override
+  String get transcodeBinaryPathsTitle => 'FFmpeg & FFprobe paths';
+
+  @override
+  String get transcodeBinaryPathsHelp =>
+      'Leave unset to detect automatically from the bundled tools folder or system PATH. Invalid custom paths report an error instead of falling back silently.';
+
+  @override
+  String get transcodeBinarySourceCustom => 'Custom';
+
+  @override
+  String get transcodeBinarySourceBundled => 'Bundled';
+
+  @override
+  String get transcodeBinarySourceSystemPath => 'System PATH';
+
+  @override
+  String get transcodeBinarySourceMissing => 'Not found';
+
+  @override
+  String get transcodeBinarySourceInvalid => 'Invalid path';
+
+  @override
+  String get transcodePickBinaryFolder => 'Choose folder';
+
+  @override
+  String get transcodePickFfmpeg => 'Choose ffmpeg';
+
+  @override
+  String get transcodePickFfprobe => 'Choose ffprobe';
+
+  @override
+  String get transcodeResetBinaryPaths => 'Reset to auto-detect';
+
+  @override
+  String get transcodeCustomBinaryApplied => 'Custom binary path updated';
+
+  @override
+  String get transcodeCustomBinaryInvalid =>
+      'Selected file is not a valid FFmpeg/FFprobe executable';
+
+  @override
+  String get transcodeCustomBinaryNotFoundInFolder =>
+      'No ffmpeg or ffprobe executable found in this folder';
+
+  @override
+  String get transcodeCustomBinaryIncompleteFolder =>
+      'This folder must contain both ffmpeg and ffprobe executables';
+
+  @override
   String get transcodeOpenDownloadPage => 'Open FFmpeg download page';
 
   @override

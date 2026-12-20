@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
+import '../../providers/navigation_provider.dart';
 import '../../providers/transcode_provider.dart';
 import '../common/app_dropdown_menu.dart';
 import '../common/control_panel_card.dart';
@@ -73,13 +74,18 @@ class TranscodeControlPanel extends StatelessWidget {
     void handleRefreshBinaryStatus() {
       context.read<TranscodeProvider>().refreshBinaryStatus();
       if (!context.mounted) return;
-      final stillMissing =
-          context.read<TranscodeProvider>().binaryError != null;
+      final error = context.read<TranscodeProvider>().binaryError;
+      final message = switch (error) {
+        null => l10n.transcodeRefreshBinarySuccess,
+        AppConstants.transcodeCustomFfmpegInvalid =>
+          l10n.transcodeCustomFfmpegInvalid,
+        AppConstants.transcodeCustomFfprobeInvalid =>
+          l10n.transcodeCustomFfprobeInvalid,
+        _ => l10n.transcodeRefreshBinaryStillMissing,
+      };
       BragiMintSnackBar.showFloating(
         context,
-        message: stillMissing
-            ? l10n.transcodeRefreshBinaryStillMissing
-            : l10n.transcodeRefreshBinarySuccess,
+        message: message,
         adaptiveHorizontalMargin: true,
       );
     }
@@ -117,12 +123,31 @@ class TranscodeControlPanel extends StatelessWidget {
                       ),
                       const SizedBox(width: AppConstants.spacingSmall),
                       Expanded(
-                        child: Text(
-                          _localizedBinaryMessage(l10n, provider.binaryError!),
-                          style: TextStyle(
-                            color: colorScheme.error,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _localizedBinaryMessage(
+                                l10n,
+                                provider.binaryError!,
+                              ),
+                              style: TextStyle(
+                                color: colorScheme.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (provider.binaryErrorPath != null)
+                              Tooltip(
+                                message: provider.binaryErrorPath!,
+                                child: Text(
+                                  provider.binaryErrorPath!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: colorScheme.error),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ],
@@ -146,6 +171,25 @@ class TranscodeControlPanel extends StatelessWidget {
                             : handleRefreshBinaryStatus,
                         icon: const Icon(Icons.refresh),
                         label: Text(l10n.transcodeRefreshBinary),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colorScheme.error,
+                          side: BorderSide(
+                            color: colorScheme.error.withValues(
+                              alpha: AppConstants.bannerErrorButtonBorderAlpha,
+                            ),
+                          ),
+                        ),
+                        onPressed: controlsLocked
+                            ? null
+                            : () => context
+                                  .read<NavigationController>()
+                                  .navigateToSettings(
+                                    SettingsCategory.transcode,
+                                  ),
+                        icon: const Icon(Icons.settings_outlined),
+                        label: Text(l10n.transcodeConfigureBinaryPath),
                       ),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
@@ -470,6 +514,10 @@ class TranscodeControlPanel extends StatelessWidget {
     return switch (message) {
       AppConstants.transcodeSkipBinaryMissing =>
         l10n.transcodeSkipBinaryMissing,
+      AppConstants.transcodeCustomFfmpegInvalid =>
+        l10n.transcodeCustomFfmpegInvalid,
+      AppConstants.transcodeCustomFfprobeInvalid =>
+        l10n.transcodeCustomFfprobeInvalid,
       _ => message,
     };
   }

@@ -522,16 +522,24 @@ class AppConstants {
   static const int defaultTranscodeConcurrency = 2;
   static const List<int> transcodeMp3BitRateOptions = [128, 192, 256, 320];
   static const double transcodeSettingFieldWidth = 220;
+  static const double binaryToolLabelWidth = 72;
 
   /// 转码工具打包相关
   static const String bundledToolsDirectory = 'tools';
   static const String bundledFfmpegDirectory = 'ffmpeg';
   static const String bundledWindowsDirectory = 'windows';
-  static const String ffmpegExecutableName = 'ffmpeg.exe';
-  static const String ffprobeExecutableName = 'ffprobe.exe';
+  static const String bundledMacosDirectory = 'macos';
+  static const String bundledLinuxDirectory = 'linux';
+  static const String ffmpegBaseName = 'ffmpeg';
+  static const String ffprobeBaseName = 'ffprobe';
+  static String executableNameFor(String baseName, {required bool isWindows}) =>
+      isWindows ? '$baseName.exe' : baseName;
+  static const Duration ffmpegValidationTimeout = Duration(seconds: 5);
   static const String replaceTempFileMarker = '.bragimint-transcoding';
   static const String ffmpegWindowsDownloadUrl =
       'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.7z';
+  static const String ffmpegOfficialDownloadUrl =
+      'https://ffmpeg.org/download.html';
   static const String logsDirectoryName = 'logs';
   static const String probeErrorLogFileName = 'probe_errors.log';
   static const String transcodeErrorLogFileName = 'transcode_errors.log';
@@ -550,6 +558,10 @@ class AppConstants {
   static const String transcodeSkipOutputDirectoryMissing =
       'transcodeSkipOutputDirectoryMissing';
   static const String transcodeSkipBinaryMissing = 'transcodeSkipBinaryMissing';
+  static const String transcodeCustomFfmpegInvalid =
+      'transcodeCustomFfmpegInvalid';
+  static const String transcodeCustomFfprobeInvalid =
+      'transcodeCustomFfprobeInvalid';
 
   /// 窗口配置
   static const double defaultWindowWidth = 1440;

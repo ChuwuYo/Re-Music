@@ -14,6 +14,7 @@ import 'providers/theme_provider.dart';
 import 'providers/transcode_provider.dart';
 import 'screens/home_page.dart';
 import 'services/configs_service.dart';
+import 'services/cover_image_service.dart';
 import 'services/file_task_coordinator.dart';
 import 'services/lyrics/lyrics_repository.dart';
 import 'services/metadata/metadata_repository.dart';
@@ -27,11 +28,20 @@ void main() async {
   final configsStore = AppConfigsStore();
   final sharedHttpClient = http.Client();
   final fileTaskCoordinator = FileTaskCoordinator();
+  final transcodeProvider = TranscodeProvider(coordinator: fileTaskCoordinator);
   final audioProvider = AudioProvider(
     coordinator: fileTaskCoordinator,
-    metadataRepository: MetadataRepository.production(client: sharedHttpClient),
+    metadataRepository: MetadataRepository.production(
+      client: sharedHttpClient,
+      webpConverter: (bytes) => CoverImageService.compressToJpeg(
+        bytes,
+        quality: 95,
+        maxDimension: 0,
+        customFfmpegPath: transcodeProvider.customFfmpegPath,
+      ),
+    ),
+    customFfmpegPathResolver: () => transcodeProvider.customFfmpegPath,
   );
-  final transcodeProvider = TranscodeProvider(coordinator: fileTaskCoordinator);
   final lyricsProvider = LyricsProvider(
     coordinator: fileTaskCoordinator,
     repository: LyricsRepository(client: sharedHttpClient),
@@ -75,6 +85,10 @@ void main() async {
     transcodeProvider.setEnableDither(settings.enableTranscodeDither);
     transcodeProvider.setOutputMode(settings.transcodeOutputMode);
     transcodeProvider.setOutputDirectory(settings.transcodeOutputDirectory);
+    transcodeProvider.setCustomBinaryPaths(
+      ffmpegPath: settings.ffmpegPath,
+      ffprobePath: settings.ffprobePath,
+    );
     transcodeProvider.setConcurrency(settings.transcodeConcurrency);
     transcodeProvider.setSortCriteria(settings.transcodeSortCriteria);
     transcodeProvider.setSortAscending(settings.transcodeSortAscending);
@@ -125,6 +139,8 @@ void main() async {
       enableTranscodeDither: transcodeProvider.enableDither,
       transcodeOutputMode: transcodeProvider.outputMode,
       transcodeOutputDirectory: transcodeProvider.outputDirectory,
+      ffmpegPath: transcodeProvider.customFfmpegPath,
+      ffprobePath: transcodeProvider.customFfprobePath,
       transcodeConcurrency: transcodeProvider.concurrency,
       transcodeSortCriteria: transcodeProvider.sortCriteria,
       transcodeSortAscending: transcodeProvider.sortAscending,

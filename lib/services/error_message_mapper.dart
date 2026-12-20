@@ -75,6 +75,10 @@ class ErrorMessageMapper {
         return l10n.transcodeOutputDirectoryMissing;
       case AppConstants.transcodeSkipBinaryMissing:
         return l10n.transcodeSkipBinaryMissing;
+      case AppConstants.transcodeCustomFfmpegInvalid:
+        return l10n.transcodeCustomFfmpegInvalid;
+      case AppConstants.transcodeCustomFfprobeInvalid:
+        return l10n.transcodeCustomFfprobeInvalid;
     }
 
     if (raw.startsWith('metadataWriteFailed:')) {

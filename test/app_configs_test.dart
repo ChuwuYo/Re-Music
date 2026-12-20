@@ -5,6 +5,37 @@ import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/app_configs.dart';
 
 void main() {
+  group('AppConfigs custom ffmpeg paths', () {
+    test('defaults to null for auto-detection', () {
+      final defaults = AppConfigs.defaults();
+      expect(defaults.ffmpegPath, isNull);
+      expect(defaults.ffprobePath, isNull);
+      expect(AppConfigs.fromJson({}).ffmpegPath, isNull);
+      expect(AppConfigs.fromJson({}).ffprobePath, isNull);
+    });
+
+    test(
+      'trims custom paths, round-trips json, and participates in equality',
+      () {
+        final config = AppConfigs.fromJson({
+          'ffmpegPath': '  C:/tools/ffmpeg.exe  ',
+          'ffprobePath': '   ',
+        });
+        expect(config.ffmpegPath, 'C:/tools/ffmpeg.exe');
+        expect(config.ffprobePath, isNull);
+
+        final restored = AppConfigs.fromJson(config.toJson());
+        expect(restored, config);
+        expect(restored.hashCode, config.hashCode);
+
+        final different = AppConfigs.fromJson({
+          'ffmpegPath': 'D:/tools/ffmpeg.exe',
+        });
+        expect(different == config, isFalse);
+      },
+    );
+  });
+
   group('AppConfigs font family', () {
     test('defaults to built-in font (null)', () {
       expect(AppConfigs.defaults().fontFamily, isNull);

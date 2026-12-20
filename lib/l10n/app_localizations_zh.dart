@@ -520,6 +520,63 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transcodeSkipBinaryMissing => '缺少 FFmpeg 二进制文件';
 
   @override
+  String get transcodeCustomFfmpegInvalid => '自定义的 FFmpeg 路径无效或文件不存在';
+
+  @override
+  String get transcodeCustomFfprobeInvalid => '自定义的 FFprobe 路径无效或文件不存在';
+
+  @override
+  String get transcodeConfigureBinaryPath => '指定路径';
+
+  @override
+  String get transcodeBinaryPathsTitle => 'FFmpeg 与 FFprobe 路径';
+
+  @override
+  String get transcodeBinaryPathsHelp =>
+      '留空时将自动从内置工具目录或系统 PATH 查找。若自定义路径无效会直接报错，不会静默回退到其他版本。';
+
+  @override
+  String get transcodeBinarySourceCustom => '自定义';
+
+  @override
+  String get transcodeBinarySourceBundled => '内置目录';
+
+  @override
+  String get transcodeBinarySourceSystemPath => '系统 PATH';
+
+  @override
+  String get transcodeBinarySourceMissing => '未找到';
+
+  @override
+  String get transcodeBinarySourceInvalid => '路径无效';
+
+  @override
+  String get transcodePickBinaryFolder => '选择文件夹';
+
+  @override
+  String get transcodePickFfmpeg => '选择 ffmpeg';
+
+  @override
+  String get transcodePickFfprobe => '选择 ffprobe';
+
+  @override
+  String get transcodeResetBinaryPaths => '恢复自动检测';
+
+  @override
+  String get transcodeCustomBinaryApplied => '已更新自定义工具路径';
+
+  @override
+  String get transcodeCustomBinaryInvalid => '所选文件不是有效的 FFmpeg/FFprobe 可执行文件';
+
+  @override
+  String get transcodeCustomBinaryNotFoundInFolder =>
+      '该文件夹中未找到 ffmpeg 或 ffprobe 可执行文件';
+
+  @override
+  String get transcodeCustomBinaryIncompleteFolder =>
+      '该文件夹必须同时包含 ffmpeg 和 ffprobe 可执行文件';
+
+  @override
   String get transcodeOpenDownloadPage => '打开 FFmpeg 下载页面';
 
   @override

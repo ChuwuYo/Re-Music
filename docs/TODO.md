@@ -62,7 +62,7 @@
 - [x] 缺少 FFmpeg 时在转码面板提供自动探测、下载引导、打开存放目录及“刷新检查”重检按钮。
 
 ### 2. 自定义 FFmpeg / FFprobe 路径
-- [ ] **允许用户手动指定 FFmpeg 与 FFprobe 的位置**（完整实现，而非仅改一个输入框）：
+- [x] **允许用户手动指定 FFmpeg 与 FFprobe 的位置**（完整实现，而非仅改一个输入框）：
   - **配置与持久化**：在 `AppConfigs` 新增 `ffmpegPath` / `ffprobePath`（可空，空表示自动查找），按 AGENTS.md 流程补齐字段、安全解析（`_parseFoo`）、`defaults()` / `fromJson` / `toJson` / `==` / `hashCode`、`main.dart` 的 `applySettings` 与 `currentConfigsSnapshot()`，并在 `test/app_configs_test.dart` 补测试。
   - **解析优先级**：`FfmpegBinaryService.resolve()` 改为「用户指定路径 > 程序同级与 `tools/ffmpeg/windows/` > `%LOCALAPPDATA%` > 系统 `PATH`」；用户指定的路径无效时明确报错，不静默回退，避免用错版本。同时覆盖仅需 `ffmpeg` 的封面转换回退 `resolveFfmpeg()`。
   - **选择方式**：既可分别选择 `ffmpeg` 与 `ffprobe` 可执行文件，也可选择所在文件夹后自动匹配同目录下的两个文件；提供“恢复自动检测”。
@@ -94,7 +94,7 @@
 
 > 准入条件：候选包维护活跃、许可证兼容，且行为与现有测试完全等价、不增加可感知的产物体积或平台限制；达不到「完美符合」就保留自研，不为替换而替换。
 
-- [ ] **手写 MD5（`lib/services/lyrics/md5_digest.dart`，约 150 行）→ `package:crypto`**：官方包标准实现，与现用途完全等价，优先处理。
+- [x] **手写 MD5（`lib/services/lyrics/md5_digest.dart`，约 150 行）→ `package:crypto`**：官方包标准实现，与现用途完全等价，优先处理。
 - [ ] **元数据读写 → `dart_taglib`（交叉引用「一、1」方案 B）**：该包现为 0.1.x 且要求 Dart ≥3.11（本项目为 `^3.10.8`），等其成熟并满足 SDK 约束后再评估替换 `audiotags` + `audio_metadata_reader` 及手写 MP3/Vorbis 解析器。
 - [ ] **封面 JPEG 压缩 → 评估 `image` 包**：纯 Dart 编解码成熟，但与当前 GDI+ 原生编码在速度、质量参数和体积上有差异，大概率保留原生实现，评估留结论即可。
 - [ ] **重试策略 → 评估 `retry` 包**：需核对现有分类/抖动/超时语义能否等价表达，不能等价则保留 `retry_policy.dart`。

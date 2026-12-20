@@ -20,6 +20,7 @@ dependencies:
   file_picker: ^13.1.0
   window_manager: ^0.5.2
   audiotags: ^1.4.5
+  crypto: ^3.0.7
   http: ^1.6.0
 
 dev_dependencies:

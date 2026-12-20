@@ -1070,6 +1070,114 @@ abstract class AppLocalizations {
   /// **'FFmpeg binaries are missing'**
   String get transcodeSkipBinaryMissing;
 
+  /// No description provided for @transcodeCustomFfmpegInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom FFmpeg path is invalid or missing'**
+  String get transcodeCustomFfmpegInvalid;
+
+  /// No description provided for @transcodeCustomFfprobeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom FFprobe path is invalid or missing'**
+  String get transcodeCustomFfprobeInvalid;
+
+  /// No description provided for @transcodeConfigureBinaryPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure path'**
+  String get transcodeConfigureBinaryPath;
+
+  /// No description provided for @transcodeBinaryPathsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'FFmpeg & FFprobe paths'**
+  String get transcodeBinaryPathsTitle;
+
+  /// No description provided for @transcodeBinaryPathsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave unset to detect automatically from the bundled tools folder or system PATH. Invalid custom paths report an error instead of falling back silently.'**
+  String get transcodeBinaryPathsHelp;
+
+  /// No description provided for @transcodeBinarySourceCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get transcodeBinarySourceCustom;
+
+  /// No description provided for @transcodeBinarySourceBundled.
+  ///
+  /// In en, this message translates to:
+  /// **'Bundled'**
+  String get transcodeBinarySourceBundled;
+
+  /// No description provided for @transcodeBinarySourceSystemPath.
+  ///
+  /// In en, this message translates to:
+  /// **'System PATH'**
+  String get transcodeBinarySourceSystemPath;
+
+  /// No description provided for @transcodeBinarySourceMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Not found'**
+  String get transcodeBinarySourceMissing;
+
+  /// No description provided for @transcodeBinarySourceInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid path'**
+  String get transcodeBinarySourceInvalid;
+
+  /// No description provided for @transcodePickBinaryFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get transcodePickBinaryFolder;
+
+  /// No description provided for @transcodePickFfmpeg.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose ffmpeg'**
+  String get transcodePickFfmpeg;
+
+  /// No description provided for @transcodePickFfprobe.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose ffprobe'**
+  String get transcodePickFfprobe;
+
+  /// No description provided for @transcodeResetBinaryPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to auto-detect'**
+  String get transcodeResetBinaryPaths;
+
+  /// No description provided for @transcodeCustomBinaryApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom binary path updated'**
+  String get transcodeCustomBinaryApplied;
+
+  /// No description provided for @transcodeCustomBinaryInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected file is not a valid FFmpeg/FFprobe executable'**
+  String get transcodeCustomBinaryInvalid;
+
+  /// No description provided for @transcodeCustomBinaryNotFoundInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No ffmpeg or ffprobe executable found in this folder'**
+  String get transcodeCustomBinaryNotFoundInFolder;
+
+  /// No description provided for @transcodeCustomBinaryIncompleteFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder must contain both ffmpeg and ffprobe executables'**
+  String get transcodeCustomBinaryIncompleteFolder;
+
   /// No description provided for @transcodeOpenDownloadPage.
   ///
   /// In en, this message translates to:

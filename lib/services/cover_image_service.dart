@@ -479,6 +479,7 @@ class CoverImageService {
   static Future<CoverImageData?> _inspectOrConvertBytes(
     Uint8List bytes, {
     at.MimeType? fallbackMimeType,
+    String? customFfmpegPath,
   }) async {
     if (bytes.isEmpty) return null;
     if (isWebpBytes(bytes)) {
@@ -487,6 +488,7 @@ class CoverImageService {
           bytes,
           quality: 95,
           maxDimension: 0,
+          customFfmpegPath: customFfmpegPath,
         );
         return converted.cover;
       } on Object {
@@ -496,7 +498,10 @@ class CoverImageService {
     return inspectBytes(bytes, fallbackMimeType: fallbackMimeType);
   }
 
-  static Future<CoverImageData?> readEmbeddedCover(String filePath) async {
+  static Future<CoverImageData?> readEmbeddedCover(
+    String filePath, {
+    String? customFfmpegPath,
+  }) async {
     try {
       final tag = await at.AudioTags.read(filePath);
       final pictures = tag?.pictures
@@ -508,6 +513,7 @@ class CoverImageService {
           final parsed = await _inspectOrConvertBytes(
             pic.bytes,
             fallbackMimeType: pic.mimeType,
+            customFfmpegPath: customFfmpegPath,
           );
           if (parsed == null) continue;
           if (pic.pictureType == at.PictureType.coverFront) {
@@ -526,7 +532,10 @@ class CoverImageService {
       );
       for (final picture in pictures) {
         if (picture.bytes.isEmpty) continue;
-        final parsed = await _inspectOrConvertBytes(picture.bytes);
+        final parsed = await _inspectOrConvertBytes(
+          picture.bytes,
+          customFfmpegPath: customFfmpegPath,
+        );
         if (parsed != null) return parsed;
       }
     } catch (_) {
@@ -535,7 +544,10 @@ class CoverImageService {
     return null;
   }
 
-  static Future<CoverImageData> loadCoverFromFile(String imagePath) async {
+  static Future<CoverImageData> loadCoverFromFile(
+    String imagePath, {
+    String? customFfmpegPath,
+  }) async {
     final file = File(imagePath);
     if (!await file.exists()) {
       throw FileSystemException('Cover image does not exist', imagePath);
@@ -546,7 +558,12 @@ class CoverImageService {
     }
     final bytes = await file.readAsBytes();
     if (isWebpBytes(bytes)) {
-      final result = await compressToJpeg(bytes, quality: 95, maxDimension: 0);
+      final result = await compressToJpeg(
+        bytes,
+        quality: 95,
+        maxDimension: 0,
+        customFfmpegPath: customFfmpegPath,
+      );
       return result.cover;
     }
     final cover = inspectBytes(bytes);
@@ -561,6 +578,7 @@ class CoverImageService {
     int quality = AppConstants.defaultCoverCompressionQuality,
     int maxDimension = AppConstants.defaultCoverCompressionMaxDimension,
     FfmpegBinaryService ffmpegBinaryService = const FfmpegBinaryService(),
+    String? customFfmpegPath,
   }) async {
     if (sourceBytes.isEmpty) {
       throw const FormatException('Empty cover image');
@@ -574,6 +592,7 @@ class CoverImageService {
         effectiveQuality,
         effectiveMaxDim,
         ffmpegBinaryService,
+        customFfmpegPath,
       ),
     );
     final cover = inspectBytes(outBytes, fallbackMimeType: at.MimeType.jpeg);
@@ -718,6 +737,7 @@ Uint8List _encodeJpeg(
   int quality,
   int maxDim,
   FfmpegBinaryService ffmpegBinaryService,
+  String? customFfmpegPath,
 ) {
   if (Platform.isWindows && !CoverImageService.isWebpBytes(source)) {
     try {
@@ -727,7 +747,9 @@ Uint8List _encodeJpeg(
       // Fall through to FFmpeg when GDI+ cannot handle the source.
     }
   }
-  final ffmpegPath = ffmpegBinaryService.resolveFfmpeg();
+  final ffmpegPath = ffmpegBinaryService.resolveFfmpeg(
+    customFfmpegPath: customFfmpegPath,
+  );
   if (ffmpegPath == null) {
     throw StateError('Unable to compress cover image');
   }

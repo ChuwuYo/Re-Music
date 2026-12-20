@@ -35,6 +35,21 @@ class FileService {
     return uri.scheme == 'file' ? uri.toFilePath() : uri.path;
   }
 
+  /// Opens a native file picker for selecting an executable binary.
+  static Future<String?> pickExecutableFile({
+    String? dialogTitle,
+    String? initialDirectory,
+  }) async {
+    final file = await FilePicker.pickFile(
+      dialogTitle: dialogTitle,
+      initialDirectory: initialDirectory,
+      type: Platform.isWindows ? FileType.custom : FileType.any,
+      allowedExtensions: Platform.isWindows ? const ['exe'] : null,
+    );
+    final path = file?.path;
+    return (path != null && path.isNotEmpty) ? path : null;
+  }
+
   /// Opens a native file picker for selecting a single cover image.
   static Future<String?> pickImageFile({
     String? dialogTitle,

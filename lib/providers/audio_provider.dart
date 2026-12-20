@@ -20,6 +20,7 @@ class AudioProvider extends ChangeNotifier {
     FileTaskCoordinator? coordinator,
     MetadataRepository? metadataRepository,
     Future<at.Tag?> Function(String path)? readExistingTag,
+    String? Function()? customFfmpegPathResolver,
     @visibleForTesting Future<List<String>> Function()? pickFiles,
     @visibleForTesting Future<String?> Function()? pickDirectory,
     @visibleForTesting
@@ -28,6 +29,7 @@ class AudioProvider extends ChangeNotifier {
        _metadataRepository = metadataRepository,
        _ownsMetadataRepository = metadataRepository == null,
        _readExistingTag = readExistingTag ?? MetadataService.readTagForWrite,
+       _customFfmpegPathResolver = customFfmpegPathResolver,
        _pickFiles = pickFiles ?? FileService.pickFiles,
        _pickDirectory = pickDirectory ?? FileService.pickDirectory,
        _scanDirectory = scanDirectory ?? FileService.scanDirectory {
@@ -55,6 +57,7 @@ class AudioProvider extends ChangeNotifier {
   MetadataRepository? _metadataRepository;
   final bool _ownsMetadataRepository;
   final Future<at.Tag?> Function(String path) _readExistingTag;
+  final String? Function()? _customFfmpegPathResolver;
 
   MetadataRepository get _onlineMetadataRepository =>
       _metadataRepository ??= MetadataRepository();
@@ -301,7 +304,10 @@ class AudioProvider extends ChangeNotifier {
   }
 
   Future<CoverImageData?> loadEmbeddedCover(AudioFile file) {
-    return CoverImageService.readEmbeddedCover(file.path);
+    return CoverImageService.readEmbeddedCover(
+      file.path,
+      customFfmpegPath: _customFfmpegPathResolver?.call(),
+    );
   }
 
   Future<SidecarCoverInfo?> loadSidecarCover(AudioFile file) {
@@ -380,7 +386,10 @@ class AudioProvider extends ChangeNotifier {
   Future<CoverImageData?> pickReplacementCover({String? dialogTitle}) async {
     final path = await FileService.pickImageFile(dialogTitle: dialogTitle);
     if (path == null) return null;
-    return CoverImageService.loadCoverFromFile(path);
+    return CoverImageService.loadCoverFromFile(
+      path,
+      customFfmpegPath: _customFfmpegPathResolver?.call(),
+    );
   }
 
   Future<CoverCompressionResult> compressCover(
@@ -392,6 +401,7 @@ class AudioProvider extends ChangeNotifier {
       cover.bytes,
       quality: quality ?? _coverCompressionQuality,
       maxDimension: maxDimension ?? _coverCompressionMaxDimension,
+      customFfmpegPath: _customFfmpegPathResolver?.call(),
     );
   }
 

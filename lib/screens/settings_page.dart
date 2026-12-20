@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../constants.dart';
 import '../l10n/app_localizations.dart';
+import '../providers/navigation_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/common/category_tab_bar.dart';
 import '../widgets/common/selectable_card.dart';
@@ -26,9 +27,38 @@ class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _delimiterDraftController =
       TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  NavigationController? _navigationController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = context.read<NavigationController>();
+    if (_navigationController != controller) {
+      _navigationController?.removeListener(_handleNavigationChange);
+      _navigationController = controller;
+      _navigationController!.addListener(_handleNavigationChange);
+    }
+    _applyRequestedCategory(notify: false);
+  }
+
+  void _handleNavigationChange() {
+    if (!mounted) return;
+    _applyRequestedCategory(notify: true);
+  }
+
+  void _applyRequestedCategory({required bool notify}) {
+    final requested = _navigationController?.consumeRequestedSettingsCategory();
+    if (requested == null || requested == _selectedCategory) return;
+    if (notify) {
+      _selectCategory(requested);
+    } else {
+      _selectedCategory = requested;
+    }
+  }
 
   @override
   void dispose() {
+    _navigationController?.removeListener(_handleNavigationChange);
     _delimiterDraftController.dispose();
     _scrollController.dispose();
     super.dispose();

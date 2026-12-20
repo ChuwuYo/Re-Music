@@ -86,17 +86,25 @@ class _MissingBinaryService extends FfmpegBinaryService {
   const _MissingBinaryService();
 
   @override
-  FfmpegBinaryPaths? resolve() => null;
+  FfmpegBinaryResolution resolveDetailed({
+    String? customFfmpegPath,
+    String? customFfprobePath,
+  }) => const FfmpegBinaryResolution.error(FfmpegBinaryErrorKind.missing);
 }
 
 class _ToggleBinaryService extends FfmpegBinaryService {
   bool available = false;
 
   @override
-  FfmpegBinaryPaths? resolve() => available
-      ? const FfmpegBinaryPaths(
-          ffmpegPath: 'ffmpeg.exe',
-          ffprobePath: 'ffprobe.exe',
+  FfmpegBinaryResolution resolveDetailed({
+    String? customFfmpegPath,
+    String? customFfprobePath,
+  }) => available
+      ? const FfmpegBinaryResolution.found(
+          FfmpegBinaryPaths(
+            ffmpegPath: 'ffmpeg.exe',
+            ffprobePath: 'ffprobe.exe',
+          ),
         )
-      : null;
+      : const FfmpegBinaryResolution.error(FfmpegBinaryErrorKind.missing);
 }
