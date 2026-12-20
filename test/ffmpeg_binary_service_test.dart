@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -100,4 +102,70 @@ void main() {
       'ffprobe',
     );
   });
+
+  group('validateBinary', () {
+    test('accepts matching tool output including malformed UTF-8', () async {
+      final ok = await service.validateBinary(
+        fakeFfmpeg.path,
+        expectedTool: 'ffmpeg',
+        startProcess: (_, _) async => _FakeProcess(
+          exitCode: 0,
+          stdoutBytes: [0xff, 0xfe, ...utf8.encode('ffmpeg version 7.1')],
+        ),
+      );
+      expect(ok, isTrue);
+    });
+
+    test('rejects wrong tool name and non-zero exit code', () async {
+      final wrongTool = await service.validateBinary(
+        fakeFfmpeg.path,
+        expectedTool: 'ffmpeg',
+        startProcess: (_, _) async => _FakeProcess(
+          exitCode: 0,
+          stdoutBytes: utf8.encode('ffprobe version 7.1'),
+        ),
+      );
+      final nonZero = await service.validateBinary(
+        fakeFfmpeg.path,
+        expectedTool: 'ffmpeg',
+        startProcess: (_, _) async => _FakeProcess(
+          exitCode: 1,
+          stdoutBytes: utf8.encode('ffmpeg version 7.1'),
+        ),
+      );
+      expect(wrongTool, isFalse);
+      expect(nonZero, isFalse);
+    });
+  });
+}
+
+class _FakeProcess implements Process {
+  _FakeProcess({required int exitCode, required List<int> stdoutBytes})
+    : _exitCode = Future.value(exitCode),
+      _stdout = Stream.fromIterable([stdoutBytes]),
+      _stderr = const Stream.empty(),
+      _stdin = IOSink(StreamController<List<int>>().sink);
+
+  final Future<int> _exitCode;
+  final Stream<List<int>> _stdout;
+  final Stream<List<int>> _stderr;
+  final IOSink _stdin;
+
+  @override
+  Future<int> get exitCode => _exitCode;
+
+  @override
+  Stream<List<int>> get stdout => _stdout;
+
+  @override
+  Stream<List<int>> get stderr => _stderr;
+
+  @override
+  IOSink get stdin => _stdin;
+
+  @override
+  int get pid => 0;
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) => true;
 }

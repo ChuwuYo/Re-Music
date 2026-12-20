@@ -5,6 +5,8 @@ import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/transcode_provider.dart';
+import '../../services/error_message_mapper.dart';
+import '../../services/ffmpeg_binary_service.dart';
 import '../common/app_dropdown_menu.dart';
 import '../common/control_panel_card.dart';
 import '../common/file_import_buttons.dart';
@@ -74,14 +76,12 @@ class TranscodeControlPanel extends StatelessWidget {
     void handleRefreshBinaryStatus() {
       context.read<TranscodeProvider>().refreshBinaryStatus();
       if (!context.mounted) return;
-      final error = context.read<TranscodeProvider>().binaryError;
-      final message = switch (error) {
+      final errorKind = context.read<TranscodeProvider>().binaryErrorKind;
+      final message = switch (errorKind) {
         null => l10n.transcodeRefreshBinarySuccess,
-        AppConstants.transcodeCustomFfmpegInvalid =>
-          l10n.transcodeCustomFfmpegInvalid,
-        AppConstants.transcodeCustomFfprobeInvalid =>
-          l10n.transcodeCustomFfprobeInvalid,
-        _ => l10n.transcodeRefreshBinaryStillMissing,
+        FfmpegBinaryErrorKind.missing =>
+          l10n.transcodeRefreshBinaryStillMissing,
+        _ => ErrorMessageMapper.formatBinaryError(l10n, errorKind),
       };
       BragiMintSnackBar.showFloating(
         context,
@@ -510,15 +510,6 @@ class TranscodeControlPanel extends StatelessWidget {
     );
   }
 
-  String _localizedBinaryMessage(AppLocalizations l10n, String message) {
-    return switch (message) {
-      AppConstants.transcodeSkipBinaryMissing =>
-        l10n.transcodeSkipBinaryMissing,
-      AppConstants.transcodeCustomFfmpegInvalid =>
-        l10n.transcodeCustomFfmpegInvalid,
-      AppConstants.transcodeCustomFfprobeInvalid =>
-        l10n.transcodeCustomFfprobeInvalid,
-      _ => message,
-    };
-  }
+  String _localizedBinaryMessage(AppLocalizations l10n, String message) =>
+      ErrorMessageMapper.formatBinaryErrorKey(l10n, message) ?? message;
 }

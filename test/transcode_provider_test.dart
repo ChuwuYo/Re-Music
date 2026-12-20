@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/providers/transcode_provider.dart';
@@ -54,6 +56,8 @@ class _ValidatingBinaryService extends FfmpegBinaryService {
   Future<bool> validateBinary(
     String path, {
     required String expectedTool,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
   }) async => valid;
 
   @override
@@ -182,6 +186,30 @@ void main() {
       expect(result, CustomBinaryPickResult.incompleteFolder);
       expect(provider.customFfmpegPath, isNull);
       expect(provider.customFfprobePath, isNull);
+    });
+
+    test('sets custom ffprobe path and handles empty folder', () async {
+      final ffprobeProvider = TranscodeProvider(
+        binaryService: const _ValidatingBinaryService(valid: true),
+        pickExecutableFile: () async => 'C:/ff/ffprobe.exe',
+      );
+      addTearDown(ffprobeProvider.dispose);
+
+      final picked = await ffprobeProvider.pickAndSetCustomFfprobe();
+      expect(picked, CustomBinaryPickResult.applied);
+      expect(ffprobeProvider.customFfprobePath, 'C:/ff/ffprobe.exe');
+
+      final emptyFolderProvider = TranscodeProvider(
+        binaryService: const _ValidatingBinaryService(
+          folderMatch: (ffmpegPath: null, ffprobePath: null),
+        ),
+        pickDirectory: () async => 'C:/empty',
+      );
+      addTearDown(emptyFolderProvider.dispose);
+
+      final folderResult = await emptyFolderProvider
+          .pickAndSetCustomBinaryFolder();
+      expect(folderResult, CustomBinaryPickResult.notFoundInFolder);
     });
   });
 }

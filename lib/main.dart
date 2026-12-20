@@ -28,7 +28,11 @@ void main() async {
   final configsStore = AppConfigsStore();
   final sharedHttpClient = http.Client();
   final fileTaskCoordinator = FileTaskCoordinator();
-  final transcodeProvider = TranscodeProvider(coordinator: fileTaskCoordinator);
+  final customFfmpegPath = ValueNotifier<String?>(null);
+  final transcodeProvider = TranscodeProvider(
+    coordinator: fileTaskCoordinator,
+    customFfmpegPathNotifier: customFfmpegPath,
+  );
   final audioProvider = AudioProvider(
     coordinator: fileTaskCoordinator,
     metadataRepository: MetadataRepository.production(
@@ -37,10 +41,10 @@ void main() async {
         bytes,
         quality: 95,
         maxDimension: 0,
-        customFfmpegPath: transcodeProvider.customFfmpegPath,
+        customFfmpegPath: customFfmpegPath.value,
       ),
     ),
-    customFfmpegPathResolver: () => transcodeProvider.customFfmpegPath,
+    customFfmpegPathResolver: () => customFfmpegPath.value,
   );
   final lyricsProvider = LyricsProvider(
     coordinator: fileTaskCoordinator,

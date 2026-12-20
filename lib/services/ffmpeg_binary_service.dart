@@ -203,29 +203,53 @@ class FfmpegBinaryService {
   Future<bool> validateBinary(
     String path, {
     required String expectedTool,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
   }) async {
     final normalized = _normalizePath(path);
     if (normalized == null || !_isExistingFile(normalized)) {
       return false;
     }
     Process? process;
+    Future<int>? exitCodeFuture;
+    Future<String>? stdoutFuture;
+    Future<void>? stderrFuture;
     try {
-      process = await Process.start(normalized, ['-version']);
-      final stdoutFuture = process.stdout.transform(utf8.decoder).join();
-      final stderrFuture = process.stderr.drain<void>();
-      final exitCode = await process.exitCode.timeout(
-        AppConstants.ffmpegValidationTimeout,
-      );
-      final stdout = (await stdoutFuture.timeout(
-        AppConstants.ffmpegValidationTimeout,
-      )).toLowerCase();
-      await stderrFuture.timeout(AppConstants.ffmpegValidationTimeout);
+      process = await (startProcess ?? Process.start)(normalized, ['-version']);
+      try {
+        process.stdin.close().ignore();
+      } on Object {
+        // Best-effort close so binaries waiting on stdin do not hang.
+      }
+      exitCodeFuture = process.exitCode;
+      stdoutFuture = const Utf8Decoder(
+        allowMalformed: true,
+      ).bind(process.stdout).join();
+      stderrFuture = process.stderr.drain<void>();
+
+      final results = await Future.wait<Object?>([
+        exitCodeFuture,
+        stdoutFuture,
+        stderrFuture,
+      ]).timeout(AppConstants.ffmpegValidationTimeout);
+
+      final exitCode = results[0] as int;
+      final stdout = (results[1] as String).toLowerCase();
       if (exitCode != 0) {
         return false;
       }
       return stdout.contains('${expectedTool.toLowerCase()} version');
     } on TimeoutException {
-      process?.kill();
+      stdoutFuture?.ignore();
+      stderrFuture?.ignore();
+      if (process != null) {
+        process.kill();
+        try {
+          await exitCodeFuture?.timeout(const Duration(milliseconds: 500));
+        } on Object {
+          // Process may already be terminating.
+        }
+      }
       return false;
     } on ProcessException {
       return false;

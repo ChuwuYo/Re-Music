@@ -87,7 +87,12 @@
 ### 1. 拆分超长 UI 与状态类
 
 - [ ] **拆分 `lib/widgets/metadata/metadata_search_dialog.dart`（单文件约 1,100 行）**：当前由单个 `State` 类同时承担候选列表、字段勾选、封面加载与保存提交，任何一处调整都要通读全文件。按职责拆为候选面板、字段表单、封面预览与提交控制器等子组件，弹窗本身只保留装配与生命周期管理。
+- [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（约 30 KB）**：抽取独立 Controller/ViewModel 承载编辑与预览逻辑，UI 保持无状态子组件装配。
 - [ ] **拆分 `lib/providers/lyrics_provider.dart`（约 1,250 行、40+ 方法）**：批量抓取、单曲预览/保存、本地歌词状态混在同一 provider 中。优先将批量任务编排与本地 IO 状态抽为独立服务/控制器，provider 只保留对外状态与命令入口，避免后续新增源或流程继续堆叠。
+- [ ] **拆分 `lib/providers/audio_provider.dart` 与 `lib/providers/transcode_provider.dart`**：与 `lyrics_provider.dart` 一致，按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()` 刷出挂起协调器事件。
+- [ ] **拆分单体配置模型 `lib/models/app_configs.dart`**：按领域拆为 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig`，评估引入 `freezed` + `json_serializable`（保留安全解析）并增加 `schemaVersion` 迁移管线。
+- [ ] **拆分 `lib/services/file_task_coordinator.dart`**：将当前职责解耦为纯 `FileLockManager`、强类型 `Stream<WorkspaceEvent>` 事件总线与 `SharedWorkspacePreferences`。
+- [ ] **拆分 `lib/constants.dart`**：分离 UI Design Tokens、平台判断与各领域业务常量；对外错误状态尽量直接传递强类型枚举而非字符串常量。
 - [ ] **新代码约束**：新增弹窗/页面时按区块拆分子组件，单个 `State` 类超过约 400 行即评估拆分；新增业务编排优先落到 `services/`，不在 provider 中继续追加独立流程。
 
 ### 2. 评估以现成包替换自研实现
@@ -99,3 +104,29 @@
 - [ ] **封面 JPEG 压缩 → 评估 `image` 包**：纯 Dart 编解码成熟，但与当前 GDI+ 原生编码在速度、质量参数和体积上有差异，大概率保留原生实现，评估留结论即可。
 - [ ] **重试策略 → 评估 `retry` 包**：需核对现有分类/抖动/超时语义能否等价表达，不能等价则保留 `retry_policy.dart`。
 - 歌词解析/格式化、QRC/KRC/LRCX 解密、匹配评分、艺术家拆分：均为本项目领域格式与算法，pub.dev 现有包（`lrc_parser` 0.0.1、`lyric_xx` 仅 LRC、`flutter_lyric` 面向播放 UI）覆盖不了 TTML 逐字/背景声部、增强 LRC、多轨合并与导出矩阵，保留自研，随上游成熟度后续复评。
+
+---
+
+## 六、 可靠性、安全与工程质量 (Reliability, UX & Engineering)
+
+> 以下条目来源于全局架构审查，与近期单点功能开发解耦，按 P0 → P1 → P2 逐步推进。
+
+### 1. 可靠性与安全（P0）
+- [ ] **默认开启 `MetadataRepository` SSRF DNS 校验**：默认构造器在传入共享 `http.Client` 时应始终启用 `InternetAddress.lookup`，仅允许测试通过显式具名参数（如 `allowUncheckedDns = false`）关闭；同步评估代理场景与 DNS Rebinding TOCTOU 防护。
+- [ ] **子进程超时与强杀升级**：为 `ProbeService._defaultRunner` 与 `TranscodeTaskQueue` 增加壁钟/无输出超时，并封装统一的 `terminateProcess`（SIGTERM → 等待 2–3 秒 → SIGKILL → 等待退出后再释放文件锁与清理临时文件）。
+- [ ] **`FfmpegBinaryService` 路径解析异步化**：消除 `refreshBinaryStatus()` 同步链路上的 `FileSystemEntity.typeSync` 与无超时 `Process.runSync('where'|'which')`，避免网络盘或杀软扫描阻塞 Flutter UI 线程；持久化自定义路径启动加载后补充异步可执行性校验。
+- [ ] **并发重命名后事件与索引一致性**：修复 `LyricsProvider._processSingleItem` / `_transferSingleItem` 在 `await` 后使用旧 `filePath` 查找 `_indexOfPath` 的问题（改为 `_resolveTrackedPath`）；补齐 `AudioProvider` 在 `addFiles` / `renameAll` / `pickAndScanDirectory` `finally` 块中的 `_flushPendingCoordinatorEvents()`，并将 `_ingestPaths` 等路径统一改为 `_safeNotifyListeners()`。
+
+### 2. 原子 I/O 与服务一致性（P1）
+- [ ] **`FileService.replaceFileAtomically` 真正原子替换**：POSIX 平台单步 `rename(temp, target)`；Windows 平台通过 Win32 FFI 调用 `MoveFileExW`（`MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`）或 `ReplaceFileW`，并在启动时扫描残留 `.bak` 提供恢复提示。
+- [ ] **`LyricsIoService` 双载体 `both` 模式部分失败恢复**：写入内嵌标签成功但侧车文件替换失败时，尽力回滚旧内嵌文本或在 UI 提供一键重试侧车写入。
+- [ ] **`TranscodeTaskQueue` 锁内重算冲突后缀**：避免在获取文件锁之前计算输出 `plan` 导致的并发同名文件冲突。
+- [ ] **`RetryPolicy` 加入 ±20% 随机抖动（Jitter）**：削弱多源并发扇出时的同步重试波峰。
+- [ ] **结构化分级日志**：逐步替换 `CoverImageService`、`MetadataService` 等处的静默 `catch (_)`，便于定位 GDI+/WebP/解析异常。
+
+### 3. 表现层性能、无障碍与工程化（P2）
+- [ ] **精准状态订阅**：将 `TranscodeSettings`、`TranscodeControlPanel`、`TranscodeItemCard`、`LeftSidebar` 等由整块 `context.watch` 逐步改为 `context.select` 或 `Selector`（高频进度可独立 `ValueNotifier`），减少批量转码期间的无关重建。
+- [ ] **导航目标状态多消费者安全**：将 `NavigationController.navigateToSettings` 从单消费者 `consumeRequestedSettingsCategory()` 演进为带目标分类的路由状态或独立事件流。
+- [ ] **桌面端快捷键与无障碍语义**：补充 `Ctrl+Enter` 应用、`Esc` 关闭、`F5` 刷新、候选列表方向键切换，以及纯图标按钮的 `Semantics` 标签。
+- [ ] **测试目录按 `lib/` 镜像重组**：拆分平铺在 `test/` 根目录的测试文件（`models/`、`services/`、`providers/`、`widgets/`），将 `step2/3/4_ux_fixes_test.dart` 归并到对应功能测试。
+- [ ] **CI 与跨平台工程细节**：为 `.github/workflows/reuse_ffmpeg.yml` 的 `gh api repos/.../releases` 补齐 `--paginate`；后续接入 macOS/Linux CI 以验证非 Windows 分支；在 README 显著说明 `Re-Music` / `BragiMint` / `package:bragimint` 的命名历史。

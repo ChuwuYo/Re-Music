@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/transcode_provider.dart';
+import '../../services/error_message_mapper.dart';
 import '../../services/ffmpeg_binary_service.dart';
 import '../common/bragimint_snack_bar.dart';
 import '../common/setting_item_header.dart';
@@ -45,14 +46,12 @@ class TranscodeSettings extends StatelessWidget {
 
     void handleRefresh() {
       readProvider.refreshBinaryStatus();
-      final error = readProvider.binaryError;
-      final message = switch (error) {
+      final errorKind = readProvider.binaryErrorKind;
+      final message = switch (errorKind) {
         null => l10n.transcodeRefreshBinarySuccess,
-        AppConstants.transcodeCustomFfmpegInvalid =>
-          l10n.transcodeCustomFfmpegInvalid,
-        AppConstants.transcodeCustomFfprobeInvalid =>
-          l10n.transcodeCustomFfprobeInvalid,
-        _ => l10n.transcodeRefreshBinaryStillMissing,
+        FfmpegBinaryErrorKind.missing =>
+          l10n.transcodeRefreshBinaryStillMissing,
+        _ => ErrorMessageMapper.formatBinaryError(l10n, errorKind),
       };
       BragiMintSnackBar.showFloating(
         context,

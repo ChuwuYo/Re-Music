@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../constants.dart';
 import '../l10n/app_localizations.dart';
+import 'ffmpeg_binary_service.dart';
 
 /// Converts internal errors and structured keys into safe localized UI text.
 class ErrorMessageMapper {
@@ -20,6 +21,29 @@ class ErrorMessageMapper {
     for (final match in _errnoPattern.allMatches(lower))
       ?int.tryParse(match.group(1)!),
   };
+
+  static String formatBinaryError(
+    AppLocalizations l10n,
+    FfmpegBinaryErrorKind kind,
+  ) => switch (kind) {
+    FfmpegBinaryErrorKind.missing => l10n.transcodeSkipBinaryMissing,
+    FfmpegBinaryErrorKind.customFfmpegInvalid =>
+      l10n.transcodeCustomFfmpegInvalid,
+    FfmpegBinaryErrorKind.customFfprobeInvalid =>
+      l10n.transcodeCustomFfprobeInvalid,
+  };
+
+  static String? formatBinaryErrorKey(AppLocalizations l10n, String? key) =>
+      switch (key) {
+        null => null,
+        AppConstants.transcodeSkipBinaryMissing =>
+          l10n.transcodeSkipBinaryMissing,
+        AppConstants.transcodeCustomFfmpegInvalid =>
+          l10n.transcodeCustomFfmpegInvalid,
+        AppConstants.transcodeCustomFfprobeInvalid =>
+          l10n.transcodeCustomFfprobeInvalid,
+        _ => key,
+      };
 
   static String format(Object error, AppLocalizations l10n) {
     if (error is PathAccessException) return l10n.errorPermissionDenied;
