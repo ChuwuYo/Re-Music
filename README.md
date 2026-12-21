@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ChuwuYo/Re-Music/releases/latest"><img src="https://img.shields.io/github/v/release/ChuwuYo/Re-Music" alt="Latest release"></a>
+  <a href="https://github.com/ChuwuYo/BragiMint/releases/latest"><img src="https://img.shields.io/github/v/release/ChuwuYo/BragiMint" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/Platform-Windows-blue" alt="Platform: Windows">
   <img src="https://img.shields.io/badge/Flutter-%3E%3D3.38.6-blue" alt="Flutter &gt;= 3.38.6">
@@ -51,7 +51,7 @@
 
 ## Download & Use
 
-Download the latest portable build from [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest), unzip it, and run `bragimint.exe`. No installer required.
+Download the latest portable build from [GitHub Releases](https://github.com/ChuwuYo/BragiMint/releases/latest), unzip it, and run `bragimint.exe`. No installer required.
 
 Transcoding needs `ffmpeg.exe` and `ffprobe.exe`. If both `ffmpeg.exe` and `ffprobe.exe` are already on your `PATH`, nothing else is required. Otherwise the transcoding page tells you what is missing and links to the download page and the folder to put the two files in.
 
@@ -60,8 +60,8 @@ Transcoding needs `ffmpeg.exe` and `ffprobe.exe`. If both `ffmpeg.exe` and `ffpr
 Requires Flutter ≥3.38.6 and the Visual Studio C++ tools (Windows desktop).
 
 ```bash
-git clone https://github.com/ChuwuYo/Re-Music.git
-cd Re-Music
+git clone https://github.com/ChuwuYo/BragiMint.git
+cd BragiMint
 flutter pub get
 flutter run -d windows
 ```

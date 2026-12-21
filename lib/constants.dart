@@ -71,7 +71,7 @@ class AppConstants {
   static const double lyricMinTitleMatchScore = 0.30;
   static const double lyricHighConfidenceMatchScore = 0.85;
   static const String lrclibUserAgent =
-      '$appName/$appVersion (https://github.com/ChuwuYo/Re-Music)';
+      '$appName/$appVersion (https://github.com/ChuwuYo/BragiMint)';
   static const String kuwoDecryptKey = 'yeelion';
   static const String kuwoSearchEndpoint = 'https://search.kuwo.cn/r.s';
   static const String kuwoNewLyricEndpoint =
@@ -186,7 +186,7 @@ class AppConstants {
   static const String coverArtArchiveReleaseGroupBaseUrl =
       'https://coverartarchive.org/release-group/';
   static const String musicBrainzUserAgent =
-      '$appName/$appVersion (https://github.com/ChuwuYo/Re-Music)';
+      '$appName/$appVersion (https://github.com/ChuwuYo/BragiMint)';
   static const Duration musicBrainzMinRequestInterval = Duration(
     milliseconds: 1100,
   );

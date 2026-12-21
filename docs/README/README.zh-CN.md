@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ChuwuYo/Re-Music/releases/latest"><img src="https://img.shields.io/github/v/release/ChuwuYo/Re-Music" alt="最新版本"></a>
+  <a href="https://github.com/ChuwuYo/BragiMint/releases/latest"><img src="https://img.shields.io/github/v/release/ChuwuYo/BragiMint" alt="最新版本"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="许可证：MIT"></a>
   <img src="https://img.shields.io/badge/Platform-Windows-blue" alt="平台：Windows">
   <img src="https://img.shields.io/badge/Flutter-%3E%3D3.38.6-blue" alt="Flutter &gt;= 3.38.6">
@@ -51,7 +51,7 @@
 
 ## 下载与使用
 
-从 [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest) 下载最新便携版，解压后运行 `bragimint.exe` 即可，无需安装。
+从 [GitHub Releases](https://github.com/ChuwuYo/BragiMint/releases/latest) 下载最新便携版，解压后运行 `bragimint.exe` 即可，无需安装。
 
 转码需要 `ffmpeg.exe` 与 `ffprobe.exe`。如果 `ffmpeg.exe` 与 `ffprobe.exe` 均已在系统 `PATH` 中，无需任何额外操作；否则转码页面会提示缺少的文件，并提供下载页面和存放文件夹的入口。
 
@@ -60,8 +60,8 @@
 需要 Flutter ≥3.38.6 与 Visual Studio C++ 工具（Windows 桌面）。
 
 ```bash
-git clone https://github.com/ChuwuYo/Re-Music.git
-cd Re-Music
+git clone https://github.com/ChuwuYo/BragiMint.git
+cd BragiMint
 flutter pub get
 flutter run -d windows
 ```
