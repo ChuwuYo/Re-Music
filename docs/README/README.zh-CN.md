@@ -51,7 +51,7 @@
 
 ## 下载与使用
 
-从 [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest) 下载最新便携版，解压后运行`bragimint.exe` 即可，无需安装。
+从 [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest) 下载最新便携版，解压后运行 `bragimint.exe` 即可，无需安装。
 
 转码需要 `ffmpeg.exe` 与 `ffprobe.exe`。如果 `ffmpeg.exe` 与 `ffprobe.exe` 均已在系统 `PATH` 中，无需任何额外操作；否则转码页面会提示缺少的文件，并提供下载页面和存放文件夹的入口。
 

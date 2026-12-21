@@ -1160,13 +1160,6 @@ class AudioProvider extends ChangeNotifier {
           ], () => FileService.renameFile(file.path, newName));
           if (!success) occupied.remove(targetKey);
         }
-        if (_disposed) {
-          return (
-            renamed: successCount,
-            failed: filesToRename.length - successCount,
-          );
-        }
-
         if (success) {
           successCount++;
           renamed.add(file);
@@ -1176,6 +1169,12 @@ class AudioProvider extends ChangeNotifier {
         } else {
           file.status = ProcessingStatus.error;
           file.errorMessage = 'renameFailed';
+        }
+        if (_disposed) {
+          return (
+            renamed: successCount,
+            failed: filesToRename.length - successCount,
+          );
         }
         _progress = (i + 1) / filesToRename.length;
 

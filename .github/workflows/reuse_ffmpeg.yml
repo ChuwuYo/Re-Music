@@ -77,9 +77,9 @@ jobs:
         id: previous
         if: steps.current.outputs.skip != 'true'
         run: |
-          PREV_ID=$(gh api --paginate "repos/${{ github.repository }}/releases" \
-            --jq ".[] | select(.id != ${{ steps.current.outputs.release_id }} and (.assets[]?.name == \"ffmpeg.zip\")) | .id" \
-            | head -n1)
+          PREV_ID=$(gh api --paginate --slurp "repos/${{ github.repository }}/releases" \
+            | jq -r --argjson cur "${{ steps.current.outputs.release_id }}" \
+              'first(.[][] | select(.id != $cur and (.assets[]?.name == "ffmpeg.zip")) | .id) // empty')
           if [ -z "$PREV_ID" ]; then
             echo "No previous release with ffmpeg.zip found. Skipping."
             echo "found=false" >> $GITHUB_OUTPUT
