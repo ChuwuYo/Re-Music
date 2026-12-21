@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
+            VALUE "CompanyName", "ChuwuYo" "\0"
             VALUE "FileDescription", "BragiMint" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "bragimint" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 ChuwuYo. All rights reserved." "\0"
             VALUE "OriginalFilename", "bragimint.exe" "\0"
             VALUE "ProductName", "BragiMint" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

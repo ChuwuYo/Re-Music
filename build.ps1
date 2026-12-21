@@ -132,6 +132,7 @@ Write-Host "Running flutter build windows --release..." -ForegroundColor Cyan
 # Record the start time
 $startTime = Get-Date
 $exitCode = 1
+$buildSucceeded = $false
 
 try {
     flutter build windows --release
@@ -139,6 +140,7 @@ try {
         $exitCode = $LASTEXITCODE
         throw "flutter build windows --release failed with exit code $LASTEXITCODE"
     }
+    $buildSucceeded = $true
 
     $endTime = Get-Date
     $duration = $endTime - $startTime
@@ -169,6 +171,10 @@ try {
     }
 } catch {
     Write-Host "`n[ERROR] $($_.Exception.Message)" -ForegroundColor Red
-    Restore-VersionFiles
+    if (-not $buildSucceeded) {
+        Restore-VersionFiles
+    } else {
+        Write-Host "[WARN] Build already succeeded; keeping updated version files." -ForegroundColor Yellow
+    }
     exit $exitCode
 }

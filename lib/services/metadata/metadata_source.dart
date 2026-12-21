@@ -231,8 +231,6 @@ enum CoverFetchStatus { loaded, notFound, failed }
 /// from transient transport/decode failures that merit a retry button.
 @immutable
 class CoverFetchResult {
-  const CoverFetchResult({required this.status, this.cover});
-
   const CoverFetchResult.loaded(CoverImageData this.cover)
     : status = CoverFetchStatus.loaded;
 

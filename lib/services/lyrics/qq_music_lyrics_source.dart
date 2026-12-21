@@ -242,9 +242,14 @@ class QqMusicLyricsSource extends LyricsSource {
       );
     }
 
-    final decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
-    );
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(
+        utf8.decode(response.bodyBytes, allowMalformed: true),
+      );
+    } on FormatException {
+      return const [];
+    }
     if (decoded is! Map<String, dynamic>) return const [];
     final data = decoded['data'];
     if (data is! Map<String, dynamic>) return const [];

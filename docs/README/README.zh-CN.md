@@ -51,9 +51,10 @@
 
 ## 下载与使用
 
-从 [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest) 下载最新便携版，解压后运行 ragimint.exe 即可，无需安装。
+从 [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest) 下载最新便携版，解压后运行`bragimint.exe` 即可，无需安装。
 
-转码需要 fmpeg.exe 与 fprobe.exe。如果 FFmpeg 已在系统 PATH 中，无需任何额外操作；否则转码页面会提示缺少的文件，并提供下载页面和存放文件夹的入口。
+转码需要 `ffmpeg.exe` 与 `ffprobe.exe`。如果 `ffmpeg.exe` 与 `ffprobe.exe` 均已在系统 `PATH` 中，无需任何额外操作；否则转码页面会提示缺少的文件，并提供下载页面和存放文件夹的入口。
+
 ## 快速开始 (Getting Started)
 
 需要 Flutter ≥3.38.6 与 Visual Studio C++ 工具（Windows 桌面）。
@@ -71,7 +72,7 @@ flutter run -d windows
 .\build.ps1 -Version "<version>" -PackageZip
 ```
 
-参与贡献请先阅读 [AGENTS.md](../../AGENTS.md)（架构规则与必需检查：dart format .、lutter analyze、lutter test）。
+参与贡献请先阅读 [AGENTS.md](../../AGENTS.md)（架构规则与必需检查：`dart format .`、`flutter analyze`、`flutter test`）。
 
 ## 开源致谢 (Acknowledgements)
 

@@ -230,7 +230,8 @@ class MetadataRepository {
     }
     final coverage = covered / queryTokens.length;
     final precision =
-        overlap / (titleArtistTokens.isEmpty ? 1 : titleArtistTokens.length);
+        (overlap / (titleArtistTokens.isEmpty ? 1 : titleArtistTokens.length))
+            .clamp(0.0, 1.0);
     final recall = overlap / queryTokens.length;
     final f1 = precision + recall == 0
         ? 0.0

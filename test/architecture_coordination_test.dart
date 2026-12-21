@@ -75,9 +75,10 @@ class _StubBinaryService extends FfmpegBinaryService {
 }
 
 class _GatedLyricsSource extends LyricsSource {
-  _GatedLyricsSource(this.gate);
+  _GatedLyricsSource(this.gate, {this.returnEmpty = false});
 
   final Completer<void> gate;
+  final bool returnEmpty;
 
   @override
   LyricSourceId get id => LyricSourceId.netease;
@@ -88,6 +89,7 @@ class _GatedLyricsSource extends LyricsSource {
     int limit = AppConstants.lyricSearchLimit,
   }) async {
     await gate.future;
+    if (returnEmpty) return const [];
     return [
       LyricCandidate(
         sourceId: LyricSourceId.netease,
@@ -337,6 +339,41 @@ void main() {
         final summary = await batchFuture;
         expect(summary.saved, 1);
         expect(io.writtenPaths, ['C:/Music/new.flac']);
+      },
+    );
+
+    test(
+      'LyricsProvider.startBatchFetch updates status on notFound after mid-search rename',
+      () async {
+        final coordinator = FileTaskCoordinator();
+        final gate = Completer<void>();
+        final io = _StubLyricsIoService({
+          'C:/Music/old.flac': const LyricTaskItem(
+            filePath: 'C:/Music/old.flac',
+            fileName: 'old.flac',
+            title: 'Song',
+          ),
+        });
+        final lyricsProvider = LyricsProvider(
+          coordinator: coordinator,
+          repository: LyricsRepository(
+            sources: [_GatedLyricsSource(gate, returnEmpty: true)],
+          ),
+          ioService: io,
+        );
+        addTearDown(lyricsProvider.dispose);
+
+        await lyricsProvider.addFiles(['C:/Music/old.flac']);
+        final batchFuture = lyricsProvider.startBatchFetch();
+        await Future<void>.delayed(Duration.zero);
+
+        coordinator.notifyFileRenamed('C:/Music/old.flac', 'C:/Music/new.flac');
+        gate.complete();
+
+        final summary = await batchFuture;
+        expect(summary.notFound, 1);
+        expect(lyricsProvider.items.single.filePath, 'C:/Music/new.flac');
+        expect(lyricsProvider.items.single.status, LyricItemStatus.notFound);
       },
     );
 

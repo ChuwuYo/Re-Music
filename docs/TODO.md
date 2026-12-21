@@ -58,7 +58,7 @@
 ## 三、 音频转码 (Transcode)
 
 ### 1. 规格转换与环境检查
-- [x] 音频规格降采样与格式转换：基于原生 `ffprobe` / `ffmpeg` 进程驱动，支持 `FLAC` / `WAV` / `ALAC (.m4a)` / `MP3` 输出、无损预设（`48kHz/24bit`、`44.1kHz/24bit`、`44.1kHz/16bit`）与 MP3 固定码率档位（`128/192/256/320 kbps`）、自动跳过已达标与有损转无损文件、可选三角抖动、保留封面与元数据、并发队列与多种输出路径策略。
+- [x] 音频规格降采样与格式转换：基于原生 `ffprobe` / `ffmpeg` 进程驱动，支持 `FLAC` / `WAV` / `ALAC (.m4a)` / `MP3` 输出、无损预设（`48kHz/24bit`、`44.1kHz/24bit`、`44.1kHz/16bit`）与 MP3 固定码率档位（`128/192/256/320 kbps`）、自动跳过已达标与有损转无损文件、可选三角抖动、保留元数据与封面（`WAV` 输出除外）、并发队列与多种输出路径策略。
 - [x] 缺少 FFmpeg 时在转码面板提供自动探测、下载引导、打开存放目录及“刷新检查”重检按钮。
 
 ### 2. 自定义 FFmpeg / FFprobe 路径
@@ -88,12 +88,13 @@
 
 - [ ] **拆分 `lib/widgets/metadata/metadata_search_dialog.dart`（单文件约 1,100 行）**：当前由单个 `State` 类同时承担候选列表、字段勾选、封面加载与保存提交，任何一处调整都要通读全文件。按职责拆为候选面板、字段表单、封面预览与提交控制器等子组件，弹窗本身只保留装配与生命周期管理。
 - [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（约 30 KB）**：抽取独立 Controller/ViewModel 承载编辑与预览逻辑，UI 保持无状态子组件装配。
-- [ ] **拆分 `lib/providers/lyrics_provider.dart`（约 1,250 行、40+ 方法）**：批量抓取、单曲预览/保存、本地歌词状态混在同一 provider 中。优先将批量任务编排与本地 IO 状态抽为独立服务/控制器，provider 只保留对外状态与命令入口，避免后续新增源或流程继续堆叠。
+- [ ] **拆分 `lib/providers/lyrics_provider.dart`（约 1,680 行、40+ 方法）**：批量抓取、单曲预览/保存、本地歌词状态混在同一 provider 中。优先将批量任务编排与本地 IO 状态抽为独立服务/控制器，provider 只保留对外状态与命令入口，避免后续新增源或流程继续堆叠。
 - [ ] **拆分 `lib/providers/audio_provider.dart` 与 `lib/providers/transcode_provider.dart`**：与 `lyrics_provider.dart` 一致，按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()` 刷出挂起协调器事件。
 - [ ] **拆分单体配置模型 `lib/models/app_configs.dart`**：按领域拆为 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig`，评估引入 `freezed` + `json_serializable`（保留安全解析）并增加 `schemaVersion` 迁移管线。
-- [ ] **拆分 `lib/services/file_task_coordinator.dart`**：将当前职责解耦为纯 `FileLockManager`、强类型 `Stream<WorkspaceEvent>` 事件总线与 `SharedWorkspacePreferences`。
+- [ ] **拆分 `lib/services/file_task_coordinator.dart`**：将当前职责解耦为纯 `FileLockManager`、强类型 `Stream<WorkspaceEvent>` 事件总线与 `SharedWorkspacePreferences`；并为音频条目引入内存期唯一 `TrackId` 替代可变 `filePath` 作为跨页追踪主键。
 - [ ] **拆分 `lib/constants.dart`**：分离 UI Design Tokens、平台判断与各领域业务常量；对外错误状态尽量直接传递强类型枚举而非字符串常量。
 - [ ] **新代码约束**：新增弹窗/页面时按区块拆分子组件，单个 `State` 类超过约 400 行即评估拆分；新增业务编排优先落到 `services/`，不在 provider 中继续追加独立流程。
+- [ ] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：参考 `docs.flutter.dev/app-architecture` 与 `.agents/skills/flutter-apply-architecture-best-practices`，抽象轻量化 `Command0` / `Command1` 封装异步状态机（消除散落的 `_isBusy` / `_isValidatingBinary` 手写锁），并在 `lib/core/result.dart` 统一 `sealed class Result<T, E>` 跨越 Service → Repository → ViewModel。
 
 ### 2. 评估以现成包替换自研实现
 
@@ -112,21 +113,28 @@
 > 以下条目来源于全局架构审查，与近期单点功能开发解耦，按 P0 → P1 → P2 逐步推进。
 
 ### 1. 可靠性与安全（P0）
-- [ ] **默认开启 `MetadataRepository` SSRF DNS 校验**：默认构造器在传入共享 `http.Client` 时应始终启用 `InternetAddress.lookup`，仅允许测试通过显式具名参数（如 `allowUncheckedDns = false`）关闭；同步评估代理场景与 DNS Rebinding TOCTOU 防护。
-- [ ] **子进程超时与强杀升级**：为 `ProbeService._defaultRunner` 与 `TranscodeTaskQueue` 增加壁钟/无输出超时，并封装统一的 `terminateProcess`（SIGTERM → 等待 2–3 秒 → SIGKILL → 等待退出后再释放文件锁与清理临时文件）。
+- [ ] **默认开启 `MetadataRepository` SSRF DNS 校验**：默认构造器在传入共享 `http.Client` 时应始终启用 `InternetAddress.lookup`，仅允许测试通过显式具名参数（如 `skipDnsValidation = true`）关闭；同步评估代理场景（环境变量代理绕过）与 DNS Rebinding TOCTOU 防护。
+- [ ] **子进程超时与强杀升级**：为 `ProbeService._defaultRunner`、`TranscodeTaskQueue` 与 `CoverImageService._encodeJpeg`（FFmpeg 回退）增加壁钟/无输出超时，并封装统一的 `terminateProcess`（SIGTERM → 等待 2–3 秒 → SIGKILL → 等待退出后再释放文件锁与清理临时文件）；同步加固 `SystemFontService.loadFamilies` 超时后的 `SIGKILL` 与 `exitCode`/`stdout`/`stderr` `.ignore()`。
 - [ ] **`FfmpegBinaryService` 路径解析异步化**：消除 `refreshBinaryStatus()` 同步链路上的 `FileSystemEntity.typeSync` 与无超时 `Process.runSync('where'|'which')`，避免网络盘或杀软扫描阻塞 Flutter UI 线程；持久化自定义路径启动加载后补充异步可执行性校验。
-- [ ] **并发重命名后事件与索引一致性**：修复 `LyricsProvider._processSingleItem` / `_transferSingleItem` 在 `await` 后使用旧 `filePath` 查找 `_indexOfPath` 的问题（改为 `_resolveTrackedPath`）；补齐 `AudioProvider` 在 `addFiles` / `renameAll` / `pickAndScanDirectory` `finally` 块中的 `_flushPendingCoordinatorEvents()`，并将 `_ingestPaths` 等路径统一改为 `_safeNotifyListeners()`。
+- [x] **并发重命名后事件与索引一致性**：修复 `LyricsProvider._processSingleItem` / `_transferSingleItem` 在 `await` 后使用旧 `filePath` 查找 `_indexOfPath` 的问题（改为 `_resolveTrackedPath`）；补齐 `AudioProvider` 在 `addFiles` / `renameAll` / `pickAndScanDirectory` `finally` 块中的 `_flushPendingCoordinatorEvents()`，并将 `_ingestPaths` 等路径统一改为 `_safeNotifyListeners()`。
 
 ### 2. 原子 I/O 与服务一致性（P1）
-- [ ] **`FileService.replaceFileAtomically` 真正原子替换**：POSIX 平台单步 `rename(temp, target)`；Windows 平台通过 Win32 FFI 调用 `MoveFileExW`（`MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`）或 `ReplaceFileW`，并在启动时扫描残留 `.bak` 提供恢复提示。
+- [ ] **结构化并发与分层 `CancellationToken`（`CancelScope`）**：支持父子级联取消与截止时间（`deadline`），同步贯穿 HTTP 请求、FFmpeg 子进程（`SIGTERM → SIGKILL`）与 `FileTaskCoordinator` 锁释放。
+- [ ] **`FileService.replaceFileAtomically` 真正原子替换**：POSIX 平台单步 `rename(temp, target)`；Windows 平台通过 Win32 FFI（或 Dart Native Assets + `ffigen`）调用 `MoveFileExW`（`MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`）或 `ReplaceFileW`，并在启动时扫描残留 `.bak` 提供恢复提示。
 - [ ] **`LyricsIoService` 双载体 `both` 模式部分失败恢复**：写入内嵌标签成功但侧车文件替换失败时，尽力回滚旧内嵌文本或在 UI 提供一键重试侧车写入。
-- [ ] **`TranscodeTaskQueue` 锁内重算冲突后缀**：避免在获取文件锁之前计算输出 `plan` 导致的并发同名文件冲突。
+- [ ] **`TranscodeTaskQueue` 锁内重算冲突后缀**：避免在获取文件锁之前计算输出 `plan` 导致的并发同名文件冲突（含等待锁期间源文件被重命名导致执行过期计划）。
+- [ ] **解压炸弹防护与歌词源限长**：抽取公共 `boundedZlibDecode(bytes, maxOutputBytes: 4 * 1024 * 1024)` 替换 `qrc_decryptor.dart`、`krc_decryptor.dart`、`kuwo_lrcx_decryptor.dart` 中的无上限 `zlib.decode`；评估将 `KugouLyricsSource._songSearchUri` 从明文 HTTP 切至 HTTPS，并逐步为各歌词/元数据源的响应读取加字节上限。
+- [ ] **`LyricsIoService._readSidecarText` 大小上限与 GB18030 复用**：读取前校验 `file.length()` 上限；复用 `KuwoLrcxDecryptor._decodeWindowsGb18030` 改善中文老曲库 GBK `.lrc` 兼容性。
+- [ ] **边界与防泄漏加固**：为 `lyrics_source.dart` 的 `client.send(...).timeout(...)` 补充迟到响应流取消；`MusicBrainzMetadataSource._throttle` 出队前校验超时预算；`lyrics_editor_dialog.dart` 检查失败时保持只读/提供重试，并为 `_importFromFile` 补齐防重入锁；`metadata_edit_dialog.dart` 补充未保存丢弃确认与 `_applyChanges` 防重入锁、封面读取失败时避免覆盖已有侧车封面；`lyrics_search_dialog.dart` 的 `applyDocumentToItem` 返回 `false` 时给出错误提示；`audio_provider.dart` 的 `renameAll` 统一「已正确文件」在全成功/部分失败分支的移除规则。
 - [ ] **`RetryPolicy` 加入 ±20% 随机抖动（Jitter）**：削弱多源并发扇出时的同步重试波峰。
 - [ ] **结构化分级日志**：逐步替换 `CoverImageService`、`MetadataService` 等处的静默 `catch (_)`，便于定位 GDI+/WebP/解析异常。
 
 ### 3. 表现层性能、无障碍与工程化（P2）
-- [ ] **精准状态订阅**：将 `TranscodeSettings`、`TranscodeControlPanel`、`TranscodeItemCard`、`LeftSidebar` 等由整块 `context.watch` 逐步改为 `context.select` 或 `Selector`（高频进度可独立 `ValueNotifier`），减少批量转码期间的无关重建。
-- [ ] **导航目标状态多消费者安全**：将 `NavigationController.navigateToSettings` 从单消费者 `consumeRequestedSettingsCategory()` 演进为带目标分类的路由状态或独立事件流。
+- [ ] **精准状态订阅与高频缓存**：将 `TranscodeSettings`、`TranscodeControlPanel`、`TranscodeItemCard`、`LeftSidebar` 等由整块 `context.watch` 逐步改为 `context.select` 或 `Selector`（高频进度可独立 `ValueNotifier`）；`MetadataSearchDialog._visibleCandidates` 改为缓存字段避免单次 `build()` 重复拷贝排序；`BragiMintSnackBar` 监听 `widget.navigation` 随侧边栏展开/收起实时对齐。
+- [ ] **Windows 原生体验与性能打磨**：`SystemFontService.loadFamilies` 评估从 `powershell.exe` 切换为 Windows Registry / DirectWrite FFI 枚举；`CoverImageService._encodeGdiplus` 评估改为内存流减少临时文件与 GDI+ 反复启停；`MetadataService.repairFlacLastMetadataBlockFlag` 评估在文件锁内用 `RandomAccessFile` 原地写 1 字节避免大文件整份拷贝（并注明 `audiotags` 单字符串 API 会扁平化多值艺术家的限制）。
+- [ ] **UI 细节与一致性**：`list_state.dart` 空/无匹配态恢复 `NeverScrollableScrollPhysics`；`selectable_card.dart` 新增显式锁定标志替代从 `onTap == null` 推断；`rename_settings.dart` 最后一项锁定分隔符时 `onTap` 传 `null`；`theme_color_selector.dart` 移除 3 位长度限制（避免 `1000` 被截断为 `100`）；`metadata_service.dart` 的 `getTagDetails` 避免对结构化多值艺术家再做分隔符拆分。
+- [ ] **导航目标状态多消费者安全**：将 `NavigationController.navigateToSettings` 从单消费者 `consumeRequestedSettingsCategory()` 演进为带目标分类的路由状态或独立事件流；并补充「转码控制面板点击『指定路径』→ 跳转到设置页转码分类」的 Widget 联动测试。
 - [ ] **桌面端快捷键与无障碍语义**：补充 `Ctrl+Enter` 应用、`Esc` 关闭、`F5` 刷新、候选列表方向键切换，以及纯图标按钮的 `Semantics` 标签。
-- [ ] **测试目录按 `lib/` 镜像重组**：拆分平铺在 `test/` 根目录的测试文件（`models/`、`services/`、`providers/`、`widgets/`），将 `step2/3/4_ux_fixes_test.dart` 归并到对应功能测试。
-- [ ] **CI 与跨平台工程细节**：为 `.github/workflows/reuse_ffmpeg.yml` 的 `gh api repos/.../releases` 补齐 `--paginate`；后续接入 macOS/Linux CI 以验证非 Windows 分支；在 README 显著说明 `Re-Music` / `BragiMint` / `package:bragimint` 的命名历史。
+- [ ] **严格静态分析与现代验证工具**：在 `analysis_options.yaml` 逐步开启 `strict-casts`、`strict-inference` 与 `strict-raw-types`；评估为复杂弹窗补充 Widget Preview 入口（参考 `flutter-add-widget-preview`）；评估 `package:checks` 语义化断言。
+- [ ] **测试目录与断言加固**：拆分平铺在 `test/` 根目录的测试文件（`models/`、`services/`、`providers/`、`widgets/`），将 `step2/3/4_ux_fixes_test.dart` 归并到对应功能测试；加固 `test/transcode_provider_test.dart`（断言 `expectedTool`）、`test/theme_color_selector_test.dart`（精确断言原色相值与本地化错误文案），并为 `Mp3ArtistTagParser.readStructuredArtists` 优先级补充单测。
+- [ ] **CI、第三方风控与跨平台工程细节**：（已完成：`.github/workflows/reuse_ffmpeg.yml` 补齐 `--paginate`）`ci-windows.yml` 的 `publish-rolling` 生成 `release_notes.md` 时改用 `printf '%s\n'` 避免 commit subject 中的特殊 Markdown 字符破坏格式；后续接入 macOS/Linux CI 以验证非 Windows 分支；在 README 显著说明 `Re-Music` / `BragiMint` / `package:bragimint` 的命名历史；评估 `AppConstants.jooxForwardedForIp` 静态公网 IP 的风控失效降级或可配置开关。

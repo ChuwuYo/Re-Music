@@ -95,9 +95,9 @@ class TranscodeSettings extends StatelessWidget {
             const SizedBox(width: AppConstants.spacingSmall),
             Expanded(
               child: Tooltip(
-                message: effectivePath ?? statusLabel,
+                message: effectivePath ?? '',
                 child: Text(
-                  effectivePath ?? statusLabel,
+                  effectivePath ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(

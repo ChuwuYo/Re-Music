@@ -732,7 +732,7 @@ class LyricsProvider with ChangeNotifier {
       );
       if (_disposed) return LyricItemStatus.idle;
       if (_cancelRequested) {
-        final currentIndex = _indexOfPath(filePath);
+        final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
         if (currentIndex >= 0 &&
             _items[currentIndex].status == LyricItemStatus.searching) {
           _items[currentIndex] = _items[currentIndex].copyWith(
@@ -742,7 +742,7 @@ class LyricsProvider with ChangeNotifier {
         return LyricItemStatus.idle;
       }
       if (match == null || match.document == null || match.document!.isEmpty) {
-        final currentIndex = _indexOfPath(filePath);
+        final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
         if (currentIndex >= 0) {
           _items[currentIndex] = _items[currentIndex].copyWith(
             status: LyricItemStatus.notFound,
@@ -755,7 +755,7 @@ class LyricsProvider with ChangeNotifier {
       }
       if (config.skipInstrumental &&
           match.document!.isInstrumentalPlaceholder) {
-        final currentIndex = _indexOfPath(filePath);
+        final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
         if (currentIndex >= 0) {
           _items[currentIndex] = _items[currentIndex].copyWith(
             status: LyricItemStatus.skipped,
@@ -779,7 +779,7 @@ class LyricsProvider with ChangeNotifier {
     } catch (error) {
       debugPrint('Error fetching lyrics for $filePath: $error');
       if (!_disposed) {
-        final currentIndex = _indexOfPath(filePath);
+        final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
         if (currentIndex >= 0) {
           _items[currentIndex] = _items[currentIndex].copyWith(
             status: LyricItemStatus.error,
@@ -1205,11 +1205,12 @@ class LyricsProvider with ChangeNotifier {
     try {
       if (_disposed || _cancelRequested) return LyricItemStatus.idle;
       final inspection = await _ioService.inspectLocalLyrics(
-        filePath,
+        resolvedPath,
         sidecarDirectory: sidecarDirectory,
       );
       if (_disposed || _cancelRequested) return LyricItemStatus.idle;
-      final currentIndex = _indexOfPath(filePath);
+      final currentPath = _resolveTrackedPath(filePath);
+      final currentIndex = _indexOfPath(currentPath);
       if (currentIndex < 0) return LyricItemStatus.skipped;
       final current = _items[currentIndex];
 
@@ -1251,9 +1252,9 @@ class LyricsProvider with ChangeNotifier {
           }
         }
         final writtenSidecar = await _coordinator.withFileLock(
-          filePath,
+          currentPath,
           () => _ioService.writeLyrics(
-            audioFilePath: filePath,
+            audioFilePath: currentPath,
             formattedText: sidecarPayload,
             saveTarget: LyricSaveTarget.sidecar,
             outputFormat: sidecarFormat,
@@ -1261,7 +1262,7 @@ class LyricsProvider with ChangeNotifier {
           ),
         );
         if (_disposed) return LyricItemStatus.idle;
-        final afterIndex = _indexOfPath(filePath);
+        final afterIndex = _indexOfPath(_resolveTrackedPath(currentPath));
         if (afterIndex >= 0) {
           final latest = _items[afterIndex];
           final classified = LyricParser.classifySyncType(embedded);
@@ -1304,9 +1305,9 @@ class LyricsProvider with ChangeNotifier {
           return LyricItemStatus.skipped;
         }
         await _coordinator.withFileLock(
-          filePath,
+          currentPath,
           () => _ioService.writeLyrics(
-            audioFilePath: filePath,
+            audioFilePath: currentPath,
             formattedText: sidecar,
             saveTarget: LyricSaveTarget.embedded,
             outputFormat: LyricParser.detectFormat(sidecar) == LyricFormat.ttml
@@ -1315,11 +1316,11 @@ class LyricsProvider with ChangeNotifier {
           ),
         );
         _coordinator.notifyLyricsChanged(
-          filePath: filePath,
+          filePath: currentPath,
           embeddedLyrics: sidecar,
         );
         if (_disposed) return LyricItemStatus.idle;
-        final afterIndex = _indexOfPath(filePath);
+        final afterIndex = _indexOfPath(_resolveTrackedPath(currentPath));
         if (afterIndex >= 0) {
           final latest = _items[afterIndex];
           final classified = LyricParser.classifySyncType(sidecar);
@@ -1340,7 +1341,7 @@ class LyricsProvider with ChangeNotifier {
     } catch (error) {
       debugPrint('Error transferring lyrics for $filePath: $error');
       if (!_disposed) {
-        final currentIndex = _indexOfPath(filePath);
+        final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
         if (currentIndex >= 0) {
           _items[currentIndex] = _items[currentIndex].copyWith(
             status: LyricItemStatus.error,
@@ -1601,6 +1602,7 @@ class LyricsProvider with ChangeNotifier {
           : p.basenameWithoutExtension(current.fileName),
       artists: nextArtists,
       rawArtists: nextRaw.isEmpty ? null : List<String>.unmodifiable(nextRaw),
+      clearRawArtists: nextRaw.isEmpty,
       album: album,
       hasEmbeddedLyric: nextHasEmbedded,
       localSyncType: nextSyncType,

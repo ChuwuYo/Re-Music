@@ -311,7 +311,10 @@ class AudioProvider extends ChangeNotifier {
   }
 
   Future<SidecarCoverInfo?> loadSidecarCover(AudioFile file) {
-    return CoverImageService.detectSidecarCover(file.path);
+    return CoverImageService.detectSidecarCover(
+      file.path,
+      customFfmpegPath: _customFfmpegPathResolver?.call(),
+    );
   }
 
   ({String fileName, SidecarCoverScope scope}) previewSidecarCoverTarget(
@@ -575,7 +578,8 @@ class AudioProvider extends ChangeNotifier {
     } finally {
       _isProcessing = false;
       _progress = 0;
-      if (!_disposed) notifyListeners();
+      _flushPendingCoordinatorEvents();
+      _safeNotifyListeners();
     }
   }
 
@@ -1025,7 +1029,8 @@ class AudioProvider extends ChangeNotifier {
     } finally {
       _isProcessing = false;
       _progress = 0;
-      if (!_disposed) notifyListeners();
+      _flushPendingCoordinatorEvents();
+      _safeNotifyListeners();
     }
   }
 
@@ -1050,11 +1055,11 @@ class AudioProvider extends ChangeNotifier {
       }
     }
 
-    if (newFiles.isEmpty) return;
+    if (_disposed || newFiles.isEmpty) return;
 
     _files.addAll(newFiles);
     _sortFiles(_sortCriteria);
-    notifyListeners();
+    _safeNotifyListeners();
 
     await _fetchMetadata(newFiles);
   }
@@ -1155,6 +1160,12 @@ class AudioProvider extends ChangeNotifier {
           ], () => FileService.renameFile(file.path, newName));
           if (!success) occupied.remove(targetKey);
         }
+        if (_disposed) {
+          return (
+            renamed: successCount,
+            failed: filesToRename.length - successCount,
+          );
+        }
 
         if (success) {
           successCount++;
@@ -1171,7 +1182,7 @@ class AudioProvider extends ChangeNotifier {
         // Throttle UI updates to ~60fps (16ms) or update on the last item
         if (stopwatch.elapsedMilliseconds > 16 ||
             i == filesToRename.length - 1) {
-          notifyListeners();
+          _safeNotifyListeners();
           stopwatch.reset();
         }
       }
@@ -1190,7 +1201,8 @@ class AudioProvider extends ChangeNotifier {
     } finally {
       _isProcessing = false;
       _progress = 0;
-      notifyListeners();
+      _flushPendingCoordinatorEvents();
+      _safeNotifyListeners();
     }
   }
 

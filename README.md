@@ -53,7 +53,7 @@
 
 Download the latest portable build from [GitHub Releases](https://github.com/ChuwuYo/Re-Music/releases/latest), unzip it, and run `bragimint.exe`. No installer required.
 
-Transcoding needs `ffmpeg.exe` and `ffprobe.exe`. If FFmpeg is already on your `PATH`, nothing else is required. Otherwise the transcoding page tells you what is missing and links to the download page and the folder to put the two files in.
+Transcoding needs `ffmpeg.exe` and `ffprobe.exe`. If both `ffmpeg.exe` and `ffprobe.exe` are already on your `PATH`, nothing else is required. Otherwise the transcoding page tells you what is missing and links to the download page and the folder to put the two files in.
 
 ## Getting Started
 

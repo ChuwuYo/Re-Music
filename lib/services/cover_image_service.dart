@@ -217,8 +217,9 @@ class CoverImageService {
   /// `<audioBasename>.*` > `cover.*` > `folder.*` > `front.*`,
   /// then `jpg > jpeg > png > bmp > gif > webp`.
   static Future<SidecarCoverInfo?> detectSidecarCover(
-    String audioFilePath,
-  ) async {
+    String audioFilePath, {
+    String? customFfmpegPath,
+  }) async {
     final dirPath = p.dirname(audioFilePath);
     final dir = Directory(dirPath);
     if (!await dir.exists()) return null;
@@ -286,7 +287,10 @@ class CoverImageService {
           continue;
         }
         final bytes = await file.readAsBytes();
-        final inspected = await _inspectOrConvertBytes(bytes);
+        final inspected = await _inspectOrConvertBytes(
+          bytes,
+          customFfmpegPath: customFfmpegPath,
+        );
         if (inspected == null) continue;
         return SidecarCoverInfo(
           path: candidate.path,

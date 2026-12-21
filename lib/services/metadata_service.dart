@@ -233,6 +233,7 @@ class MetadataService {
   /// (`0xFF 0xF8`/`0xFF 0xF9`) marks only the final metadata block with `isLast`.
   /// Returns `true` if a corrupted flag was repaired, `false` if untouched.
   static Future<bool> repairFlacLastMetadataBlockFlag(String filePath) async {
+    if (p.extension(filePath).toLowerCase() != '.flac') return false;
     final file = File(filePath);
     if (!await file.exists()) return false;
 

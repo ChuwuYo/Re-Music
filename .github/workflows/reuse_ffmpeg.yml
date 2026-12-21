@@ -51,8 +51,8 @@ jobs:
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            RELEASE_JSON=$(gh api "repos/${{ github.repository }}/releases" \
-              | jq -c --arg tag "$TAG_NAME" 'first(.[] | select(.tag_name == $tag)) // empty')
+            RELEASE_JSON=$(gh api --paginate --slurp "repos/${{ github.repository }}/releases" \
+              | jq -c --arg tag "$TAG_NAME" 'first(.[][] | select(.tag_name == $tag)) // empty')
             if [ -z "$RELEASE_JSON" ]; then
               echo "Release not found for tag: $TAG_NAME" >&2
               exit 1
@@ -77,7 +77,7 @@ jobs:
         id: previous
         if: steps.current.outputs.skip != 'true'
         run: |
-          PREV_ID=$(gh api repos/${{ github.repository }}/releases \
+          PREV_ID=$(gh api --paginate "repos/${{ github.repository }}/releases" \
             --jq ".[] | select(.id != ${{ steps.current.outputs.release_id }} and (.assets[]?.name == \"ffmpeg.zip\")) | .id" \
             | head -n1)
           if [ -z "$PREV_ID" ]; then
