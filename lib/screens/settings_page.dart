@@ -3,59 +3,230 @@ import 'package:provider/provider.dart';
 
 import '../constants.dart';
 import '../l10n/app_localizations.dart';
+import '../providers/navigation_provider.dart';
 import '../providers/theme_provider.dart';
+import '../widgets/common/category_tab_bar.dart';
 import '../widgets/common/selectable_card.dart';
+import '../widgets/settings/font_family_selector.dart';
+import '../widgets/settings/general_settings.dart';
+import '../widgets/settings/lyrics_settings.dart';
 import '../widgets/settings/theme_color_selector.dart';
 import '../widgets/settings/rename_settings.dart';
 import '../widgets/settings/transcode_settings.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  SettingsCategory _selectedCategory = SettingsCategory.general;
+  int _transitionDirection = 1;
+  final TextEditingController _delimiterDraftController =
+      TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  NavigationController? _navigationController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = context.read<NavigationController>();
+    if (_navigationController != controller) {
+      _navigationController?.removeListener(_handleNavigationChange);
+      _navigationController = controller;
+      _navigationController!.addListener(_handleNavigationChange);
+    }
+    _applyRequestedCategory(notify: false);
+  }
+
+  void _handleNavigationChange() {
+    if (!mounted) return;
+    _applyRequestedCategory(notify: true);
+  }
+
+  void _applyRequestedCategory({required bool notify}) {
+    final requested = _navigationController?.consumeRequestedSettingsCategory();
+    if (requested == null || requested == _selectedCategory) return;
+    if (notify) {
+      _selectCategory(requested);
+    } else {
+      _selectedCategory = requested;
+    }
+  }
+
+  @override
+  void dispose() {
+    _navigationController?.removeListener(_handleNavigationChange);
+    _delimiterDraftController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _selectCategory(SettingsCategory category) {
+    if (_selectedCategory == category) return;
+    final nextDirection = category.index > _selectedCategory.index ? 1 : -1;
+    setState(() {
+      _transitionDirection = nextDirection;
+      _selectedCategory = category;
+    });
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final categoryItems = <CategoryTabItem<SettingsCategory>>[
+      CategoryTabItem(
+        value: SettingsCategory.general,
+        icon: Icons.tune,
+        label: l10n.generalSettings,
+      ),
+      CategoryTabItem(
+        value: SettingsCategory.appearance,
+        icon: Icons.palette_outlined,
+        label: l10n.appearance,
+      ),
+      CategoryTabItem(
+        value: SettingsCategory.rename,
+        icon: Icons.drive_file_rename_outline,
+        label: l10n.renameSettings,
+      ),
+      CategoryTabItem(
+        value: SettingsCategory.transcode,
+        icon: Icons.transform,
+        label: l10n.transcodeSettings,
+      ),
+      CategoryTabItem(
+        value: SettingsCategory.lyrics,
+        icon: Icons.lyrics_outlined,
+        label: l10n.lyricsSettings,
+      ),
+    ];
 
     return Scaffold(
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppConstants.spacingLarge),
-        child: Center(
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.navSettings,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.spacingLarge,
+              AppConstants.spacingLarge,
+              AppConstants.spacingLarge,
+              AppConstants.spacingMedium,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppConstants.dialogMaxWidth,
                 ),
-                const SizedBox(height: AppConstants.spacingExtraLarge),
-                _SettingsCard(
-                  title: l10n.appearance,
-                  children: [
-                    const _ThemeModeSelector(),
-                    const SizedBox(height: AppConstants.spacingLarge),
-                    const ThemeColorSelector(),
-                  ],
+                child: CategoryTabBar<SettingsCategory>(
+                  items: categoryItems,
+                  selectedValue: _selectedCategory,
+                  onChanged: _selectCategory,
+                  scrollLeftTooltip: l10n.scrollTabsLeft,
+                  scrollRightTooltip: l10n.scrollTabsRight,
                 ),
-                const SizedBox(height: AppConstants.spacingLarge),
-                _SettingsCard(
-                  title: l10n.renameSettings,
-                  children: const [RenameSettings()],
-                ),
-                const SizedBox(height: AppConstants.spacingLarge),
-                _SettingsCard(
-                  title: l10n.transcodeSettings,
-                  children: const [TranscodeSettings()],
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(
+                AppConstants.spacingLarge,
+                AppConstants.spacingSmall,
+                AppConstants.spacingLarge,
+                AppConstants.spacingLarge,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppConstants.dialogMaxWidth,
+                  ),
+                  child: ClipRect(
+                    child: AnimatedSwitcher(
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : AppConstants.settingsTabTransitionDuration,
+                      reverseDuration: disableAnimations
+                          ? Duration.zero
+                          : AppConstants.settingsTabReverseTransitionDuration,
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder: (currentChild, previousChildren) {
+                        return Stack(
+                          alignment: Alignment.topCenter,
+                          children: [...previousChildren, ?currentChild],
+                        );
+                      },
+                      transitionBuilder: (child, animation) {
+                        if (disableAnimations) return child;
+                        final isIncoming =
+                            child.key == ValueKey(_selectedCategory);
+                        final horizontalOffset = isIncoming
+                            ? _transitionDirection *
+                                  AppConstants.pageTransitionSlideOffset
+                            : -_transitionDirection *
+                                  AppConstants.pageTransitionSlideOffset;
+                        final slide = Tween<Offset>(
+                          begin: Offset(horizontalOffset, 0),
+                          end: Offset.zero,
+                        ).animate(animation);
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(position: slide, child: child),
+                        );
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey(_selectedCategory),
+                        child: _buildCategoryContent(l10n),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
+  }
+
+  Widget _buildCategoryContent(AppLocalizations l10n) {
+    return switch (_selectedCategory) {
+      SettingsCategory.general => _SettingsCard(
+        title: l10n.generalSettings,
+        children: const [GeneralSettings()],
+      ),
+      SettingsCategory.appearance => _SettingsCard(
+        title: l10n.appearance,
+        children: const [
+          _ThemeModeSelector(),
+          SizedBox(height: AppConstants.spacingLarge),
+          ThemeColorSelector(),
+          SizedBox(height: AppConstants.spacingLarge),
+          FontFamilySelector(),
+        ],
+      ),
+      SettingsCategory.rename => _SettingsCard(
+        title: l10n.renameSettings,
+        children: [
+          RenameSettings(delimiterDraftController: _delimiterDraftController),
+        ],
+      ),
+      SettingsCategory.transcode => _SettingsCard(
+        title: l10n.transcodeSettings,
+        children: const [TranscodeSettings()],
+      ),
+      SettingsCategory.lyrics => _SettingsCard(
+        title: l10n.lyricsSettings,
+        children: const [LyricsSettings()],
+      ),
+    };
   }
 }
 
@@ -173,6 +344,7 @@ class _ThemeModeOption extends StatelessWidget {
 
     return SelectableCard(
       isSelected: isSelected,
+      isActive: isSelected,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(

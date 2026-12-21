@@ -38,6 +38,40 @@ class VorbisArtistTagParser {
 
     final reader = file.openSync();
     try {
+      final header = reader.readSync(10);
+      if (header.length < 4) {
+        return _emptyArtistMap();
+      }
+
+      if (header.length == 10 &&
+          header[0] == 0x49 &&
+          header[1] == 0x44 &&
+          header[2] == 0x33 &&
+          header[3] < 0xFF &&
+          header[4] < 0xFF &&
+          (header[6] & 0x80) == 0 &&
+          (header[7] & 0x80) == 0 &&
+          (header[8] & 0x80) == 0 &&
+          (header[9] & 0x80) == 0) {
+        final id3Size =
+            ((header[6] & 0x7F) << 21) |
+            ((header[7] & 0x7F) << 14) |
+            ((header[8] & 0x7F) << 7) |
+            (header[9] & 0x7F);
+        final footerSize = (header[5] & 0x10) != 0 ? 10 : 0;
+        final nextOffset = 10 + id3Size + footerSize;
+        if (nextOffset < reader.lengthSync()) {
+          reader.setPositionSync(nextOffset);
+          final signature = reader.readSync(4);
+          if (signature.length == 4 &&
+              String.fromCharCodes(signature) == 'fLaC') {
+            return _readFlacVorbisArtists(reader);
+          }
+        }
+        return _emptyArtistMap();
+      }
+
+      reader.setPositionSync(0);
       final signature = reader.readSync(4);
       if (signature.length < 4) {
         return _emptyArtistMap();
@@ -225,9 +259,11 @@ class VorbisArtistTagParser {
     return {
       AppConstants.tagArtistTrackKey: ArtistNameService.mergeArtistSources(
         rawValues: trackArtists,
+        delimiters: const [],
       ),
       AppConstants.tagArtistAlbumKey: ArtistNameService.mergeArtistSources(
         rawValues: albumArtists,
+        delimiters: const [],
       ),
     };
   }

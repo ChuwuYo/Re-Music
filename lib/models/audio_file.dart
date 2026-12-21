@@ -11,6 +11,9 @@ class AudioFile {
   AudioMetadata? metadata;
   String? tagTrackArtist;
   String? tagAlbumArtist;
+  List<String>? rawTagTrackArtists;
+  List<String>? rawTagAlbumArtists;
+  List<String> artistSplitDelimiters;
   String? comment;
   int? discNumber;
   int? discTotal;
@@ -32,6 +35,9 @@ class AudioFile {
     this.metadata,
     this.tagTrackArtist,
     this.tagAlbumArtist,
+    List<String>? rawTagTrackArtists,
+    List<String>? rawTagAlbumArtists,
+    List<String>? artistSplitDelimiters,
     this.comment,
     this.discNumber,
     this.discTotal,
@@ -44,66 +50,111 @@ class AudioFile {
     this.newFileName,
     this.status = ProcessingStatus.pending,
     this.errorMessage,
-  }) : customTags = customTags != null
+  }) : rawTagTrackArtists = rawTagTrackArtists != null
+           ? List<String>.from(rawTagTrackArtists)
+           : null,
+       rawTagAlbumArtists = rawTagAlbumArtists != null
+           ? List<String>.from(rawTagAlbumArtists)
+           : null,
+       artistSplitDelimiters = artistSplitDelimiters != null
+           ? List<String>.from(artistSplitDelimiters)
+           : List<String>.from(AppConstants.defaultArtistSplitDelimiters),
+       customTags = customTags != null
            ? Map<String, String>.from(customTags)
            : {};
 
   String get originalFileName => p.basename(path);
 
-  String get trackArtist {
-    final explicitTrackArtist = ArtistNameService.normalizeArtists(
-      tagTrackArtist,
-    );
-    if (explicitTrackArtist.isNotEmpty) return explicitTrackArtist;
-
-    final parsedArtist = ArtistNameService.normalizeArtists(metadata?.artist);
-    final explicitAlbumArtist = ArtistNameService.normalizeArtists(
-      tagAlbumArtist,
-    );
-
-    if (explicitAlbumArtist.isNotEmpty && parsedArtist == explicitAlbumArtist) {
-      return '';
+  List<String> get _explicitTrackArtistParts {
+    if (rawTagTrackArtists != null) {
+      return ArtistNameService.splitArtistValues(
+        rawTagTrackArtists!,
+        delimiters: artistSplitDelimiters,
+      );
     }
-    return parsedArtist;
+    return ArtistNameService.splitArtists(
+      tagTrackArtist,
+      delimiters: artistSplitDelimiters,
+    );
   }
 
-  String get albumArtist {
-    final explicitAlbumArtist = ArtistNameService.normalizeArtists(
-      tagAlbumArtist,
-    );
-    if (explicitAlbumArtist.isNotEmpty) return explicitAlbumArtist;
-
-    final parsedArtist = ArtistNameService.normalizeArtists(metadata?.artist);
-    final explicitTrackArtist = ArtistNameService.normalizeArtists(
-      tagTrackArtist,
-    );
-    if (explicitTrackArtist.isNotEmpty &&
-        parsedArtist.isNotEmpty &&
-        parsedArtist != explicitTrackArtist) {
-      return parsedArtist;
+  List<String> get _explicitAlbumArtistParts {
+    if (rawTagAlbumArtists != null) {
+      return ArtistNameService.splitArtistValues(
+        rawTagAlbumArtists!,
+        delimiters: artistSplitDelimiters,
+      );
     }
-    return '';
+    return ArtistNameService.splitArtists(
+      tagAlbumArtist,
+      delimiters: artistSplitDelimiters,
+    );
   }
 
-  String get performers {
+  List<String> get trackArtistParts {
+    final explicitTrack = _explicitTrackArtistParts;
+    if (explicitTrack.isNotEmpty) return explicitTrack;
+
+    final parsedParts = ArtistNameService.splitArtists(
+      metadata?.artist,
+      delimiters: artistSplitDelimiters,
+    );
+    final explicitAlbum = _explicitAlbumArtistParts;
+    if (explicitAlbum.isNotEmpty &&
+        ArtistNameService.joinArtists(parsedParts) ==
+            ArtistNameService.joinArtists(explicitAlbum)) {
+      return const [];
+    }
+    return parsedParts;
+  }
+
+  List<String> get albumArtistParts {
+    final explicitAlbum = _explicitAlbumArtistParts;
+    if (explicitAlbum.isNotEmpty) return explicitAlbum;
+
+    final parsedParts = ArtistNameService.splitArtists(
+      metadata?.artist,
+      delimiters: artistSplitDelimiters,
+    );
+    final explicitTrack = _explicitTrackArtistParts;
+    if (explicitTrack.isNotEmpty &&
+        parsedParts.isNotEmpty &&
+        ArtistNameService.joinArtists(parsedParts) !=
+            ArtistNameService.joinArtists(explicitTrack)) {
+      return parsedParts;
+    }
+    return const [];
+  }
+
+  List<String> get performerParts {
     final list = metadata?.performers ?? const <String>[];
-    final merged = ArtistNameService.mergeArtistSources(rawValues: list);
-    return ArtistNameService.joinArtists(merged);
+    return ArtistNameService.splitArtistValues(
+      list,
+      delimiters: artistSplitDelimiters,
+    );
   }
+
+  List<String> get namingArtistParts {
+    final primary = trackArtistParts;
+    if (primary.isNotEmpty) return primary;
+
+    final guest = performerParts;
+    if (guest.isNotEmpty) return guest;
+
+    return albumArtistParts;
+  }
+
+  String get trackArtist => ArtistNameService.joinArtists(trackArtistParts);
+
+  String get albumArtist => ArtistNameService.joinArtists(albumArtistParts);
+
+  String get performers => ArtistNameService.joinArtists(performerParts);
 
   /// Backward compatibility for existing UI/sort logic.
   String get artist => trackArtist;
 
   /// Artist source for renaming: track artist > performers > album artist.
-  String get namingArtist {
-    final primary = trackArtist;
-    if (primary.isNotEmpty) return primary;
-
-    final guest = performers;
-    if (guest.isNotEmpty) return guest;
-
-    return albumArtist;
-  }
+  String get namingArtist => ArtistNameService.joinArtists(namingArtistParts);
 
   String get title => (metadata?.title ?? '').trim();
 

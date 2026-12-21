@@ -3,12 +3,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:audiotags/audiotags.dart' as at;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/audio_file.dart';
-import 'package:remusic/services/artist_name_service.dart';
-import 'package:remusic/services/metadata_service.dart';
-import 'package:remusic/services/mp3_artist_tag_parser.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/audio_file.dart';
+import 'package:bragimint/services/artist_name_service.dart';
+import 'package:bragimint/services/metadata_service.dart';
+import 'package:bragimint/services/mp3_artist_tag_parser.dart';
 
 void main() {
   group('Artist semantics', () {
@@ -124,12 +125,13 @@ void main() {
     },
   );
 
-  test('formatNewFileName recognizes all configured input separators', () {
+  test('formatNewFileName recognizes default and custom input separators', () {
     for (final rawArtist in [
-      'Artist A_Artist B',
-      'Artist A·Artist B',
+      'Artist A/Artist B',
+      'Artist A／Artist B',
       'Artist A、Artist B',
       'Artist A; Artist B',
+      'Artist A；Artist B',
     ]) {
       final newName = MetadataService.formatNewFileName(
         artist: rawArtist,
@@ -141,6 +143,53 @@ void main() {
         unknownAlbum: 'Unknown album',
         untitledTrack: 'Untitled track',
         artistSeparator: '·',
+      );
+
+      expect(newName, 'Artist A·Artist B - Song.mp3');
+    }
+
+    // Default delimiters do not falsely split names containing · or _
+    expect(
+      MetadataService.formatNewFileName(
+        artist: '泰勒·斯威夫特',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+      ),
+      '泰勒·斯威夫特 - Song.mp3',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'AC_DC',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        artistSeparator: ';',
+      ),
+      'AC_DC - Song.mp3',
+    );
+
+    // Custom delimiters can opt into ·, _, feat., etc.
+    for (final rawArtist in ['Artist A_Artist B', 'Artist A·Artist B']) {
+      final newName = MetadataService.formatNewFileName(
+        artist: rawArtist,
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        artistSeparator: '·',
+        artistSplitDelimiters: const ['_', '·'],
       );
 
       expect(newName, 'Artist A·Artist B - Song.mp3');
@@ -197,19 +246,49 @@ void main() {
     },
   );
 
-  test('AudioFile normalizes supported artist delimiters', () {
-    final file = AudioFile(
+  test('AudioFile normalizes supported and custom artist delimiters', () {
+    final defaultFile = AudioFile(
+      path: 'demo.mp3',
+      extension: '.mp3',
+      size: 1,
+      modified: DateTime(2024, 1, 1),
+      tagTrackArtist: 'Artist A/Artist B',
+      tagAlbumArtist: 'Album A、Album B',
+    );
+
+    expect(defaultFile.trackArtist, 'Artist A; Artist B');
+    expect(defaultFile.albumArtist, 'Album A; Album B');
+
+    final customFile = AudioFile(
       path: 'demo.mp3',
       extension: '.mp3',
       size: 1,
       modified: DateTime(2024, 1, 1),
       tagTrackArtist: 'Artist A·Artist B',
       tagAlbumArtist: 'Album A_Album B',
+      artistSplitDelimiters: const ['·', '_'],
     );
 
-    expect(file.trackArtist, 'Artist A; Artist B');
-    expect(file.albumArtist, 'Album A; Album B');
+    expect(customFile.trackArtist, 'Artist A; Artist B');
+    expect(customFile.albumArtist, 'Album A; Album B');
   });
+
+  test(
+    'AudioFile preserves native multi-value tags when custom delimiters are empty',
+    () {
+      final file = AudioFile(
+        path: 'demo.flac',
+        extension: '.flac',
+        size: 1,
+        modified: DateTime(2024, 1, 1),
+        rawTagTrackArtists: const ['Artist A/One', 'Artist B'],
+        artistSplitDelimiters: const [],
+      );
+
+      expect(file.namingArtistParts, ['Artist A/One', 'Artist B']);
+      expect(file.trackArtist, 'Artist A/One; Artist B');
+    },
+  );
 
   test('AudioFile namingArtist falls back to normalized performers', () {
     final metadata = AudioMetadata(file: File('demo.mp3'), artist: '')
@@ -230,6 +309,172 @@ void main() {
       'Artist A',
       'Artist B',
     ]);
+    // Escapes regex metacharacters like '.' and '+' safely.
+    expect(
+      ArtistNameService.splitArtists(
+        'Artist A feat. Artist B',
+        delimiters: const ['feat.'],
+      ),
+      ['Artist A', 'Artist B'],
+    );
+    expect(
+      ArtistNameService.splitArtists(
+        'featuring Artist',
+        delimiters: const ['feat.'],
+      ),
+      ['featuring Artist'],
+    );
+    expect(
+      ArtistNameService.splitArtists(
+        'Artist A + Artist B',
+        delimiters: const ['+'],
+      ),
+      ['Artist A', 'Artist B'],
+    );
+    // Preserves explicit whitespace boundaries (e.g. ' x ' won't split 'Alex').
+    expect(
+      ArtistNameService.splitArtists('Alex x Bob', delimiters: const [' x ']),
+      ['Alex', 'Bob'],
+    );
+    // Bare alphanumeric delimiters enforce word boundaries so names aren't split.
+    expect(ArtistNameService.splitArtists('Alex', delimiters: const ['x']), [
+      'Alex',
+    ]);
+    expect(
+      ArtistNameService.splitArtists('Alex x Bob', delimiters: const ['x']),
+      ['Alex', 'Bob'],
+    );
+    expect(ArtistNameService.splitArtists('周杰伦x林俊杰', delimiters: const ['x']), [
+      '周杰伦',
+      '林俊杰',
+    ]);
+    expect(
+      ArtistNameService.splitArtists('defeat.exe', delimiters: const ['feat.']),
+      ['defeat.exe'],
+    );
+    expect(
+      ArtistNameService.splitArtists(
+        'featuring Artist',
+        delimiters: const ['feat'],
+      ),
+      ['featuring Artist'],
+    );
+    // Empty custom delimiters only split on structural boundaries.
+    expect(
+      ArtistNameService.splitArtists('Artist A/Artist B', delimiters: const []),
+      ['Artist A/Artist B'],
+    );
+  });
+
+  test('formatNewFileName truncates excess artists with overflow suffix', () {
+    // Default limit is 2 with '…' suffix.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C/Artist D',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+      ),
+      'Artist A_Artist B… - Song.mp3',
+    );
+
+    // Exactly 2 artists should not be truncated.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+      ),
+      'Artist A_Artist B - Song.mp3',
+    );
+
+    // Supports '等', 'et al.', truncate-only '', and unlimited 0.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: '周杰伦/林俊杰/陈奕迅',
+        title: '合唱',
+        extension: '.flac',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        artistSeparator: '、',
+        maxArtistsInFileName: 2,
+        artistOverflowSuffix: '等',
+      ),
+      '周杰伦、林俊杰等 - 合唱.flac',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        maxArtistsInFileName: 2,
+        artistOverflowSuffix: 'et al.',
+      ),
+      'Artist A_Artist B et al. - Song.mp3',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        maxArtistsInFileName: 1,
+        artistOverflowSuffix: '',
+      ),
+      'Artist A - Song.mp3',
+    );
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        maxArtistsInFileName: 0,
+      ),
+      'Artist A_Artist B_Artist C - Song.mp3',
+    );
+
+    // Compliance matching honors allowed separators together with truncation.
+    expect(
+      MetadataService.formatNewFileName(
+        artist: 'Artist A/Artist B/Artist C',
+        title: 'Song',
+        extension: '.mp3',
+        pattern: '{artist} - {title}',
+        unknownArtist: 'Unknown artist',
+        unknownTitle: 'Unknown title',
+        unknownAlbum: 'Unknown album',
+        untitledTrack: 'Untitled track',
+        allowedArtistSeparators: ['_', '、'],
+        currentFileName: 'Artist A、Artist B… - Song.mp3',
+      ),
+      'Artist A、Artist B… - Song.mp3',
+    );
   });
 
   test('ArtistNameService keeps common band-name punctuation intact', () {
@@ -324,7 +569,7 @@ void main() {
   test(
     'Mp3ArtistTagParser skips ID3v2.3 extended header with 4-byte size adjustment',
     () async {
-      final dir = await Directory.systemTemp.createTemp('remusic_id3_ext_');
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_id3_ext_');
       try {
         final file = File('${dir.path}/test.mp3');
         final builder = BytesBuilder();
@@ -375,7 +620,7 @@ void main() {
   test('parseVorbisCommentBlock keeps multi-value artist and album artist', () {
     Uint8List block(List<String> comments) {
       final bytes = BytesBuilder();
-      final vendor = utf8.encode('ReMusic');
+      final vendor = utf8.encode('BragiMint');
       bytes.add([vendor.length, 0, 0, 0]);
       bytes.add(vendor);
       bytes.add([comments.length, 0, 0, 0]);
@@ -409,7 +654,7 @@ void main() {
     'parseVorbisCommentBlock handles invalid UTF-8 gracefully without dropping all artists',
     () {
       final bytes = BytesBuilder();
-      final vendor = utf8.encode('ReMusic');
+      final vendor = utf8.encode('BragiMint');
       bytes.add([vendor.length, 0, 0, 0]);
       bytes.add(vendor);
       bytes.add([2, 0, 0, 0]); // 2 comments
@@ -448,4 +693,486 @@ void main() {
       expect(parsed['trackArtist']?.length, 2);
     },
   );
+
+  group('MetadataService.repairFlacLastMetadataBlockFlag', () {
+    Uint8List buildFlac({
+      required List<({int type, bool isLast, List<int> payload})> blocks,
+      List<int> audioFrames = const [0xFF, 0xF8, 0x59, 0x18, 0x00, 0x6B],
+      List<int> prefix = const [],
+    }) {
+      final builder = BytesBuilder()
+        ..add(prefix)
+        ..add(utf8.encode('fLaC'));
+      for (final block in blocks) {
+        final headerByte = (block.isLast ? 0x80 : 0x00) | (block.type & 0x7F);
+        final len = block.payload.length;
+        builder
+          ..add([headerByte, (len >> 16) & 0xFF, (len >> 8) & 0xFF, len & 0xFF])
+          ..add(block.payload);
+      }
+      builder.add(audioFrames);
+      return builder.toBytes();
+    }
+
+    test(
+      'sets missing isLast bit on final metadata block before audio sync',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-fix-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/broken.flac');
+        final streamInfo = List<int>.filled(34, 0);
+        final padding = List<int>.filled(16, 0);
+        final audio = [0xFF, 0xF8, 0x59, 0x18, 0x00, 0x6B, 0x4E, 0x00];
+        final original = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: streamInfo),
+            (type: 1, isLast: false, payload: padding),
+          ],
+          audioFrames: audio,
+        );
+        await file.writeAsBytes(original, flush: true);
+
+        final repaired = await MetadataService.repairFlacLastMetadataBlockFlag(
+          file.path,
+        );
+        expect(repaired, isTrue);
+
+        final after = await file.readAsBytes();
+        expect(after.length, original.length);
+        // Block 0 (offset 4) stays isLast=false; Block 1 (offset 4+4+34=42) becomes 0x81.
+        expect(after[4], 0x00);
+        expect(after[42], 0x81);
+        // Audio bytes remain bit-identical.
+        expect(after.sublist(after.length - audio.length), audio);
+
+        // Idempotent on second call.
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(file.path),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'clears premature isLast bit when valid blocks continue to audio sync',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-premature-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/premature.flac');
+        final bytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: true, payload: List<int>.filled(34, 0)),
+            (type: 1, isLast: false, payload: List<int>.filled(12, 0)),
+          ],
+          audioFrames: const [0xFF, 0xF9, 0x10, 0x20],
+        );
+        await file.writeAsBytes(bytes, flush: true);
+
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(file.path),
+          isTrue,
+        );
+        final after = await file.readAsBytes();
+        expect(after[4], 0x00);
+        expect(after[42], 0x81);
+      },
+    );
+
+    test(
+      'handles ID3v2-prefixed FLAC and leaves valid or non-FLAC files untouched',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-id3-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+
+        final id3Prefix = [
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x04,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        ];
+        final prefixedFile = File('${tempDir.path}/id3_prefixed.flac');
+        await prefixedFile.writeAsBytes(
+          buildFlac(
+            prefix: id3Prefix,
+            blocks: [
+              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 1, isLast: false, payload: List<int>.filled(8, 0)),
+            ],
+          ),
+          flush: true,
+        );
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(
+            prefixedFile.path,
+          ),
+          isTrue,
+        );
+        final repairedBytes = await prefixedFile.readAsBytes();
+        expect(repairedBytes[id3Prefix.length + 4 + 4 + 34], 0x81);
+
+        final validFile = File('${tempDir.path}/valid.flac');
+        await validFile.writeAsBytes(
+          buildFlac(
+            blocks: [(type: 0, isLast: true, payload: List<int>.filled(34, 0))],
+          ),
+          flush: true,
+        );
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(validFile.path),
+          isFalse,
+        );
+
+        final mp3File = File('${tempDir.path}/audio.mp3');
+        await mp3File.writeAsBytes(const [
+          0xFF,
+          0xFB,
+          0x90,
+          0x64,
+          0x00,
+        ], flush: true);
+        expect(
+          await MetadataService.repairFlacLastMetadataBlockFlag(mp3File.path),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag auto-repair corrupted FLAC isLast flag and retry',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-retry-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/broken_seektable.flac');
+        // Matches STREAMINFO + SEEKTABLE + PADDING (isLast=false) before audio sync.
+        final brokenBytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+            (type: 3, isLast: false, payload: List<int>.filled(18, 0)),
+            (type: 1, isLast: false, payload: List<int>.filled(16, 0)),
+          ],
+        );
+        await file.writeAsBytes(brokenBytes, flush: true);
+
+        var readCalls = 0;
+        final tag = await MetadataService.readTagForWrite(
+          file.path,
+          reader: (path) async {
+            readCalls++;
+            final bytes = await File(path).readAsBytes();
+            final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+            if ((bytes[paddingHeaderOffset] & 0x80) == 0) {
+              throw StateError('Simulated lofty EOF on broken isLast flag');
+            }
+            return at.Tag(title: 'Repaired', pictures: const []);
+          },
+        );
+        expect(readCalls, 2);
+        expect(tag?.title, 'Repaired');
+
+        // Corrupt again, then verify writeTag repairs before retrying and after writing.
+        await file.writeAsBytes(brokenBytes, flush: true);
+        var writeCalls = 0;
+        await MetadataService.writeTag(
+          file.path,
+          at.Tag(title: 'Updated', pictures: const []),
+          writer: (path, tag) async {
+            writeCalls++;
+            final bytes = await File(path).readAsBytes();
+            final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+            if ((bytes[paddingHeaderOffset] & 0x80) == 0) {
+              throw StateError('Simulated lofty EOF before write');
+            }
+            // Simulate lofty clearing isLast again during write.
+            bytes[paddingHeaderOffset] = bytes[paddingHeaderOffset] & 0x7F;
+            await File(path).writeAsBytes(bytes, flush: true);
+          },
+        );
+        expect(writeCalls, 2);
+        final finalBytes = await file.readAsBytes();
+        final paddingHeaderOffset = 4 + (4 + 34) + (4 + 18);
+        expect(finalBytes[paddingHeaderOffset], 0x81);
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag rethrow when file cannot be repaired',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-unrepairable-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final mp3File = File('${tempDir.path}/audio.mp3');
+        await mp3File.writeAsBytes(const [0xFF, 0xFB, 0x90, 0x64], flush: true);
+
+        await expectLater(
+          MetadataService.readTagForWrite(
+            mp3File.path,
+            reader: (_) => throw StateError('read failed'),
+          ),
+          throwsStateError,
+        );
+        await expectLater(
+          MetadataService.writeTag(
+            mp3File.path,
+            at.Tag(title: 'X', pictures: const []),
+            writer: (_, _) => throw StateError('write failed'),
+          ),
+          throwsStateError,
+        );
+      },
+    );
+
+    test(
+      'readTagForWrite and writeTag preserve original error when repair throws',
+      () async {
+        await expectLater(
+          MetadataService.readTagForWrite(
+            'dummy.flac',
+            reader: (_) => throw const FormatException('original read error'),
+            repairer: (_) => throw StateError('repair boom'),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'original read error',
+            ),
+          ),
+        );
+        await expectLater(
+          MetadataService.writeTag(
+            'dummy.flac',
+            at.Tag(title: 'X', pictures: const []),
+            writer: (_, _) =>
+                throw const FormatException('original write error'),
+            repairer: (_) => throw StateError('repair boom'),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'original write error',
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'readTagForWrite and writeEmbeddedLyrics preserve multi-value Vorbis artists on FLAC',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-multi-artist-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/multi_artist.flac');
+
+        List<int> le32(int value) => [
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ];
+        final comments = [
+          'ARTIST=Jay Chou',
+          'ARTIST=Ashin',
+          'ALBUMARTIST=Album A',
+          'ALBUMARTIST=Album B',
+        ];
+        final vorbisPayload = <int>[
+          ...le32(4),
+          ...('test'.codeUnits),
+          ...le32(comments.length),
+          for (final comment in comments) ...[
+            ...le32(comment.length),
+            ...comment.codeUnits,
+          ],
+        ];
+        await file.writeAsBytes(
+          buildFlac(
+            blocks: [
+              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 4, isLast: true, payload: vorbisPayload),
+            ],
+          ),
+          flush: true,
+        );
+
+        at.Tag? capturedTag;
+        await MetadataService.writeEmbeddedLyrics(
+          file.path,
+          '[00:01.00]Hello',
+          reader: (_) async => at.Tag(
+            title: 'Song',
+            // Simulate audiotags returning only the first Vorbis artist value.
+            trackArtist: 'Jay Chou',
+            albumArtist: 'Album A',
+            album: 'Album',
+            pictures: const [],
+          ),
+          writer: (_, tag) async {
+            capturedTag = tag;
+          },
+          repairer: (_) async => false,
+        );
+
+        expect(capturedTag, isNotNull);
+        expect(capturedTag!.trackArtist, 'Jay Chou; Ashin');
+        expect(capturedTag!.albumArtist, 'Album A; Album B');
+        expect(capturedTag!.lyrics, '[00:01.00]Hello');
+        expect(capturedTag!.title, 'Song');
+      },
+    );
+
+    test(
+      'readTagForWrite does not split single artist containing slash or enumeration comma',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-slash-artist-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/acdc.flac');
+
+        List<int> le32(int value) => [
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ];
+        const comments = ['ARTIST=AC/DC', 'ALBUMARTIST=22/7'];
+        final vorbisPayload = <int>[
+          ...le32(4),
+          ...('test'.codeUnits),
+          ...le32(comments.length),
+          for (final comment in comments) ...[
+            ...le32(comment.length),
+            ...comment.codeUnits,
+          ],
+        ];
+        await file.writeAsBytes(
+          buildFlac(
+            blocks: [
+              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 4, isLast: true, payload: vorbisPayload),
+            ],
+          ),
+          flush: true,
+        );
+
+        final enriched = await MetadataService.readTagForWrite(
+          file.path,
+          reader: (_) async => at.Tag(
+            title: 'Back In Black',
+            trackArtist: 'AC/DC',
+            albumArtist: '22/7',
+            pictures: const [],
+          ),
+          repairer: (_) async => false,
+        );
+
+        expect(enriched?.trackArtist, 'AC/DC');
+        expect(enriched?.albumArtist, '22/7');
+      },
+    );
+
+    test(
+      'readTagForWrite parses multi-value Vorbis artists after leading ID3v2 header on FLAC',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-id3v2-prefix-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/id3_prefixed.flac');
+
+        List<int> le32(int value) => [
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ];
+        const comments = ['ARTIST=Artist One', 'ARTIST=Artist Two'];
+        final vorbisPayload = <int>[
+          ...le32(4),
+          ...('test'.codeUnits),
+          ...le32(comments.length),
+          for (final comment in comments) ...[
+            ...le32(comment.length),
+            ...comment.codeUnits,
+          ],
+        ];
+        final flacBytes = buildFlac(
+          blocks: [
+            (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+            (type: 4, isLast: true, payload: vorbisPayload),
+          ],
+        );
+        // Valid 10-byte ID3v2.3 header with 16-byte payload (synchsafe 0,0,0,16).
+        final id3Prefix = <int>[
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x10,
+          ...List<int>.filled(16, 0),
+        ];
+        await file.writeAsBytes([...id3Prefix, ...flacBytes], flush: true);
+
+        final enriched = await MetadataService.readTagForWrite(
+          file.path,
+          reader: (_) async => at.Tag(
+            title: 'Song',
+            trackArtist: 'Artist One',
+            pictures: const [],
+          ),
+          repairer: (_) async => false,
+        );
+
+        expect(enriched?.trackArtist, 'Artist One; Artist Two');
+      },
+    );
+
+    test(
+      'readEmbeddedLyrics returns null for blank lyrics and preserves text',
+      () async {
+        expect(
+          await MetadataService.readEmbeddedLyrics(
+            'dummy.flac',
+            reader: (_) async => at.Tag(lyrics: '   ', pictures: const []),
+          ),
+          isNull,
+        );
+        expect(
+          await MetadataService.readEmbeddedLyrics(
+            'dummy.flac',
+            reader: (_) async =>
+                at.Tag(lyrics: '[00:01.00]Line', pictures: const []),
+          ),
+          '[00:01.00]Line',
+        );
+      },
+    );
+  });
 }

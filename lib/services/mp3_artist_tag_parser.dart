@@ -16,19 +16,26 @@ class Mp3ArtistTagParser {
     Map<String, String> customMetadata = const {},
   }) {
     final rawId3Artists = readArtists(filePath);
+    final id3Track =
+        rawId3Artists[AppConstants.tagArtistTrackKey] ?? const <String>[];
+    final id3Album =
+        rawId3Artists[AppConstants.tagArtistAlbumKey] ?? const <String>[];
     return {
-      AppConstants.tagArtistTrackKey: ArtistNameService.mergeArtistSources(
-        rawValues: [leadPerformer],
-        collections: [
-          rawId3Artists[AppConstants.tagArtistTrackKey] ?? const <String>[],
-        ],
-      ),
-      AppConstants.tagArtistAlbumKey: ArtistNameService.mergeArtistSources(
-        rawValues: [bandOrOrchestra, _findCustomAlbumArtist(customMetadata)],
-        collections: [
-          rawId3Artists[AppConstants.tagArtistAlbumKey] ?? const <String>[],
-        ],
-      ),
+      AppConstants.tagArtistTrackKey: id3Track.isNotEmpty
+          ? id3Track
+          : ArtistNameService.mergeArtistSources(
+              rawValues: [leadPerformer],
+              delimiters: const [],
+            ),
+      AppConstants.tagArtistAlbumKey: id3Album.isNotEmpty
+          ? id3Album
+          : ArtistNameService.mergeArtistSources(
+              rawValues: [
+                bandOrOrchestra,
+                _findCustomAlbumArtist(customMetadata),
+              ],
+              delimiters: const [],
+            ),
     };
   }
 
@@ -139,9 +146,11 @@ class Mp3ArtistTagParser {
     return {
       AppConstants.tagArtistTrackKey: ArtistNameService.mergeArtistSources(
         collections: [trackArtists],
+        delimiters: const [],
       ),
       AppConstants.tagArtistAlbumKey: ArtistNameService.mergeArtistSources(
         collections: [albumArtists],
+        delimiters: const [],
       ),
     };
   }
@@ -286,7 +295,9 @@ class Mp3ArtistTagParser {
           final decoded = latin1
               ? String.fromCharCodes(segment)
               : utf8.decode(segment, allowMalformed: true);
-          values.addAll(ArtistNameService.splitArtists(decoded));
+          values.addAll(
+            ArtistNameService.splitArtists(decoded, delimiters: const []),
+          );
         }
         start = index + 1;
       }
@@ -310,7 +321,9 @@ class Mp3ArtistTagParser {
             withBom: withBom,
             bigEndian: bigEndian,
           );
-          values.addAll(ArtistNameService.splitArtists(decoded));
+          values.addAll(
+            ArtistNameService.splitArtists(decoded, delimiters: const []),
+          );
         }
         start = index + 2;
       }
@@ -322,7 +335,9 @@ class Mp3ArtistTagParser {
         withBom: withBom,
         bigEndian: bigEndian,
       );
-      values.addAll(ArtistNameService.splitArtists(decoded));
+      values.addAll(
+        ArtistNameService.splitArtists(decoded, delimiters: const []),
+      );
     }
 
     return values;

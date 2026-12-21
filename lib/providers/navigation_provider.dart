@@ -7,14 +7,28 @@ import '../constants.dart';
 class NavigationController extends ChangeNotifier {
   AppPage _currentPage = AppPage.home;
   bool _sidebarExpanded = AppConstants.defaultSidebarExpanded;
+  SettingsCategory? _requestedSettingsCategory;
 
   AppPage get currentPage => _currentPage;
   bool get sidebarExpanded => _sidebarExpanded;
+  SettingsCategory? get requestedSettingsCategory => _requestedSettingsCategory;
 
   void navigateTo(AppPage page) {
     if (_currentPage == page) return;
     _currentPage = page;
     notifyListeners();
+  }
+
+  void navigateToSettings(SettingsCategory category) {
+    _requestedSettingsCategory = category;
+    _currentPage = AppPage.settings;
+    notifyListeners();
+  }
+
+  SettingsCategory? consumeRequestedSettingsCategory() {
+    final category = _requestedSettingsCategory;
+    _requestedSettingsCategory = null;
+    return category;
   }
 
   void setSidebarExpanded(bool expanded) {

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/constants.dart';
-import 'package:remusic/models/audio_probe_info.dart';
-import 'package:remusic/models/transcode_request.dart';
-import 'package:remusic/services/transcode_rule_engine.dart';
+import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/audio_probe_info.dart';
+import 'package:bragimint/models/transcode_request.dart';
+import 'package:bragimint/services/transcode_rule_engine.dart';
 
 void main() {
   const engine = TranscodeRuleEngine();

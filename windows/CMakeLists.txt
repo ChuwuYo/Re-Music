@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(remusic LANGUAGES CXX)
+project(bragimint LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "remusic")
+set(BINARY_NAME "bragimint")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -92,30 +92,30 @@ set(FFMPEG_BUNDLE_DIR
 
 # Developer-friendly default: local builds should not fail if bundled FFmpeg
 # files are absent. CI/release can opt into strict enforcement.
-option(REMUSIC_REQUIRE_BUNDLED_FFMPEG
+option(BRAGIMINT_REQUIRE_BUNDLED_FFMPEG
   "Fail configure when bundled ffmpeg.exe/ffprobe.exe are missing"
   OFF)
 
-set(REMUSIC_FFMPEG_EXE "${FFMPEG_BUNDLE_DIR}/ffmpeg.exe")
-set(REMUSIC_FFPROBE_EXE "${FFMPEG_BUNDLE_DIR}/ffprobe.exe")
+set(BRAGIMINT_FFMPEG_EXE "${FFMPEG_BUNDLE_DIR}/ffmpeg.exe")
+set(BRAGIMINT_FFPROBE_EXE "${FFMPEG_BUNDLE_DIR}/ffprobe.exe")
 
-set(REMUSIC_HAS_BUNDLED_FFMPEG TRUE)
-if(NOT EXISTS "${REMUSIC_FFMPEG_EXE}" OR NOT EXISTS "${REMUSIC_FFPROBE_EXE}")
-  set(REMUSIC_HAS_BUNDLED_FFMPEG FALSE)
+set(BRAGIMINT_HAS_BUNDLED_FFMPEG TRUE)
+if(NOT EXISTS "${BRAGIMINT_FFMPEG_EXE}" OR NOT EXISTS "${BRAGIMINT_FFPROBE_EXE}")
+  set(BRAGIMINT_HAS_BUNDLED_FFMPEG FALSE)
 endif()
 
-if(REMUSIC_REQUIRE_BUNDLED_FFMPEG AND NOT REMUSIC_HAS_BUNDLED_FFMPEG)
+if(BRAGIMINT_REQUIRE_BUNDLED_FFMPEG AND NOT BRAGIMINT_HAS_BUNDLED_FFMPEG)
   message(FATAL_ERROR
     "Bundled FFmpeg binaries are missing under ${FFMPEG_BUNDLE_DIR}. "
     "Download/copy ffmpeg.exe and ffprobe.exe before building distributable artifacts.")
 endif()
 
-if(REMUSIC_HAS_BUNDLED_FFMPEG)
-  install(FILES "${REMUSIC_FFMPEG_EXE}"
+if(BRAGIMINT_HAS_BUNDLED_FFMPEG)
+  install(FILES "${BRAGIMINT_FFMPEG_EXE}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 
-  install(FILES "${REMUSIC_FFPROBE_EXE}"
+  install(FILES "${BRAGIMINT_FFPROBE_EXE}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 else()

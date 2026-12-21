@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../constants.dart';
 import '../../l10n/app_localizations.dart';
+import '../common/section_header.dart';
 import 'overflow_text_field.dart';
 
 /// Right-column section containing comment and extended metadata (disc number & BPM).
@@ -9,6 +10,7 @@ class MetadataExtendedSection extends StatelessWidget {
   final TextEditingController discNumberController;
   final TextEditingController discTotalController;
   final TextEditingController bpmController;
+  final bool enabled;
 
   const MetadataExtendedSection({
     super.key,
@@ -16,63 +18,46 @@ class MetadataExtendedSection extends StatelessWidget {
     required this.discNumberController,
     required this.discTotalController,
     required this.bpmController,
+    this.enabled = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 备注/注释
-        Row(
-          children: [
-            Icon(Icons.notes_outlined, size: 20, color: colorScheme.secondary),
-            const SizedBox(width: AppConstants.spacingSmall),
-            Text(
-              l10n.metadataComment,
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.secondary,
-              ),
-            ),
-          ],
+        SectionHeader(
+          icon: Icons.notes_outlined,
+          color: theme.colorScheme.secondary,
+          title: l10n.metadataComment,
         ),
-        const SizedBox(height: AppConstants.spacingSmall),
         OverflowTextField(
           controller: commentController,
           label: l10n.metadataComment,
           minLines: 3,
           maxLines: 4,
           enablePopout: true,
+          enabled: enabled,
+        ),
+        const SizedBox(height: AppConstants.spacingExtraSmall),
+        Text(
+          l10n.metadataCommentSessionOnlyHint,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: AppConstants.spacingMedium),
 
         // 备注下面是：其他项
-        Row(
-          children: [
-            Icon(Icons.tune_outlined, size: 20, color: colorScheme.secondary),
-            const SizedBox(width: AppConstants.spacingSmall),
-            Text(
-              l10n.metadataExtendedTitle,
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.secondary,
-              ),
-            ),
-          ],
+        SectionHeader(
+          icon: Icons.tune_outlined,
+          color: theme.colorScheme.secondary,
+          title: l10n.metadataExtendedTitle,
+          subtitle: l10n.metadataExtendedSubtitle,
         ),
-        const SizedBox(height: 2),
-        Text(
-          l10n.metadataExtendedSubtitle,
-          style: textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppConstants.spacingMedium),
         Row(
           children: [
             Expanded(
@@ -81,6 +66,8 @@ class MetadataExtendedSection extends StatelessWidget {
                 label: l10n.metadataDiscNumber,
                 keyboardType: TextInputType.number,
                 isNumeric: true,
+                maxLength: 4,
+                enabled: enabled,
               ),
             ),
             const SizedBox(width: AppConstants.spacingMediumSmall),
@@ -90,6 +77,8 @@ class MetadataExtendedSection extends StatelessWidget {
                 label: l10n.metadataDiscTotal,
                 keyboardType: TextInputType.number,
                 isNumeric: true,
+                maxLength: 4,
+                enabled: enabled,
               ),
             ),
           ],
@@ -101,6 +90,8 @@ class MetadataExtendedSection extends StatelessWidget {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           isNumeric: true,
           allowDecimal: true,
+          maxLength: 7,
+          enabled: enabled,
         ),
       ],
     );

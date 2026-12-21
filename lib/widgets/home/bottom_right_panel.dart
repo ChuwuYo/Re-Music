@@ -3,8 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../providers/audio_provider.dart';
-import '../../constants.dart';
-import '../common/remusic_snack_bar.dart';
+import '../common/floating_panel_surface.dart';
+import '../common/floating_progress_panel.dart';
+import '../common/bragimint_snack_bar.dart';
 
 class BottomRightPanel extends StatelessWidget {
   const BottomRightPanel({super.key});
@@ -13,54 +14,16 @@ class BottomRightPanel extends StatelessWidget {
     BuildContext context,
     AudioProvider provider,
   ) async {
-    final count = await provider.renameAll();
+    final result = await provider.renameAll();
     if (!context.mounted) return;
     final l10n = AppLocalizations.of(context)!;
 
-    ReMusicSnackBar.showFloating(
+    BragiMintSnackBar.showFloating(
       context,
-      message: l10n.renameCompleted(count),
+      message: result.failed == 0
+          ? l10n.renameCompleted(result.renamed)
+          : l10n.renamePartial(result.renamed, result.failed),
       adaptiveHorizontalMargin: true,
-    );
-  }
-
-  Widget _panelSurface(BuildContext context, Widget child) {
-    final scheme = Theme.of(context).colorScheme;
-    final brightness = Theme.of(context).brightness;
-    final radius = BorderRadius.circular(AppConstants.borderRadiusLarge);
-    final shadow = scheme.shadow.withValues(
-      alpha: brightness == Brightness.dark ? 0.6 : 0.22,
-    );
-    final highlight = Colors.white.withValues(
-      alpha: brightness == Brightness.dark ? 0.0 : 0.6,
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: shadow,
-            blurRadius: AppConstants.shadowBlurRadius,
-            offset: Offset(0, AppConstants.shadowOffsetY),
-          ),
-          if (brightness != Brightness.dark)
-            BoxShadow(
-              color: highlight,
-              blurRadius: AppConstants.highlightBlurRadius,
-              offset: Offset(0, AppConstants.highlightOffsetY),
-            ),
-        ],
-      ),
-      child: Material(
-        type: MaterialType.card,
-        color: scheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7)),
-        ),
-        child: child,
-      ),
     );
   }
 
@@ -70,75 +33,22 @@ class BottomRightPanel extends StatelessWidget {
     return Consumer<AudioProvider>(
       builder: (context, provider, child) {
         if (provider.isProcessing) {
-          return _panelSurface(
-            context,
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMedium,
-                vertical: AppConstants.spacingMediumSmall,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppConstants.progressPanelMaxWidth,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.processingProgress(
-                        (provider.progress * 100).round(),
-                      ),
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    const SizedBox(height: AppConstants.spacingSmall),
-                    LinearProgressIndicator(
-                      value: provider.progress,
-                      borderRadius: BorderRadius.circular(
-                        AppConstants.progressBorderRadius,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          return FloatingProgressPanel(
+            label: l10n.processingProgress((provider.progress * 100).round()),
+            progress: provider.progress,
           );
         }
 
-        return _panelSurface(
-          context,
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMedium,
-              vertical: AppConstants.spacingMediumSmall,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n.totalFiles(provider.totalFilesCount),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(width: AppConstants.spacingMedium),
-                FilledButton.icon(
-                  onPressed:
-                      provider.totalFilesCount == 0 ||
-                          provider.isProcessing ||
-                          !provider.hasRenameCandidates
-                      ? null
-                      : () => _handleRename(context, provider),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                  ),
-                  icon: const Icon(Icons.drive_file_rename_outline),
-                  label: Text(l10n.startRename),
-                ),
-              ],
-            ),
-          ),
+        return FloatingActionPanel(
+          countLabel: l10n.totalFiles(provider.totalFilesCount),
+          actionIcon: Icons.drive_file_rename_outline,
+          actionLabel: l10n.startRename,
+          onPressed:
+              provider.totalFilesCount == 0 ||
+                  provider.isProcessing ||
+                  !provider.hasRenameCandidates
+              ? null
+              : () => _handleRename(context, provider),
         );
       },
     );

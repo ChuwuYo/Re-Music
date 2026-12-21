@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:remusic/l10n/app_localizations.dart';
-import 'package:remusic/models/audio_file.dart';
-import 'package:remusic/providers/audio_provider.dart';
-import 'package:remusic/widgets/metadata/metadata_edit_dialog.dart';
-import 'package:remusic/widgets/metadata/overflow_text_field.dart';
+import 'package:bragimint/l10n/app_localizations.dart';
+import 'package:bragimint/models/audio_file.dart';
+import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/services/cover_image_service.dart';
+import 'package:bragimint/widgets/metadata/metadata_edit_dialog.dart';
+import 'package:bragimint/widgets/metadata/overflow_text_field.dart';
 
 void main() {
   testWidgets('MetadataEditDialog renders dual columns with standard fields', (
@@ -196,6 +197,7 @@ void main() {
 
     // Dialog should be dismissed
     expect(find.byType(MetadataEditDialog), findsNothing);
+    expect(find.text('标签已保存'), findsOneWidget);
 
     // Provider should have received updated values
     expect(testProvider.updatedFile, equals(audioFile));
@@ -209,82 +211,92 @@ void main() {
     );
   });
 
-  testWidgets(
-    'MetadataEditDialog shows snackbar and stays open when update fails',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('MetadataEditDialog shows snackbar and stays open when update fails', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      final audioFile = AudioFile(
-        path: 'C:/music/test_fail.flac',
-        extension: '.flac',
-        size: 1024,
-        modified: DateTime.now(),
-        bpm: 120.5,
-      );
+    final audioFile = AudioFile(
+      path: 'C:/music/test_fail.flac',
+      extension: '.flac',
+      size: 1024,
+      modified: DateTime.now(),
+      bpm: 120.5,
+    );
 
-      final testProvider = _TestAudioProvider();
-      testProvider.throwError = Exception('Disk write failed');
+    final testProvider = _TestAudioProvider();
+    testProvider.throwError = Exception('Disk write failed');
 
-      await tester.pumpWidget(
-        ChangeNotifierProvider<AudioProvider>.value(
-          value: testProvider,
-          child: MaterialApp(
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            supportedLocales: const [Locale('zh'), Locale('en')],
-            locale: const Locale('zh'),
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: Center(
-                  child: ElevatedButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => MetadataEditDialog(file: audioFile),
-                    ),
-                    child: const Text('Open Dialog'),
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AudioProvider>.value(
+        value: testProvider,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('zh'), Locale('en')],
+          locale: const Locale('zh'),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => MetadataEditDialog(file: audioFile),
                   ),
+                  child: const Text('Open Dialog'),
                 ),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
 
-      await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
 
-      // Open dialog
-      await tester.tap(find.text('Open Dialog'));
-      await tester.pumpAndSettle();
-      expect(find.byType(MetadataEditDialog), findsOneWidget);
+    // Open dialog
+    await tester.tap(find.text('Open Dialog'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MetadataEditDialog), findsOneWidget);
 
-      // BPM should accept decimal prefilled value 120.5 without validation error
-      final bpmField = find.widgetWithText(TextFormField, 'BPM (节拍)');
-      expect(bpmField, findsOneWidget);
-      expect(find.text('120.5'), findsOneWidget);
+    // BPM should accept decimal prefilled value 120.5 without validation error
+    final bpmField = find.widgetWithText(TextFormField, 'BPM (节拍)');
+    expect(bpmField, findsOneWidget);
+    expect(find.text('120.5'), findsOneWidget);
 
-      // Tap confirm button
-      final confirmButton = find.widgetWithText(FilledButton, '确认');
-      await tester.ensureVisible(confirmButton);
-      await tester.tap(confirmButton);
-      await tester.pumpAndSettle();
+    // Apply button starts disabled until a field changes.
+    final initialApply = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, '应用'),
+    );
+    expect(initialApply.onPressed, isNull);
 
-      // Dialog should NOT be dismissed because save failed
-      expect(find.byType(MetadataEditDialog), findsOneWidget);
+    // Edit a field so Confirm performs a real write and exercises error handling.
+    await tester.enterText(find.byType(TextFormField).first, 'Edited Song');
+    await tester.pump();
 
-      // SnackBar with error message should be displayed
-      expect(find.text('Exception: Disk write failed'), findsOneWidget);
-    },
-  );
+    // Tap confirm button
+    final confirmButton = find.widgetWithText(FilledButton, '确认');
+    await tester.ensureVisible(confirmButton);
+    await tester.tap(confirmButton);
+    await tester.pumpAndSettle();
+
+    // Dialog should NOT be dismissed because save failed
+    expect(find.byType(MetadataEditDialog), findsOneWidget);
+
+    // SnackBar with localized error message should be displayed (no raw Exception)
+    expect(find.text('操作失败，请查看日志了解详情'), findsOneWidget);
+    expect(find.textContaining('Exception:'), findsNothing);
+  });
 
   testWidgets(
-    'OverflowTextField dynamically displays Tooltip when text exceeds 25 chars',
+    'OverflowTextField keeps Tooltip mounted and populates message past 25 chars without losing focus',
     (WidgetTester tester) async {
       final controller = TextEditingController(text: 'Short');
       addTearDown(controller.dispose);
@@ -310,18 +322,84 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Initially short text should not have Tooltip
-      expect(find.byType(Tooltip), findsNothing);
+      // Initially short text should keep Tooltip mounted with empty message
+      expect(find.byType(Tooltip), findsOneWidget);
+      expect(tester.widget<Tooltip>(find.byType(Tooltip)).message, isEmpty);
 
-      // Enter long text (> 25 characters)
-      controller.text =
-          'This is a long text that definitely exceeds twenty five characters';
+      // Focus the field and cross the 25 -> 26 character threshold without losing focus
+      await tester.tap(find.byType(TextFormField));
+      await tester.pump();
+      await tester.enterText(
+        find.byType(TextFormField),
+        'This is a long text that definitely exceeds twenty five characters',
+      );
       await tester.pumpAndSettle();
 
-      // Tooltip should now be present with the updated text
+      // Tooltip should now show the full text while preserving keyboard focus
       expect(find.byType(Tooltip), findsOneWidget);
       final tooltipWidget = tester.widget<Tooltip>(find.byType(Tooltip));
       expect(tooltipWidget.message, equals(controller.text));
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'OverflowTextField enforces numeric integer and decimal input limits',
+    (WidgetTester tester) async {
+      final intController = TextEditingController();
+      final decimalController = TextEditingController();
+      addTearDown(intController.dispose);
+      addTearDown(decimalController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en')],
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: Column(
+              children: [
+                OverflowTextField(
+                  controller: intController,
+                  label: 'Year',
+                  isNumeric: true,
+                  maxLength: 4,
+                ),
+                OverflowTextField(
+                  controller: decimalController,
+                  label: 'BPM',
+                  isNumeric: true,
+                  allowDecimal: true,
+                  maxLength: 6,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final yearField = find.widgetWithText(TextFormField, 'Year');
+      await tester.enterText(yearField, '20a24b');
+      expect(intController.text, '2024');
+
+      final bpmField = find.widgetWithText(TextFormField, 'BPM');
+      await tester.enterText(bpmField, '128.5');
+      expect(decimalController.text, '128.5');
+
+      await tester.enterText(bpmField, '12.3.4');
+      expect(decimalController.text, '128.5');
     },
   );
 }
@@ -352,6 +430,8 @@ class _TestAudioProvider extends AudioProvider {
     String? lyricist,
     String? publisher,
     Map<String, String>? customTags,
+    bool updateCover = false,
+    CoverImageData? cover,
   }) async {
     if (throwError != null) {
       throw throwError!;
@@ -376,6 +456,8 @@ class _TestAudioProvider extends AudioProvider {
       'lyricist': lyricist,
       'publisher': publisher,
       'customTags': customTags,
+      'updateCover': updateCover,
+      'cover': cover,
     };
   }
 }

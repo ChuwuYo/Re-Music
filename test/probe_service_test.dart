@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/models/audio_probe_info.dart';
-import 'package:remusic/services/probe_service.dart';
+import 'package:bragimint/models/audio_probe_info.dart';
+import 'package:bragimint/services/probe_service.dart';
 
 void main() {
   final service = ProbeService(ffprobeExecutablePath: 'ffprobe');
