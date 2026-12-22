@@ -125,6 +125,9 @@ abstract final class HttpSourceSupport {
       if (preCheckRemaining <= Duration.zero) {
         return const BoundedFetchRejected(BoundedFetchFailure.timeout);
       }
+      if (currentUri.scheme.toLowerCase() != 'https') {
+        return const BoundedFetchRejected(BoundedFetchFailure.unsafeUri);
+      }
       if (validateUri != null &&
           !await validateUri(currentUri, effectiveDeadline, now)) {
         return const BoundedFetchRejected(BoundedFetchFailure.unsafeUri);
@@ -136,7 +139,12 @@ abstract final class HttpSourceSupport {
       final request = http.Request('GET', currentUri)
         ..followRedirects = false
         ..headers.addAll(headers);
-      final response = await client.send(request).timeout(sendRemaining);
+      final http.StreamedResponse response;
+      try {
+        response = await client.send(request).timeout(sendRemaining);
+      } on TimeoutException {
+        return const BoundedFetchRejected(BoundedFetchFailure.timeout);
+      }
       if (redirectStatusCodes.contains(response.statusCode)) {
         final location = response.headers['location']?.trim();
         final retryAfter = response.headers['retry-after'];

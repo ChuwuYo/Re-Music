@@ -59,8 +59,10 @@ void main() {
     Duration timeout = const Duration(seconds: 5),
     int maxRedirects = AppConstants.metadataCoverMaxRedirects,
     DateTime Function()? clock,
+    DateTime? deadline,
     bool returnRedirectWithoutLocationAsHttpError = false,
     bool swallowStreamErrors = false,
+    FutureOr<bool> Function(Uri, DateTime, DateTime Function())? validateUri,
   }) {
     addTearDown(client.close);
     return HttpSourceSupport.fetchBoundedHttps(
@@ -70,9 +72,11 @@ void main() {
       timeout: timeout,
       maxRedirects: maxRedirects,
       clock: clock,
+      deadline: deadline,
       returnRedirectWithoutLocationAsHttpError:
           returnRedirectWithoutLocationAsHttpError,
       swallowStreamErrors: swallowStreamErrors,
+      validateUri: validateUri,
     );
   }
 
@@ -165,7 +169,93 @@ void main() {
       },
     );
 
+    test('isRetryableHttpStatus covers 408, 429, and 5xx', () {
+      for (final code in const [408, 429, 500, 503, 505]) {
+        expect(HttpSourceSupport.isRetryableHttpStatus(code), isTrue);
+      }
+      for (final code in const [200, 400, 403, 404, 410]) {
+        expect(HttpSourceSupport.isRetryableHttpStatus(code), isFalse);
+      }
+    });
+
+    test(
+      'fetchBoundedHttps rejects non-HTTPS, unsafeUri, and non-200',
+      () async {
+        var sent = false;
+        final neverCalled = MockClient((_) async {
+          sent = true;
+          return http.Response('ok', 200);
+        });
+        expectRejected(
+          await fetch(neverCalled, url: 'http://example.test/insecure'),
+          BoundedFetchFailure.unsafeUri,
+        );
+        expectRejected(
+          await fetch(neverCalled, validateUri: (_, _, _) => false),
+          BoundedFetchFailure.unsafeUri,
+        );
+        expectRejected(
+          await fetch(
+            neverCalled,
+            deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+          ),
+          BoundedFetchFailure.timeout,
+        );
+        expect(sent, isFalse);
+
+        expectRejected(
+          await fetch(
+            MockClient(
+              (_) async => http.Response(
+                '',
+                302,
+                headers: const {'location': 'http://example.test/downgrade'},
+              ),
+            ),
+          ),
+          BoundedFetchFailure.unsafeUri,
+        );
+
+        expect(
+          await fetch(
+            MockClient(
+              (_) async => http.Response(
+                'busy',
+                503,
+                headers: const {'retry-after': '9'},
+              ),
+            ),
+          ),
+          isA<BoundedFetchHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 503)
+              .having((e) => e.retryAfterHeader, 'retryAfterHeader', '9'),
+        );
+
+        final slowSend = MockClient((_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          return http.Response('late', 200);
+        });
+        expectRejected(
+          await fetch(slowSend, timeout: const Duration(milliseconds: 20)),
+          BoundedFetchFailure.timeout,
+        );
+      },
+    );
+
     test('fetchBoundedHttps cancels oversized and stalled streams', () async {
+      var headerCancelled = false;
+      final tooLongHeader = MockClient.streaming((_, _) async {
+        final controller = StreamController<List<int>>(
+          onCancel: () => headerCancelled = true,
+        );
+        return http.StreamedResponse(controller.stream, 200, contentLength: 10);
+      });
+      expectRejected(
+        await fetch(tooLongHeader, maxBytes: 5),
+        BoundedFetchFailure.tooLarge,
+      );
+      expect(headerCancelled, isTrue);
+
       var oversizedCancelled = false;
       final oversized = MockClient.streaming((_, _) async {
         final controller =
@@ -240,14 +330,28 @@ void main() {
     test(
       'fetchBoundedHttps rethrows sync listen error without leaking timer',
       () async {
-        final raw = StreamController<List<int>>().stream..listen((_) {});
+        final rawController = StreamController<List<int>>();
+        addTearDown(rawController.close);
+        final raw = rawController.stream..listen((_) {});
         final client = MockClient.streaming(
           (_, _) async => http.StreamedResponse(raw, 200),
         );
-        await expectLater(
-          fetch(client, timeout: const Duration(milliseconds: 20)),
-          throwsA(isA<StateError>()),
+        final createdTimers = <Timer>[];
+        await runZoned(
+          () => expectLater(
+            fetch(client, timeout: const Duration(milliseconds: 20)),
+            throwsA(isA<StateError>()),
+          ),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (self, parent, zone, duration, callback) {
+              final timer = parent.createTimer(zone, duration, callback);
+              createdTimers.add(timer);
+              return timer;
+            },
+          ),
         );
+        expect(createdTimers, isNotEmpty);
+        expect(createdTimers.every((t) => !t.isActive), isTrue);
       },
     );
   });

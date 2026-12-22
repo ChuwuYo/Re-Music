@@ -370,6 +370,17 @@ void main() {
       expect(result.issue?.state, LyricSourceHealthState.parseError);
       expect(result.issue?.statusCode, isNull);
       expect(result.issue?.message, contains('JSON'));
+
+      final nonObject = KuwoLyricsSource(
+        client: MockClient((_) async => jsonHttpResponse(const [])),
+      );
+      addTearDown(nonObject.close);
+      final nonObjectResult = await nonObject.searchWithDiagnostics(
+        const LyricSearchQuery(title: '稻香'),
+      );
+      expect(nonObjectResult.candidates, isEmpty);
+      expect(nonObjectResult.issue?.state, LyricSourceHealthState.parseError);
+      expect(nonObjectResult.issue?.statusCode, isNull);
     });
 
     test(
