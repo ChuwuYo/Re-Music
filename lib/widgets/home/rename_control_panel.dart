@@ -102,11 +102,53 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
                   },
                 ),
               ),
-              _FilterMenu(),
+              Consumer<AudioProvider>(
+                builder: (context, provider, _) => FilterMenuButton<FileFilter>(
+                  tooltip: l10n.filter,
+                  currentValue: provider.filter,
+                  defaultValue: FileFilter.all,
+                  options: [
+                    MenuOption(value: FileFilter.all, label: l10n.showAll),
+                    MenuOption(
+                      value: FileFilter.valid,
+                      label: l10n.showNoRenameNeeded,
+                    ),
+                    MenuOption(
+                      value: FileFilter.invalid,
+                      label: l10n.showNeedRename,
+                    ),
+                  ],
+                  onSelected: provider.setFilter,
+                ),
+              ),
               const SizedBox(width: AppConstants.spacingSmall),
-              _SortMenu(),
+              Consumer<AudioProvider>(
+                builder: (context, provider, _) => SortMenuButton(
+                  tooltip: l10n.sort,
+                  currentCriteria: provider.sortCriteria,
+                  options: [
+                    MenuOption(value: 'name', label: l10n.sortByName),
+                    MenuOption(value: 'artist', label: l10n.sortByArtist),
+                    MenuOption(value: 'title', label: l10n.sortByTitle),
+                    MenuOption(value: 'size', label: l10n.sortBySize),
+                    MenuOption(
+                      value: 'modified',
+                      label: l10n.sortByModifiedTime,
+                    ),
+                  ],
+                  onSelected: provider.setSortCriteria,
+                ),
+              ),
               const SizedBox(width: AppConstants.spacingSmall),
-              _SortOrderButton(),
+              Consumer<AudioProvider>(
+                builder: (context, provider, _) => SortOrderButton(
+                  ascending: provider.sortAscending,
+                  ascendingTooltip: l10n.sortAscending,
+                  descendingTooltip: l10n.sortDescending,
+                  onToggle: () =>
+                      provider.setSortAscending(!provider.sortAscending),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -152,68 +194,6 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _FilterMenu extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<AudioProvider>(
-      builder: (context, provider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        return FilterMenuButton<FileFilter>(
-          tooltip: l10n.filter,
-          currentValue: provider.filter,
-          defaultValue: FileFilter.all,
-          options: [
-            MenuOption(value: FileFilter.all, label: l10n.showAll),
-            MenuOption(value: FileFilter.valid, label: l10n.showNoRenameNeeded),
-            MenuOption(value: FileFilter.invalid, label: l10n.showNeedRename),
-          ],
-          onSelected: provider.setFilter,
-        );
-      },
-    );
-  }
-}
-
-class _SortMenu extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<AudioProvider>(
-      builder: (context, provider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        return SortMenuButton(
-          tooltip: l10n.sort,
-          currentCriteria: provider.sortCriteria,
-          options: [
-            MenuOption(value: 'name', label: l10n.sortByName),
-            MenuOption(value: 'artist', label: l10n.sortByArtist),
-            MenuOption(value: 'title', label: l10n.sortByTitle),
-            MenuOption(value: 'size', label: l10n.sortBySize),
-            MenuOption(value: 'modified', label: l10n.sortByModifiedTime),
-          ],
-          onSelected: provider.setSortCriteria,
-        );
-      },
-    );
-  }
-}
-
-class _SortOrderButton extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<AudioProvider>(
-      builder: (context, provider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        return SortOrderButton(
-          ascending: provider.sortAscending,
-          ascendingTooltip: l10n.sortAscending,
-          descendingTooltip: l10n.sortDescending,
-          onToggle: () => provider.setSortAscending(!provider.sortAscending),
-        );
-      },
     );
   }
 }

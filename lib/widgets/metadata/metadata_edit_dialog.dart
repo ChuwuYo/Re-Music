@@ -18,6 +18,32 @@ import 'overflow_text_field.dart';
 
 enum _MetadataDialogTab { tags, cover }
 
+class _CoverDraft {
+  CoverImageData? cover;
+  bool dirty = false;
+  CoverDraftState state = CoverDraftState.original;
+  CoverCompressionResult? compressionResult;
+
+  void update({
+    required CoverImageData? cover,
+    required bool dirty,
+    required CoverDraftState state,
+    required CoverCompressionResult? compressionResult,
+  }) {
+    this.cover = cover;
+    this.dirty = dirty;
+    this.state = state;
+    this.compressionResult = compressionResult;
+  }
+
+  void resetTo(CoverImageData? original) => update(
+    cover: original,
+    dirty: false,
+    state: CoverDraftState.original,
+    compressionResult: null,
+  );
+}
+
 /// Comprehensive audio metadata editor dialog supporting standard writable tags
 /// and single-track embedded + external sidecar cover management.
 class MetadataEditDialog extends StatefulWidget {
@@ -44,16 +70,18 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   CoverCarrier _activeCarrier = CoverCarrier.embedded;
 
   CoverImageData? _originalEmbeddedCover;
-  CoverImageData? _draftEmbeddedCover;
-  bool _embeddedDirty = false;
-  CoverDraftState _embeddedDraftState = CoverDraftState.original;
-  CoverCompressionResult? _embeddedCompressionResult;
+  final _CoverDraft _embeddedDraft = _CoverDraft();
 
   SidecarCoverInfo? _originalSidecarInfo;
-  CoverImageData? _draftSidecarCover;
-  bool _sidecarDirty = false;
-  CoverDraftState _sidecarDraftState = CoverDraftState.original;
-  CoverCompressionResult? _sidecarCompressionResult;
+  final _CoverDraft _sidecarDraft = _CoverDraft();
+
+  _CoverDraft get _activeDraft =>
+      _activeCarrier == CoverCarrier.embedded ? _embeddedDraft : _sidecarDraft;
+
+  CoverImageData? get _originalActiveCover =>
+      _activeCarrier == CoverCarrier.embedded
+      ? _originalEmbeddedCover
+      : _originalSidecarInfo?.cover;
 
   late int _compressionQuality;
   late int _compressionMaxDimension;
@@ -79,25 +107,8 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
 
   bool get _isBusy => _isSubmitting || _isCoverBusy || _isCompressing;
 
-  bool get _hasUnsavedChanges => _tagsDirty || _embeddedDirty || _sidecarDirty;
-
-  CoverImageData? get _activeDraftCover =>
-      _activeCarrier == CoverCarrier.embedded
-      ? _draftEmbeddedCover
-      : _draftSidecarCover;
-
-  bool get _activeCarrierDirty =>
-      _activeCarrier == CoverCarrier.embedded ? _embeddedDirty : _sidecarDirty;
-
-  CoverDraftState get _activeDraftState =>
-      _activeCarrier == CoverCarrier.embedded
-      ? _embeddedDraftState
-      : _sidecarDraftState;
-
-  CoverCompressionResult? get _activeCompressionResult =>
-      _activeCarrier == CoverCarrier.embedded
-      ? _embeddedCompressionResult
-      : _sidecarCompressionResult;
+  bool get _hasUnsavedChanges =>
+      _tagsDirty || _embeddedDraft.dirty || _sidecarDraft.dirty;
 
   @override
   void initState() {
@@ -204,14 +215,14 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     if (!mounted) return;
     setState(() {
       _originalEmbeddedCover = embedded;
-      if (!_embeddedDirty) {
-        _draftEmbeddedCover = embedded;
+      if (!_embeddedDraft.dirty) {
+        _embeddedDraft.cover = embedded;
       }
       _originalSidecarInfo = sidecar;
-      if (!_sidecarDirty) {
-        _draftSidecarCover = sidecar?.cover;
+      if (!_sidecarDraft.dirty) {
+        _sidecarDraft.cover = sidecar?.cover;
       }
-      if (embedded == null && sidecar != null && !_embeddedDirty) {
+      if (embedded == null && sidecar != null && !_embeddedDraft.dirty) {
         _activeCarrier = CoverCarrier.sidecar;
       }
       _isCoverLoading = false;
@@ -255,7 +266,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   void _toggleCompressionPanel() {
-    if (_isBusy || _isCoverLoading || _activeDraftCover == null) return;
+    if (_isBusy || _isCoverLoading || _activeDraft.cover == null) return;
     setState(() {
       _isCompressionExpanded = !_isCompressionExpanded;
     });
@@ -267,17 +278,12 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     required CoverDraftState state,
     required CoverCompressionResult? compressionResult,
   }) {
-    if (_activeCarrier == CoverCarrier.embedded) {
-      _draftEmbeddedCover = cover;
-      _embeddedDirty = dirty;
-      _embeddedDraftState = state;
-      _embeddedCompressionResult = compressionResult;
-    } else {
-      _draftSidecarCover = cover;
-      _sidecarDirty = dirty;
-      _sidecarDraftState = state;
-      _sidecarCompressionResult = compressionResult;
-    }
+    _activeDraft.update(
+      cover: cover,
+      dirty: dirty,
+      state: state,
+      compressionResult: compressionResult,
+    );
     if (cover == null) {
       _isCompressionExpanded = false;
     }
@@ -321,7 +327,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   Future<void> _handleCompressCover() async {
-    final current = _activeDraftCover;
+    final current = _activeDraft.cover;
     if (_isBusy || _isCoverLoading || current == null) return;
     final l10n = AppLocalizations.of(context)!;
     final provider = context.read<AudioProvider>();
@@ -368,7 +374,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   Future<void> _handleExportCover() async {
-    final current = _activeDraftCover;
+    final current = _activeDraft.cover;
     if (_isBusy || _isCoverLoading || current == null) return;
     final l10n = AppLocalizations.of(context)!;
     final provider = context.read<AudioProvider>();
@@ -404,7 +410,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   }
 
   void _handleRemoveCover() {
-    if (_isBusy || _isCoverLoading || _activeDraftCover == null) return;
+    if (_isBusy || _isCoverLoading || _activeDraft.cover == null) return;
     setState(() {
       final hasOriginal = _activeCarrier == CoverCarrier.embedded
           ? _originalEmbeddedCover != null
@@ -423,17 +429,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   void _handleRestoreCover() {
     if (_isBusy) return;
     setState(() {
-      if (_activeCarrier == CoverCarrier.embedded) {
-        _draftEmbeddedCover = _originalEmbeddedCover;
-        _embeddedDirty = false;
-        _embeddedDraftState = CoverDraftState.original;
-        _embeddedCompressionResult = null;
-      } else {
-        _draftSidecarCover = _originalSidecarInfo?.cover;
-        _sidecarDirty = false;
-        _sidecarDraftState = CoverDraftState.original;
-        _sidecarCompressionResult = null;
-      }
+      _activeDraft.resetTo(_originalActiveCover);
       _isCompressionExpanded = false;
     });
   }
@@ -441,8 +437,8 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   void _handleCopyFromOtherCarrier() {
     if (_isBusy || _isCoverLoading) return;
     final sourceCover = _activeCarrier == CoverCarrier.embedded
-        ? _draftSidecarCover
-        : _draftEmbeddedCover;
+        ? _sidecarDraft.cover
+        : _embeddedDraft.cover;
     if (sourceCover == null) return;
     setState(() {
       _setActiveCoverDraft(
@@ -476,7 +472,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
 
     final provider = context.read<AudioProvider>();
     final mutatesExistingSharedSidecar =
-        _sidecarDirty &&
+        _sidecarDraft.dirty &&
         _originalSidecarInfo != null &&
         _originalSidecarInfo!.isFolderShared;
 
@@ -493,8 +489,8 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
 
     final l10n = AppLocalizations.of(context)!;
     final navigator = Navigator.of(context);
-    final needAudioWrite = _tagsDirty || _embeddedDirty;
-    final needSidecarWrite = _sidecarDirty;
+    final needAudioWrite = _tagsDirty || _embeddedDraft.dirty;
+    final needSidecarWrite = _sidecarDraft.dirty;
     var audioWriteSucceeded = false;
 
     try {
@@ -513,26 +509,24 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
           discNumber: int.tryParse(_discNumberController.text.trim()),
           discTotal: int.tryParse(_discTotalController.text.trim()),
           bpm: double.tryParse(_bpmController.text.trim()),
-          updateCover: _embeddedDirty,
-          cover: _draftEmbeddedCover,
+          updateCover: _embeddedDraft.dirty,
+          cover: _embeddedDraft.cover,
         );
         audioWriteSucceeded = true;
         if (mounted) {
           _initialTagSnapshot = _captureTagSnapshot();
           _tagsDirty = false;
-          _originalEmbeddedCover = _draftEmbeddedCover;
-          _embeddedDirty = false;
-          _embeddedDraftState = CoverDraftState.original;
-          _embeddedCompressionResult = null;
+          _originalEmbeddedCover = _embeddedDraft.cover;
+          _embeddedDraft.resetTo(_embeddedDraft.cover);
         }
       }
 
       if (needSidecarWrite) {
         SidecarCoverInfo? committedSidecar;
-        if (_draftSidecarCover != null) {
+        if (_sidecarDraft.cover != null) {
           committedSidecar = await provider.saveSidecarCover(
             widget.file,
-            _draftSidecarCover!,
+            _sidecarDraft.cover!,
             existingSidecarPath: _originalSidecarInfo?.path,
           );
         } else if (_originalSidecarInfo != null) {
@@ -544,10 +538,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         }
         if (mounted) {
           _originalSidecarInfo = committedSidecar;
-          _draftSidecarCover = committedSidecar?.cover;
-          _sidecarDirty = false;
-          _sidecarDraftState = CoverDraftState.original;
-          _sidecarCompressionResult = null;
+          _sidecarDraft.resetTo(committedSidecar?.cover);
         }
       }
 
@@ -638,34 +629,34 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     final provider = context.read<AudioProvider>();
     final sidecarTarget = provider.previewSidecarCoverTarget(
       widget.file,
-      cover: _draftSidecarCover ?? _draftEmbeddedCover,
+      cover: _sidecarDraft.cover ?? _embeddedDraft.cover,
       existingSidecarPath: _originalSidecarInfo?.path,
     );
     final isSidecarShared =
         _originalSidecarInfo?.isFolderShared ??
         (sidecarTarget.scope == SidecarCoverScope.folderShared);
     final canCopyFromOther = _activeCarrier == CoverCarrier.embedded
-        ? _draftSidecarCover != null
-        : _draftEmbeddedCover != null;
+        ? _sidecarDraft.cover != null
+        : _embeddedDraft.cover != null;
 
     return SingleChildScrollView(
       key: const ValueKey(_MetadataDialogTab.cover),
       child: MetadataCoverSection(
         activeCarrier: _activeCarrier,
         onCarrierChanged: _selectCarrier,
-        embeddedHasCover: _draftEmbeddedCover != null,
-        sidecarHasCover: _draftSidecarCover != null,
+        embeddedHasCover: _embeddedDraft.cover != null,
+        sidecarHasCover: _sidecarDraft.cover != null,
         sidecarFileName: _originalSidecarInfo?.fileName,
         sidecarTargetFileName: sidecarTarget.fileName,
         isSidecarFolderShared: isSidecarShared,
-        cover: _activeDraftCover,
+        cover: _activeDraft.cover,
         isLoading: _isCoverLoading,
         isBusy: _isBusy,
         isCompressing: _isCompressing,
         isCompressionExpanded: _isCompressionExpanded,
-        hasPendingChanges: _activeCarrierDirty,
-        draftState: _activeDraftState,
-        lastCompressionResult: _activeCompressionResult,
+        hasPendingChanges: _activeDraft.dirty,
+        draftState: _activeDraft.state,
+        lastCompressionResult: _activeDraft.compressionResult,
         compressionQuality: _compressionQuality,
         compressionMaxDimension: _compressionMaxDimension,
         onQualityChanged: (value) {

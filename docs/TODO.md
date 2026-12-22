@@ -23,13 +23,13 @@
 - [x] **`lib/providers/lyrics_provider.dart`**：抽取 `startBatchFetch()` 与 `batchTransferLyrics()` 共用的 `_runBatchTask` runner、`_markSkipped` / `_recordItemError` / `_recordTransferSaved` / `_outputFormatFor` 辅助。
 - [x] **`lib/services/lyrics/lyric_parser.dart` 与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`**：合并 TTML span 事件扫描（`_collectTtmlSpanEvents`）、缓存 `_parseTtmlTime` 结果；复用 `LyricParser.normalizeText` / `parseLrcTimestamp` 与 `dart:math` `max`（保留 Kuwo 独有的 `ml`/`kuwo` `_metadataTag` 与行首锚定正则）。
 - [x] **`lib/services/mp3_artist_tag_parser.dart` / `lib/services/vorbis_artist_tag_parser.dart` / `lib/services/artist_name_service.dart` / `lib/services/metadata_service.dart`**：共用 sync-safe int 解码、前导 ID3v2 头尾跳过（含严格校验）、`_normalizeId3FrameData` 分支与 `ArtistNameService.buildArtistMap`，并将 `_windowsReserved` `RegExp` 提升为 `static final`。
-- [ ] **`lib/widgets/metadata/metadata_edit_dialog.dart`（874 行）**：用 `_CoverDraft` 折叠内嵌封面与侧车封面的重复草稿逻辑。
+- [x] **`lib/widgets/metadata/metadata_edit_dialog.dart`**：用 `_CoverDraft` 折叠内嵌封面与侧车封面的重复草稿逻辑。
 - [ ] **`lib/widgets/metadata/metadata_search_dialog.dart`（1,056 行）与 `lib/widgets/lyrics/lyrics_search_dialog.dart`（596 行）**：抽取公共搜索弹窗骨架、搜索栏与分栏布局。
 - [ ] **零散小项收口**：
-  - `lib/widgets/home/rename_control_panel.dart`（219 行）：内联单次使用的 `_FilterMenu` / `_SortMenu` / `_SortOrderButton`。
-  - `lib/widgets/common/list_state.dart`（155 行）：合并 `ListState.empty` / `ListState.noMatch` 分支。
-  - `lib/main.dart`（323 行）：提取亮暗 `ThemeData` 共享构建函数。
-  - `lib/constants.dart`（869 行）：合并或别名化重复常量。
+  - [x] `lib/widgets/home/rename_control_panel.dart`：内联单次使用的 `_FilterMenu` / `_SortMenu` / `_SortOrderButton`。
+  - [x] `lib/widgets/common/list_state.dart`：合并 `ListState.empty` / `ListState.noMatch` 分支。
+  - [x] `lib/main.dart`：提取亮暗 `ThemeData` 共享构建函数。
+  - [ ] `lib/constants.dart`（869 行）：合并或别名化重复常量。
 - [x] **静默磁盘错误日志收口（保留并抽共享 helper）**：在 `ProbeService` 抽取 `appendDiagnosticLog` / `resetDiagnosticLog`，供 `probe_errors.log` 与 `transcode_errors.log` 共用。
 
 > 注：若后续仍希望向更大缩减幅度（如 -50%）推进，需由产品侧明确裁剪哪些功能模块或在线源，否则不破坏功能与测试前提下空间有限。

@@ -237,6 +237,16 @@ class MyApp extends StatelessWidget {
       (controller) => controller.effectiveFontFamily,
     );
     const fontFamilyFallback = [AppConstants.defaultFontFamily];
+    ThemeData buildTheme(Brightness brightness) => ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: brightness,
+        dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+      ),
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -248,26 +258,8 @@ class MyApp extends StatelessWidget {
           ? Duration.zero
           : AppConstants.defaultAnimationDuration,
       themeAnimationCurve: Curves.easeInOut,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.light,
-          dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-        ),
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-          dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-        ),
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-      ),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
       themeMode: themeMode,
       builder: (context, child) =>
           _LocalizationBridge(child: child ?? const SizedBox.shrink()),
