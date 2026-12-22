@@ -16,39 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-class _FlakyLyricsSource extends LyricsSource {
-  _FlakyLyricsSource({required this.id, required this.onSearch, this.onFetch});
-
-  @override
-  final LyricSourceId id;
-  final Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
-  Function(int attempt)
-  onSearch;
-  final Future<LyricDocument?> Function(int attempt)? onFetch;
-
-  int searchAttempts = 0;
-  int fetchAttempts = 0;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async => (await searchWithDiagnostics(query, limit: limit)).candidates;
-
-  @override
-  Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
-  searchWithDiagnostics(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) => onSearch(++searchAttempts);
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    final handler = onFetch;
-    if (handler == null) return null;
-    return handler(++fetchAttempts);
-  }
-}
+import 'support/lyrics_fakes.dart';
 
 void main() {
   group('RetryPolicy', () {
@@ -261,9 +229,9 @@ void main() {
     test(
       'LyricsRepository retries searchAll and fetchLyrics but probes health once',
       () async {
-        final flakySource = _FlakyLyricsSource(
+        final flakySource = StubLyricsSource(
           id: LyricSourceId.lrclib,
-          onSearch: (attempt) async {
+          onSearchWithDiagnostics: (_, _, attempt) async {
             if (attempt == 1) {
               return (
                 candidates: const <LyricCandidate>[],
@@ -287,7 +255,7 @@ void main() {
               issue: null,
             );
           },
-          onFetch: (attempt) async {
+          onFetch: (_, attempt) async {
             if (attempt == 1) {
               throw const SocketException('Connection reset');
             }
@@ -315,9 +283,9 @@ void main() {
         expect(doc, isNotNull);
 
         // Health checks must remain single-probe (no silent retry masking).
-        final failingHealthSource = _FlakyLyricsSource(
+        final failingHealthSource = StubLyricsSource(
           id: LyricSourceId.kuwo,
-          onSearch: (_) async => (
+          onSearchWithDiagnostics: (_, _, _) async => (
             candidates: const <LyricCandidate>[],
             issue: const LyricSourceIssue(
               state: LyricSourceHealthState.httpError,

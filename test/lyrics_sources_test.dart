@@ -12,15 +12,8 @@ import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/netease_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 
-http.Response _jsonResponse(Object body, {int statusCode = 200}) {
-  return http.Response.bytes(
-    utf8.encode(jsonEncode(body)),
-    statusCode,
-    headers: const {
-      HttpHeaders.contentTypeHeader: 'application/json; charset=utf-8',
-    },
-  );
-}
+import 'support/http_fixtures.dart';
+import 'support/lyrics_fakes.dart';
 
 void main() {
   group('NeteaseLyricsSource', () {
@@ -28,7 +21,7 @@ void main() {
       late http.Request captured;
       final client = MockClient((request) async {
         captured = request;
-        return _jsonResponse({
+        return jsonHttpResponse({
           'code': 200,
           'result': {
             'songs': [
@@ -75,7 +68,7 @@ void main() {
     test('fetches YRC with translation and romanization merged', () async {
       final client = MockClient((request) async {
         expect(request.url.path, '/api/song/lyric/v1');
-        return _jsonResponse({
+        return jsonHttpResponse({
           'code': 200,
           'yrc': {
             'lyric':
@@ -115,7 +108,7 @@ void main() {
       'falls back to LRC when YRC is absent and throws on HTTP error',
       () async {
         final fallbackClient = MockClient((_) async {
-          return _jsonResponse({
+          return jsonHttpResponse({
             'code': 200,
             'lrc': {'lyric': '[00:02.00]Hello\n[00:05.00]World'},
             'tlyric': {'lyric': '[00:02.00]你好\n[00:05.00]//'},
@@ -149,7 +142,7 @@ void main() {
     test('uses musicu.fcg primary search when available', () async {
       final client = MockClient((request) async {
         expect(request.url.host, 'u.y.qq.com');
-        return _jsonResponse({
+        return jsonHttpResponse({
           'code': 0,
           'req_1': {
             'code': 0,
@@ -193,12 +186,12 @@ void main() {
         final client = MockClient((request) async {
           requestedPaths.add(request.url.path);
           if (request.url.path.contains('musicu.fcg')) {
-            return _jsonResponse({
+            return jsonHttpResponse({
               'code': 0,
               'req_1': {'code': 2001, 'data': {}},
             });
           }
-          return _jsonResponse({
+          return jsonHttpResponse({
             'code': 0,
             'data': {
               'song': {
@@ -285,7 +278,7 @@ void main() {
         final client = MockClient((request) async {
           requestCount++;
           userAgent = request.headers['User-Agent'];
-          return _jsonResponse([
+          return jsonHttpResponse([
             {
               'id': 1,
               'trackName': 'Instrumental Track',
@@ -334,7 +327,7 @@ void main() {
             return http.Response('Not Found', 404);
           }
           expect(request.url.path, '/api/get/99');
-          return _jsonResponse({
+          return jsonHttpResponse({
             'id': 99,
             'trackName': 'Fix You',
             'artistName': 'Coldplay',
@@ -369,7 +362,7 @@ void main() {
       () async {
         final client = MockClient((request) async {
           expect(request.url.path, '/api/get/77');
-          return _jsonResponse({
+          return jsonHttpResponse({
             'id': 77,
             'trackName': 'Theme',
             'artistName': 'Composer',
@@ -395,13 +388,13 @@ void main() {
     test('isolates failing providers during concurrent searchAll', () async {
       final repo = LyricsRepository(
         sources: [
-          _StubSource(
+          StubLyricsSource(
             id: LyricSourceId.netease,
-            onSearch: (_) async => throw const SocketException('offline'),
+            onSearch: (_, _) async => throw const SocketException('offline'),
           ),
-          _StubSource(
+          StubLyricsSource(
             id: LyricSourceId.qq,
-            onSearch: (_) async => const [
+            onSearch: (_, _) async => const [
               LyricCandidate(
                 sourceId: LyricSourceId.qq,
                 id: '1',
@@ -449,9 +442,9 @@ void main() {
 
         final repo = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.netease,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.netease,
                   id: 'ne-line',
@@ -461,11 +454,11 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => lineDoc,
+              onFetch: (_, _) async => lineDoc,
             ),
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.qq,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.qq,
                   id: 'qq-verbatim',
@@ -475,11 +468,11 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => verbatimDoc,
+              onFetch: (_, _) async => verbatimDoc,
             ),
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.kugou,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.kugou,
                   id: 'kg-verbatim-perfect',
@@ -489,7 +482,7 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => verbatimDoc,
+              onFetch: (_, _) async => verbatimDoc,
             ),
           ],
         );
@@ -551,9 +544,9 @@ void main() {
         );
         final repo = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.netease,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.netease,
                   id: 'kano-exact-line',
@@ -563,11 +556,11 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => lineDoc,
+              onFetch: (_, _) async => lineDoc,
             ),
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.kugou,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.kugou,
                   id: 'wrong-artist-verbatim',
@@ -577,7 +570,7 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => verbatimDoc,
+              onFetch: (_, _) async => verbatimDoc,
             ),
           ],
         );
@@ -604,9 +597,9 @@ void main() {
         );
         final repo = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.lrclib,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.lrclib,
                   id: 'lrc-first',
@@ -616,11 +609,11 @@ void main() {
                   hasVerbatimHint: false,
                 ),
               ],
-              onFetch: (_) async => lineDoc,
+              onFetch: (_, _) async => lineDoc,
             ),
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.netease,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.netease,
                   id: 'ne-line',
@@ -630,7 +623,7 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => lineDoc,
+              onFetch: (_, _) async => lineDoc,
             ),
           ],
         );
@@ -656,9 +649,9 @@ void main() {
       () async {
         final repo = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.lrclib,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.lrclib,
                   id: 'unrelated',
@@ -706,9 +699,9 @@ void main() {
 
         final repo = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.netease,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.netease,
                   id: 'ne-line-1',
@@ -726,7 +719,7 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (c) async =>
+              onFetch: (c, _) async =>
                   c.id == 'ne-verbatim-2' ? verbatimDoc : lineDoc,
             ),
           ],
@@ -744,9 +737,9 @@ void main() {
 
         final lineVsPlainRepo = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.netease,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.netease,
                   id: 'ne-plain',
@@ -756,11 +749,11 @@ void main() {
                   hasVerbatimHint: false,
                 ),
               ],
-              onFetch: (_) async => plainDoc,
+              onFetch: (_, _) async => plainDoc,
             ),
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.lrclib,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.lrclib,
                   id: 'lrc-synced',
@@ -770,7 +763,7 @@ void main() {
                   hasVerbatimHint: false,
                 ),
               ],
-              onFetch: (_) async => lineDoc,
+              onFetch: (_, _) async => lineDoc,
             ),
           ],
         );
@@ -788,9 +781,9 @@ void main() {
         // Fuzzy tier: closer synced line match must beat weak wrong-artist verbatim.
         final fuzzyRepo = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.qq,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.qq,
                   id: 'fuzzy-close-line',
@@ -800,11 +793,11 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => lineDoc,
+              onFetch: (_, _) async => lineDoc,
             ),
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.netease,
-              onSearch: (_) async => const [
+              onSearch: (_, _) async => const [
                 LyricCandidate(
                   sourceId: LyricSourceId.netease,
                   id: 'fuzzy-weak-verbatim',
@@ -814,7 +807,7 @@ void main() {
                   hasVerbatimHint: true,
                 ),
               ],
-              onFetch: (_) async => verbatimDoc,
+              onFetch: (_, _) async => verbatimDoc,
             ),
           ],
         );
@@ -978,9 +971,9 @@ void main() {
       'LyricsRepository strict tier enforces lyricMaxAutoFetchPerSource across buckets for the same source',
       () async {
         var fetchCalls = 0;
-        final source = _StubSource(
+        final source = StubLyricsSource(
           id: LyricSourceId.netease,
-          onSearch: (_) async => const [
+          onSearch: (_, _) async => const [
             LyricCandidate(
               sourceId: LyricSourceId.netease,
               id: 'v1',
@@ -1003,7 +996,7 @@ void main() {
               hasVerbatimHint: false,
             ),
           ],
-          onFetch: (_) async {
+          onFetch: (_, _) async {
             fetchCalls++;
             return null;
           },
@@ -1021,26 +1014,4 @@ void main() {
       },
     );
   });
-}
-
-class _StubSource extends LyricsSource {
-  _StubSource({required this.id, this.onSearch, this.onFetch});
-
-  @override
-  final LyricSourceId id;
-  final Future<List<LyricCandidate>> Function(LyricSearchQuery query)? onSearch;
-  final Future<LyricDocument?> Function(LyricCandidate candidate)? onFetch;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async {
-    return onSearch != null ? onSearch!(query) : const [];
-  }
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    return onFetch != null ? onFetch!(candidate) : null;
-  }
 }

@@ -13,6 +13,8 @@ import 'package:bragimint/providers/transcode_provider.dart';
 import 'package:bragimint/services/ffmpeg_binary_service.dart';
 import 'package:bragimint/widgets/transcode/transcode_control_panel.dart';
 
+import 'support/process_fakes.dart';
+
 void main() {
   testWidgets('navigates to transcode page and shows binary error', (
     WidgetTester tester,
@@ -23,7 +25,7 @@ void main() {
     final navigationController = NavigationController()
       ..navigateTo(AppPage.transcode);
     final transcodeProvider = TranscodeProvider(
-      binaryService: const _MissingBinaryService(),
+      binaryService: const FakeBinaryService.missing(),
     );
 
     await tester.pumpWidget(
@@ -48,7 +50,17 @@ void main() {
   testWidgets('refresh rechecks FFmpeg binaries and clears the error', (
     WidgetTester tester,
   ) async {
-    final binaryService = _ToggleBinaryService();
+    var available = false;
+    final binaryService = FakeBinaryService(
+      resolveCallback: (_, _) => available
+          ? const FfmpegBinaryResolution.found(
+              FfmpegBinaryPaths(
+                ffmpegPath: 'ffmpeg.exe',
+                ffprobePath: 'ffprobe.exe',
+              ),
+            )
+          : const FfmpegBinaryResolution.error(FfmpegBinaryErrorKind.missing),
+    );
     final transcodeProvider = TranscodeProvider(binaryService: binaryService);
 
     await tester.pumpWidget(
@@ -73,38 +85,11 @@ void main() {
     expect(find.text('FFmpeg binaries are missing'), findsOneWidget);
     expect(find.text('Refresh check'), findsOneWidget);
 
-    binaryService.available = true;
+    available = true;
     await tester.tap(find.text('Refresh check'));
     await tester.pumpAndSettle();
 
     expect(find.text('FFmpeg binaries are missing'), findsNothing);
     expect(find.text('FFmpeg binaries detected'), findsOneWidget);
   });
-}
-
-class _MissingBinaryService extends FfmpegBinaryService {
-  const _MissingBinaryService();
-
-  @override
-  FfmpegBinaryResolution resolveDetailed({
-    String? customFfmpegPath,
-    String? customFfprobePath,
-  }) => const FfmpegBinaryResolution.error(FfmpegBinaryErrorKind.missing);
-}
-
-class _ToggleBinaryService extends FfmpegBinaryService {
-  bool available = false;
-
-  @override
-  FfmpegBinaryResolution resolveDetailed({
-    String? customFfmpegPath,
-    String? customFfprobePath,
-  }) => available
-      ? const FfmpegBinaryResolution.found(
-          FfmpegBinaryPaths(
-            ffmpegPath: 'ffmpeg.exe',
-            ffprobePath: 'ffprobe.exe',
-          ),
-        )
-      : const FfmpegBinaryResolution.error(FfmpegBinaryErrorKind.missing);
 }

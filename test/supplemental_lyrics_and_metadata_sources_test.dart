@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:audiotags/audiotags.dart' as at;
 import 'package:flutter_test/flutter_test.dart';
@@ -22,33 +21,8 @@ import 'package:bragimint/services/metadata/metadata_source.dart';
 import 'package:bragimint/services/metadata/metadata_source_registry.dart';
 import 'package:bragimint/services/retry_policy.dart';
 
-http.Response _jsonResponse(Object payload, {int statusCode = 200}) {
-  return http.Response.bytes(
-    utf8.encode(jsonEncode(payload)),
-    statusCode,
-    headers: const {'content-type': 'application/json; charset=utf-8'},
-  );
-}
-
-final Uint8List _pngBytes = Uint8List.fromList([
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
-  0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
-  0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D,
-  0xB0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
-  0x44, 0xAE, 0x42, 0x60, 0x82,
-]);
-
-final Uint8List _webpBytes = Uint8List.fromList([
-  0x52, 0x49, 0x46, 0x46, 0x1A, 0x00, 0x00, 0x00, //
-  0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20,
-  0x0E, 0x00, 0x00, 0x00, 0x30, 0x01, 0x00, 0x9D,
-  0x01, 0x2A, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00,
-  0x00, 0x00,
-]);
+import 'support/http_fixtures.dart';
+import 'support/image_fixtures.dart';
 
 void main() {
   group('Pure-Dart MD5 digest', () {
@@ -137,7 +111,7 @@ void main() {
         final source = MiguLyricsSource(
           client: MockClient((request) async {
             captured = request;
-            return _jsonResponse({
+            return jsonHttpResponse({
               'songResultData': {
                 'result': [
                   {
@@ -229,7 +203,7 @@ void main() {
             if (request.url.path.contains('/strategy/pc/listen/v1.0')) {
               expect(request.url.queryParameters['contentId'], 'cid-1');
               expect(request.url.queryParameters['copyrightId'], 'cr-1');
-              return _jsonResponse({
+              return jsonHttpResponse({
                 'data': {
                   'lrcUrl': 'http://d.musicapp.migu.cn/resolved/redirect.lrc',
                 },
@@ -347,7 +321,7 @@ void main() {
           client: MockClient((request) async {
             if (request.url.path == '/v1/search') {
               searchRequest = request;
-              return _jsonResponse({
+              return jsonHttpResponse({
                 'state': true,
                 'errno': 22000,
                 'data': {
@@ -377,7 +351,7 @@ void main() {
             if (request.url.path == '/v1/song/tracklink') {
               trackLinkCalls++;
               trackLinkRequest = request;
-              return _jsonResponse({
+              return jsonHttpResponse({
                 'errno': 22000,
                 'data': {
                   'lyric': 'http://static-qianqian.taihe.com/daoxiang.lrc',
@@ -481,7 +455,7 @@ void main() {
 
         final apiErrSource = QianqianLyricsSource(
           client: MockClient(
-            (_) async => _jsonResponse({
+            (_) async => jsonHttpResponse({
               'state': false,
               'errno': 22001,
               'errmsg': 'bad sign',
@@ -501,7 +475,7 @@ void main() {
             if (request.url.queryParameters['TSID'] == 'missing') {
               return http.Response('missing', 404);
             }
-            return _jsonResponse({
+            return jsonHttpResponse({
               'errno': 22000,
               'data': {'lyric': 'https://evil.example.com/x.lrc'},
             });
@@ -552,7 +526,7 @@ void main() {
           client: MockClient((request) async {
             if (request.url.path.contains('/search_type')) {
               searchRequest = request;
-              return _jsonResponse({
+              return jsonHttpResponse({
                 'tracks': [
                   [
                     {
@@ -706,7 +680,7 @@ void main() {
 
         final apiErrSource = JooxLyricsSource(
           client: MockClient(
-            (_) async => _jsonResponse({'code': -100, 'msg': 'geo blocked'}),
+            (_) async => jsonHttpResponse({'code': -100, 'msg': 'geo blocked'}),
           ),
         );
         addTearDown(apiErrSource.close);
@@ -832,7 +806,7 @@ void main() {
             MetadataSourceRegistry.descriptorOf(MetadataSourceId.kugou).create(
               client: MockClient((_) async {
                 kugouRequests++;
-                return _jsonResponse({
+                return jsonHttpResponse({
                   'data': {'info': <Object?>[]},
                 });
               }),
@@ -851,7 +825,7 @@ void main() {
       () async {
         var webpConverted = 0;
         final convertedCover = CoverImageData(
-          bytes: _pngBytes,
+          bytes: samplePngBytes,
           mimeType: at.MimeType.png,
           width: 1,
           height: 1,
@@ -860,7 +834,7 @@ void main() {
           id: MetadataSourceId.migu,
           inner: MiguLyricsSource(
             client: MockClient(
-              (_) async => _jsonResponse({
+              (_) async => jsonHttpResponse({
                 'songResultData': {
                   'result': [
                     {
@@ -888,18 +862,18 @@ void main() {
           retryPolicy: RetryPolicy.none,
           webpConverter: (bytes) async {
             webpConverted++;
-            expect(bytes, orderedEquals(_webpBytes));
+            expect(bytes, orderedEquals(sampleWebpVp8Bytes));
             return CoverCompressionResult(
               cover: convertedCover,
               originalBytes: bytes.length,
-              compressedBytes: _pngBytes.length,
+              compressedBytes: samplePngBytes.length,
             );
           },
           client: MockClient((request) async {
             if (request.url.toString() ==
                 'https://d.musicapp.migu.cn/data/oss/c.webp') {
               return http.Response.bytes(
-                _webpBytes,
+                sampleWebpVp8Bytes,
                 200,
                 headers: {'content-type': 'image/webp'},
               );
@@ -931,7 +905,7 @@ void main() {
           result.candidate,
         );
         expect(coverResult.status, CoverFetchStatus.loaded);
-        expect(coverResult.cover?.bytes, orderedEquals(_pngBytes));
+        expect(coverResult.cover?.bytes, orderedEquals(samplePngBytes));
         expect(webpConverted, 1);
       },
     );
@@ -967,7 +941,7 @@ void main() {
         }
 
         final okClient = MockClient(
-          (_) async => _jsonResponse({
+          (_) async => jsonHttpResponse({
             'songResultData': {
               'result': [
                 {'contentId': '1', 'name': '稻香'},

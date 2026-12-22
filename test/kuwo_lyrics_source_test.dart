@@ -14,6 +14,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'support/http_fixtures.dart';
+import 'support/lyrics_fakes.dart';
+
 List<int> _xor(List<int> bytes) {
   final key = AppConstants.kuwoDecryptKey.codeUnits;
   return [
@@ -42,12 +45,6 @@ List<int> _responseBytes(
   ];
 }
 
-http.Response _json(Object body, {int status = 200}) => http.Response(
-  jsonEncode(body),
-  status,
-  headers: {'content-type': 'application/json; charset=utf-8'},
-);
-
 LyricCandidate _candidate(LyricSourceId id, {String recordId = '1'}) =>
     LyricCandidate(
       sourceId: id,
@@ -56,40 +53,6 @@ LyricCandidate _candidate(LyricSourceId id, {String recordId = '1'}) =>
       artists: const ['Artist'],
       album: 'Album',
     );
-
-class _StubSource extends LyricsSource {
-  _StubSource({required this.id, this.onSearch, this.issue});
-
-  @override
-  final LyricSourceId id;
-
-  final Future<List<LyricCandidate>> Function(LyricSearchQuery, int)? onSearch;
-  final LyricSourceIssue? issue;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async {
-    if (onSearch != null) return onSearch!(query, limit);
-    return [LyricCandidate(sourceId: id, id: recordId, title: query.title)];
-  }
-
-  @override
-  Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
-  searchWithDiagnostics(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async {
-    final candidates = await search(query, limit: limit);
-    return (candidates: candidates, issue: issue);
-  }
-
-  String get recordId => id.name;
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async => null;
-}
 
 void main() {
   group('KuwoLrcxDecryptor.buildNewLyricParams', () {
@@ -329,7 +292,7 @@ void main() {
         final source = KuwoLyricsSource(
           client: MockClient((request) async {
             captured = request;
-            return _json({
+            return jsonHttpResponse({
               'abslist': [
                 {
                   'MUSICRID': 'MUSIC_123',
@@ -417,7 +380,7 @@ void main() {
             requestCount++;
             return requestCount == 1
                 ? http.Response('forbidden', 403)
-                : _json({'abslist': []});
+                : jsonHttpResponse({'abslist': []});
           }),
         );
         addTearDown(source.close);
@@ -438,7 +401,7 @@ void main() {
       final source = KuwoLyricsSource(
         client: MockClient((_) async {
           requests++;
-          return _json({'abslist': []});
+          return jsonHttpResponse({'abslist': []});
         }),
       );
       addTearDown(source.close);
@@ -666,7 +629,18 @@ void main() {
     test('records ok with candidate count, latency and checked time', () async {
       final before = DateTime.now();
       final repository = LyricsRepository(
-        sources: [_StubSource(id: LyricSourceId.kuwo)],
+        sources: [
+          StubLyricsSource(
+            id: LyricSourceId.kuwo,
+            onSearch: (query, _) async => [
+              LyricCandidate(
+                sourceId: LyricSourceId.kuwo,
+                id: LyricSourceId.kuwo.name,
+                title: query.title,
+              ),
+            ],
+          ),
+        ],
       );
 
       final diagnostics = await repository.checkSourcesHealth();
@@ -689,7 +663,10 @@ void main() {
       () async {
         final repository = LyricsRepository(
           sources: [
-            _StubSource(id: LyricSourceId.kuwo, onSearch: (_, _) async => []),
+            StubLyricsSource(
+              id: LyricSourceId.kuwo,
+              onSearch: (_, _) async => [],
+            ),
           ],
         );
 
@@ -711,7 +688,7 @@ void main() {
       () async {
         final repository = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.kuwo,
               onSearch: (_, _) async => [],
               issue: const LyricSourceIssue(
@@ -769,7 +746,7 @@ void main() {
     test('records timeout exceptions', () async {
       final repository = LyricsRepository(
         sources: [
-          _StubSource(
+          StubLyricsSource(
             id: LyricSourceId.kuwo,
             onSearch: (_, _) async => throw TimeoutException('timed out'),
           ),
@@ -794,7 +771,7 @@ void main() {
       test('records ${error.runtimeType} as networkError', () async {
         final repository = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.kuwo,
               onSearch: (_, _) async => throw error,
             ),
@@ -813,7 +790,7 @@ void main() {
     test('records FormatException as parseError', () async {
       final repository = LyricsRepository(
         sources: [
-          _StubSource(
+          StubLyricsSource(
             id: LyricSourceId.kuwo,
             onSearch: (_, _) async => throw const FormatException('bad JSON'),
           ),
@@ -830,7 +807,7 @@ void main() {
     test('records unexpected non-network StateError as unknown', () async {
       final repository = LyricsRepository(
         sources: [
-          _StubSource(
+          StubLyricsSource(
             id: LyricSourceId.kuwo,
             onSearch: (_, _) async => throw StateError('unexpected state'),
           ),
@@ -851,7 +828,7 @@ void main() {
         final kuwoGate = Completer<void>();
         final repository = LyricsRepository(
           sources: [
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.kuwo,
               onSearch: (_, limit) async {
                 expect(limit, 1);
@@ -860,7 +837,7 @@ void main() {
                 return [_candidate(LyricSourceId.kuwo)];
               },
             ),
-            _StubSource(
+            StubLyricsSource(
               id: LyricSourceId.qq,
               onSearch: (_, limit) async {
                 expect(limit, 1);
@@ -900,8 +877,17 @@ void main() {
         var qqSearches = 0;
         final repository = LyricsRepository(
           sources: [
-            _StubSource(id: LyricSourceId.kuwo),
-            _StubSource(
+            StubLyricsSource(
+              id: LyricSourceId.kuwo,
+              onSearch: (query, _) async => [
+                LyricCandidate(
+                  sourceId: LyricSourceId.kuwo,
+                  id: LyricSourceId.kuwo.name,
+                  title: query.title,
+                ),
+              ],
+            ),
+            StubLyricsSource(
               id: LyricSourceId.qq,
               onSearch: (_, _) async {
                 qqSearches++;
@@ -925,8 +911,17 @@ void main() {
       () async {
         final repository = LyricsRepository(
           sources: [
-            _StubSource(id: LyricSourceId.kuwo),
-            _StubSource(
+            StubLyricsSource(
+              id: LyricSourceId.kuwo,
+              onSearch: (query, _) async => [
+                LyricCandidate(
+                  sourceId: LyricSourceId.kuwo,
+                  id: LyricSourceId.kuwo.name,
+                  title: query.title,
+                ),
+              ],
+            ),
+            StubLyricsSource(
               id: LyricSourceId.qq,
               onSearch: (_, _) async => throw const SocketException('offline'),
             ),

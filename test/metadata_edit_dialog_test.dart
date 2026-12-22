@@ -5,9 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/models/audio_file.dart';
 import 'package:bragimint/providers/audio_provider.dart';
-import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/widgets/metadata/metadata_edit_dialog.dart';
 import 'package:bragimint/widgets/metadata/overflow_text_field.dart';
+
+import 'support/audio_fakes.dart';
 
 void main() {
   testWidgets('MetadataEditDialog renders dual columns with standard fields', (
@@ -134,7 +135,7 @@ void main() {
       comment: 'Old comment',
     );
 
-    final testProvider = _TestAudioProvider();
+    final testProvider = RecordingAudioProvider();
 
     await tester.pumpWidget(
       ChangeNotifierProvider<AudioProvider>.value(
@@ -200,15 +201,13 @@ void main() {
     expect(find.text('标签已保存'), findsOneWidget);
 
     // Provider should have received updated values
-    expect(testProvider.updatedFile, equals(audioFile));
-    expect(testProvider.updatedArgs, isNotNull);
-    expect(testProvider.updatedArgs!['title'], equals('New Song Title'));
-    expect(testProvider.updatedArgs!['discNumber'], equals(3));
-    expect(testProvider.updatedArgs!['bpm'], equals(135.0));
-    expect(
-      testProvider.updatedArgs!['comment'],
-      equals('Updated comment text'),
-    );
+    final updated = testProvider.lastUpdate;
+    expect(updated, isNotNull);
+    expect(updated!.file, equals(audioFile));
+    expect(updated.title, equals('New Song Title'));
+    expect(updated.discNumber, equals(3));
+    expect(updated.bpm, equals(135.0));
+    expect(updated.comment, equals('Updated comment text'));
   });
 
   testWidgets('MetadataEditDialog shows snackbar and stays open when update fails', (
@@ -227,8 +226,8 @@ void main() {
       bpm: 120.5,
     );
 
-    final testProvider = _TestAudioProvider();
-    testProvider.throwError = Exception('Disk write failed');
+    final testProvider = RecordingAudioProvider()
+      ..updateError = Exception('Disk write failed');
 
     await tester.pumpWidget(
       ChangeNotifierProvider<AudioProvider>.value(
@@ -402,62 +401,4 @@ void main() {
       expect(decimalController.text, '128.5');
     },
   );
-}
-
-class _TestAudioProvider extends AudioProvider {
-  AudioFile? updatedFile;
-  Map<String, dynamic>? updatedArgs;
-  Object? throwError;
-
-  @override
-  Future<void> updateMetadata(
-    AudioFile file, {
-    required String title,
-    required String trackArtist,
-    required String albumArtist,
-    required String album,
-    required String trackNumber,
-    required String trackTotal,
-    required String year,
-    required String genre,
-    required String comment,
-    String? language,
-    int? discNumber,
-    int? discTotal,
-    double? bpm,
-    String? lyrics,
-    String? composer,
-    String? lyricist,
-    String? publisher,
-    Map<String, String>? customTags,
-    bool updateCover = false,
-    CoverImageData? cover,
-  }) async {
-    if (throwError != null) {
-      throw throwError!;
-    }
-    updatedFile = file;
-    updatedArgs = {
-      'title': title,
-      'trackArtist': trackArtist,
-      'albumArtist': albumArtist,
-      'album': album,
-      'trackNumber': trackNumber,
-      'trackTotal': trackTotal,
-      'year': year,
-      'genre': genre,
-      'comment': comment,
-      'language': language,
-      'discNumber': discNumber,
-      'discTotal': discTotal,
-      'bpm': bpm,
-      'lyrics': lyrics,
-      'composer': composer,
-      'lyricist': lyricist,
-      'publisher': publisher,
-      'customTags': customTags,
-      'updateCover': updateCover,
-      'cover': cover,
-    };
-  }
 }

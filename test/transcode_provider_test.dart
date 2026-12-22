@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragimint/constants.dart';
@@ -7,66 +5,45 @@ import 'package:bragimint/providers/transcode_provider.dart';
 import 'package:bragimint/services/ffmpeg_binary_service.dart';
 import 'package:bragimint/services/file_task_coordinator.dart';
 
-class _TestBinaryService extends FfmpegBinaryService {
-  const _TestBinaryService();
+import 'support/process_fakes.dart';
 
-  @override
-  FfmpegBinaryResolution resolveDetailed({
-    String? customFfmpegPath,
-    String? customFfprobePath,
-  }) => const FfmpegBinaryResolution.found(
-    FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe'),
+FfmpegBinaryResolution _validatingResolve(
+  String? customFfmpegPath,
+  String? customFfprobePath,
+) {
+  if (customFfmpegPath == 'bad_ffmpeg') {
+    return const FfmpegBinaryResolution.error(
+      FfmpegBinaryErrorKind.customFfmpegInvalid,
+      errorPath: 'bad_ffmpeg',
+    );
+  }
+  return FfmpegBinaryResolution.found(
+    FfmpegBinaryPaths(
+      ffmpegPath: customFfmpegPath ?? 'auto_ffmpeg',
+      ffprobePath: customFfprobePath ?? 'auto_ffprobe',
+      ffmpegSource: customFfmpegPath != null
+          ? FfmpegBinarySource.custom
+          : FfmpegBinarySource.systemPath,
+      ffprobeSource: customFfprobePath != null
+          ? FfmpegBinarySource.custom
+          : FfmpegBinarySource.systemPath,
+    ),
   );
 }
 
-class _ValidatingBinaryService extends FfmpegBinaryService {
-  final bool valid;
-  final ({String? ffmpegPath, String? ffprobePath}) folderMatch;
-
-  const _ValidatingBinaryService({
-    this.valid = true,
-    this.folderMatch = (ffmpegPath: null, ffprobePath: null),
-  });
-
-  @override
-  FfmpegBinaryResolution resolveDetailed({
-    String? customFfmpegPath,
-    String? customFfprobePath,
-  }) {
-    if (customFfmpegPath == 'bad_ffmpeg') {
-      return const FfmpegBinaryResolution.error(
-        FfmpegBinaryErrorKind.customFfmpegInvalid,
-        errorPath: 'bad_ffmpeg',
-      );
-    }
-    return FfmpegBinaryResolution.found(
-      FfmpegBinaryPaths(
-        ffmpegPath: customFfmpegPath ?? 'auto_ffmpeg',
-        ffprobePath: customFfprobePath ?? 'auto_ffprobe',
-        ffmpegSource: customFfmpegPath != null
-            ? FfmpegBinarySource.custom
-            : FfmpegBinarySource.systemPath,
-        ffprobeSource: customFfprobePath != null
-            ? FfmpegBinarySource.custom
-            : FfmpegBinarySource.systemPath,
-      ),
-    );
-  }
-
-  @override
-  Future<bool> validateBinary(
-    String path, {
-    required String expectedTool,
-    Duration timeout = AppConstants.ffmpegValidationTimeout,
-    Future<Process> Function(String executable, List<String> arguments)?
-    startProcess,
-  }) async => valid;
-
-  @override
-  ({String? ffmpegPath, String? ffprobePath}) matchBinariesInDirectory(
-    String directoryPath,
-  ) => folderMatch;
-}
+FakeBinaryService _validatingBinaryService({
+  bool valid = true,
+  ({String? ffmpegPath, String? ffprobePath}) folderMatch = (
+    ffmpegPath: null,
+    ffprobePath: null,
+  ),
+  List<String>? expectedTools,
+}) => FakeBinaryService(
+  resolveCallback: _validatingResolve,
+  valid: valid,
+  folderMatch: folderMatch,
+  expectedTools: expectedTools,
+);
 
 void main() {
   group('numeric setting input', () {
@@ -97,7 +74,7 @@ void main() {
       final coordinator = FileTaskCoordinator();
       final provider = TranscodeProvider(
         coordinator: coordinator,
-        binaryService: const _TestBinaryService(),
+        binaryService: const FakeBinaryService.found(),
         probeRunner: (_, args) async =>
             '{"format":{"format_name":"flac","duration":"120.0"},'
             '"streams":[{"codec_type":"audio","codec_name":"flac",'
@@ -122,7 +99,7 @@ void main() {
   group('custom binary paths', () {
     test('sets and resets custom paths and surfaces invalid error', () {
       final provider = TranscodeProvider(
-        binaryService: const _ValidatingBinaryService(),
+        binaryService: _validatingBinaryService(),
       );
       addTearDown(provider.dispose);
 
@@ -146,8 +123,12 @@ void main() {
     });
 
     test('rejects invalid binary selected by picker', () async {
+      final expectedTools = <String>[];
       final provider = TranscodeProvider(
-        binaryService: const _ValidatingBinaryService(valid: false),
+        binaryService: _validatingBinaryService(
+          valid: false,
+          expectedTools: expectedTools,
+        ),
         pickExecutableFile: () async => 'C:/not_ffmpeg.exe',
       );
       addTearDown(provider.dispose);
@@ -155,15 +136,18 @@ void main() {
       final result = await provider.pickAndSetCustomFfmpeg();
       expect(result, CustomBinaryPickResult.invalidBinary);
       expect(provider.customFfmpegPath, isNull);
+      expect(expectedTools, [AppConstants.ffmpegBaseName]);
     });
 
     test('applies valid binaries found in chosen folder', () async {
+      final expectedTools = <String>[];
       final provider = TranscodeProvider(
-        binaryService: const _ValidatingBinaryService(
+        binaryService: _validatingBinaryService(
           folderMatch: (
             ffmpegPath: 'C:/ff/ffmpeg.exe',
             ffprobePath: 'C:/ff/ffprobe.exe',
           ),
+          expectedTools: expectedTools,
         ),
         pickDirectory: () async => 'C:/ff',
       );
@@ -173,11 +157,15 @@ void main() {
       expect(result, CustomBinaryPickResult.applied);
       expect(provider.customFfmpegPath, 'C:/ff/ffmpeg.exe');
       expect(provider.customFfprobePath, 'C:/ff/ffprobe.exe');
+      expect(expectedTools, [
+        AppConstants.ffmpegBaseName,
+        AppConstants.ffprobeBaseName,
+      ]);
     });
 
     test('rejects folder containing only one executable', () async {
       final provider = TranscodeProvider(
-        binaryService: const _ValidatingBinaryService(
+        binaryService: _validatingBinaryService(
           folderMatch: (ffmpegPath: 'C:/ff/ffmpeg.exe', ffprobePath: null),
         ),
         pickDirectory: () async => 'C:/ff',
@@ -191,8 +179,12 @@ void main() {
     });
 
     test('sets custom ffprobe path and handles empty folder', () async {
+      final expectedTools = <String>[];
       final ffprobeProvider = TranscodeProvider(
-        binaryService: const _ValidatingBinaryService(valid: true),
+        binaryService: _validatingBinaryService(
+          valid: true,
+          expectedTools: expectedTools,
+        ),
         pickExecutableFile: () async => 'C:/ff/ffprobe.exe',
       );
       addTearDown(ffprobeProvider.dispose);
@@ -200,9 +192,10 @@ void main() {
       final picked = await ffprobeProvider.pickAndSetCustomFfprobe();
       expect(picked, CustomBinaryPickResult.applied);
       expect(ffprobeProvider.customFfprobePath, 'C:/ff/ffprobe.exe');
+      expect(expectedTools, [AppConstants.ffprobeBaseName]);
 
       final emptyFolderProvider = TranscodeProvider(
-        binaryService: const _ValidatingBinaryService(
+        binaryService: _validatingBinaryService(
           folderMatch: (ffmpegPath: null, ffprobePath: null),
         ),
         pickDirectory: () async => 'C:/empty',
@@ -220,7 +213,7 @@ void main() {
         final notifier = ValueNotifier<String?>(null);
         addTearDown(notifier.dispose);
         final provider = TranscodeProvider(
-          binaryService: const _ValidatingBinaryService(valid: true),
+          binaryService: _validatingBinaryService(valid: true),
           customFfmpegPathNotifier: notifier,
           pickExecutableFile: () async => 'C:/picked/ffmpeg.exe',
         );

@@ -15,96 +15,21 @@ import 'package:bragimint/widgets/common/app_menu_selector.dart';
 import 'package:bragimint/widgets/common/smart_menu_anchor.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_search_dialog.dart';
 
-class _TestIoService extends LyricsIoService {
-  _TestIoService(this.tracks, {this.inspections = const {}});
+import 'support/lyrics_fakes.dart';
 
-  final Map<String, LyricTaskItem> tracks;
-  final Map<String, LocalLyricInspection> inspections;
-  final Map<String, String> written = {};
-  final List<({String path, LyricSaveTarget target, LyricOutputFormat format})>
-  writeLog = [];
-
-  @override
-  Future<LocalLyricInspection> inspectLocalLyrics(
-    String audioFilePath, {
-    bool hasPreloadedEmbeddedLyrics = false,
-    String? preloadedEmbeddedLyrics,
-    String? sidecarDirectory,
-  }) async {
-    return inspections[audioFilePath] ??
-        LocalLyricInspection(
-          syncType: tracks[audioFilePath]?.localSyncType ?? LyricSyncType.none,
-          hasEmbeddedLyric: tracks[audioFilePath]?.hasEmbeddedLyric ?? false,
-          sidecarPath: tracks[audioFilePath]?.sidecarPath,
-          rawText: tracks[audioFilePath]?.existingLyricsText,
-          embeddedText: (tracks[audioFilePath]?.hasEmbeddedLyric ?? false)
-              ? tracks[audioFilePath]?.existingLyricsText
-              : null,
-          sidecarText: tracks[audioFilePath]?.sidecarPath != null
-              ? tracks[audioFilePath]?.existingLyricsText
-              : null,
-        );
-  }
-
-  @override
-  Future<LyricTaskItem> loadTrackItem(
-    String audioFilePath, {
-    List<String> artistSplitDelimiters =
-        AppConstants.defaultArtistSplitDelimiters,
-    String? sidecarDirectory,
-  }) async => tracks[audioFilePath]!;
-
-  @override
-  Future<String?> writeLyrics({
-    required String audioFilePath,
-    required String formattedText,
-    required LyricSaveTarget saveTarget,
-    required LyricOutputFormat outputFormat,
-    String? sidecarDirectory,
-  }) async {
-    written[audioFilePath] = formattedText;
-    writeLog.add((
-      path: audioFilePath,
-      target: saveTarget,
-      format: outputFormat,
-    ));
-    return saveTarget == LyricSaveTarget.embedded
-        ? null
-        : resolveSidecarPath(
-            audioFilePath,
-            outputFormat,
-            sidecarDirectory: sidecarDirectory,
-          );
-  }
-}
-
-class _TestLyricsSource extends LyricsSource {
-  final List<LyricSearchQuery> capturedQueries = [];
-
-  @override
-  LyricSourceId get id => LyricSourceId.netease;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async {
-    capturedQueries.add(query);
-    return const [
-      LyricCandidate(
-        sourceId: LyricSourceId.netease,
-        id: '186016',
-        title: '晴天',
-        artists: ['周杰伦'],
-        durationMs: 269000,
-        hasVerbatimHint: true,
-      ),
-    ];
-  }
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    return const LyricDocument(
+StubLyricsSource _defaultTestLyricsSource() => StubLyricsSource(
+  candidates: const [
+    LyricCandidate(
+      sourceId: LyricSourceId.netease,
+      id: '186016',
+      title: '晴天',
+      artists: ['周杰伦'],
+      durationMs: 269000,
+      hasVerbatimHint: true,
+    ),
+  ],
+  documents: const {
+    '186016': LyricDocument(
       lines: [
         LyricLine(
           startMs: 1000,
@@ -116,15 +41,15 @@ class _TestLyricsSource extends LyricsSource {
           ],
         ),
       ],
-    );
-  }
-}
+    ),
+  },
+);
 
 void main() {
   testWidgets(
     'LyricsPage renders empty state, track badges, and manual search dialog',
     (tester) async {
-      final io = _TestIoService({
+      final io = FakeLyricsIoService({
         '/music/sunny.flac': const LyricTaskItem(
           filePath: '/music/sunny.flac',
           fileName: 'sunny.flac',
@@ -136,7 +61,7 @@ void main() {
           hasEmbeddedLyric: true,
         ),
       });
-      final source = _TestLyricsSource();
+      final source = _defaultTestLyricsSource();
       final lyricsProvider = LyricsProvider(
         repository: LyricsRepository(sources: [source]),
         ioService: io,
@@ -191,7 +116,7 @@ void main() {
       await tester.tap(find.text('应用并保存'));
       await tester.pumpAndSettle();
 
-      expect(io.written['/music/sunny.flac'], expectedOutput);
+      expect(io.writtenTexts['/music/sunny.flac'], expectedOutput);
       expect(find.text('逐字'), findsOneWidget);
       expect(find.text('已保存'), findsOneWidget);
       expect(find.text('已保存歌词：晴天'), findsOneWidget);
@@ -209,7 +134,7 @@ void main() {
           '<p begin="00:01.000" end="00:02.000">'
           '<span begin="00:01.000" end="00:02.000">Hello</span>'
           '</p></div></body></tt>';
-      final io = _TestIoService(
+      final io = FakeLyricsIoService(
         {
           '/music/dual.flac': const LyricTaskItem(
             filePath: '/music/dual.flac',
@@ -222,7 +147,7 @@ void main() {
             existingLyricsText: ttmlText,
           ),
         },
-        inspections: {
+        {
           '/music/dual.flac': const LocalLyricInspection(
             syncType: LyricSyncType.verbatim,
             hasEmbeddedLyric: true,
@@ -326,8 +251,11 @@ void main() {
       await tester.tap(find.text('保存（外挂文件）'));
       await tester.pumpAndSettle();
 
-      expect(io.written['/music/dual.flac'], contains('<tt'));
-      expect(io.written['/music/dual.flac'], contains('begin="00:01.100"'));
+      expect(io.writtenTexts['/music/dual.flac'], contains('<tt'));
+      expect(
+        io.writtenTexts['/music/dual.flac'],
+        contains('begin="00:01.100"'),
+      );
       expect(io.writeLog.single.format, LyricOutputFormat.ttml);
       expect(io.writeLog.single.target, LyricSaveTarget.sidecar);
       expect(find.text('已保存歌词：Dual'), findsOneWidget);
@@ -340,8 +268,8 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final source = _TestLyricsSource();
-      final io = _TestIoService(
+      final source = _defaultTestLyricsSource();
+      final io = FakeLyricsIoService(
         {
           '/music/track.flac': const LyricTaskItem(
             filePath: '/music/track.flac',
@@ -353,7 +281,7 @@ void main() {
             existingLyricsText: '[00:01.00]Line',
           ),
         },
-        inspections: {
+        {
           '/music/track.flac': const LocalLyricInspection(
             syncType: LyricSyncType.line,
             hasEmbeddedLyric: true,
@@ -469,10 +397,10 @@ void main() {
         artists: ['周杰伦'],
         album: '叶惠美',
       );
-      final source = _TestLyricsSource();
+      final source = _defaultTestLyricsSource();
       final lyricsProvider = LyricsProvider(
         repository: LyricsRepository(sources: [source]),
-        ioService: _TestIoService({item.filePath: item}),
+        ioService: FakeLyricsIoService({item.filePath: item}),
       );
       addTearDown(lyricsProvider.dispose);
       lyricsProvider.setSidecarDirectory('/custom/lyrics');
@@ -534,7 +462,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final io = _TestIoService(
+      final io = FakeLyricsIoService(
         {
           '/music/dual2.flac': const LyricTaskItem(
             filePath: '/music/dual2.flac',
@@ -547,7 +475,7 @@ void main() {
             existingLyricsText: '[00:01.00]Embedded orig',
           ),
         },
-        inspections: {
+        {
           '/music/dual2.flac': const LocalLyricInspection(
             syncType: LyricSyncType.line,
             hasEmbeddedLyric: true,
@@ -617,7 +545,7 @@ void main() {
 
       expect(io.writeLog, hasLength(2));
       expect(io.writeLog.last.target, LyricSaveTarget.embedded);
-      expect(io.written['/music/dual2.flac'], '[00:01.00]Embedded edited');
+      expect(io.writtenTexts['/music/dual2.flac'], '[00:01.00]Embedded edited');
       expect(find.byType(Dialog), findsNothing);
     },
   );

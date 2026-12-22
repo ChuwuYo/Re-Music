@@ -4,6 +4,8 @@ import 'package:bragimint/models/audio_probe_info.dart';
 import 'package:bragimint/models/transcode_request.dart';
 import 'package:bragimint/services/transcode_rule_engine.dart';
 
+import 'support/transcode_fixtures.dart';
+
 void main() {
   const engine = TranscodeRuleEngine();
 
@@ -162,60 +164,20 @@ AudioProbeInfo _probe({
   int? sampleRate,
   int? bitDepth,
   int? bitRate,
-}) {
-  return AudioProbeInfo(
-    path: 'E:/music/input.${_extensionForKind(kind)}',
-    extension: _extensionForKind(kind),
-    codecName: _codecForKind(kind),
-    kind: kind,
-    sampleRate: sampleRate,
-    bitDepth: bitDepth,
-    bitRate: bitRate,
-    durationSeconds: 120,
-  );
-}
+}) => makeAudioProbeInfo(
+  kind: kind,
+  sampleRate: sampleRate,
+  bitDepth: bitDepth,
+  bitRate: bitRate,
+  durationSeconds: 120,
+);
 
 TranscodeRequest _request({
   required TranscodeOutputFormat outputFormat,
   TranscodeLosslessPreset losslessPreset = TranscodeLosslessPreset.cd16,
   bool allowFormatOnlyConversion = false,
-}) {
-  return TranscodeRequest(
-    outputFormat: outputFormat,
-    losslessPreset: losslessPreset,
-    mp3BitRateKbps: 320,
-    allowFormatOnlyConversion: allowFormatOnlyConversion,
-    enableDither: false,
-    outputMode: TranscodeOutputMode.keepOriginal,
-    outputDirectory: null,
-    concurrency: 2,
-  );
-}
-
-String _extensionForKind(AudioEncodingKind kind) {
-  return switch (kind) {
-    AudioEncodingKind.flac => 'flac',
-    AudioEncodingKind.wav => 'wav',
-    AudioEncodingKind.alac => 'm4a',
-    AudioEncodingKind.mp3 => 'mp3',
-    AudioEncodingKind.aac => 'aac',
-    AudioEncodingKind.ogg => 'ogg',
-    AudioEncodingKind.opus => 'opus',
-    AudioEncodingKind.wma => 'wma',
-    AudioEncodingKind.unknown => 'bin',
-  };
-}
-
-String _codecForKind(AudioEncodingKind kind) {
-  return switch (kind) {
-    AudioEncodingKind.flac => 'flac',
-    AudioEncodingKind.wav => 'pcm_s16le',
-    AudioEncodingKind.alac => 'alac',
-    AudioEncodingKind.mp3 => 'mp3',
-    AudioEncodingKind.aac => 'aac',
-    AudioEncodingKind.ogg => 'vorbis',
-    AudioEncodingKind.opus => 'opus',
-    AudioEncodingKind.wma => 'wmav2',
-    AudioEncodingKind.unknown => 'unknown',
-  };
-}
+}) => makeTranscodeRequest(
+  outputFormat: outputFormat,
+  losslessPreset: losslessPreset,
+  allowFormatOnlyConversion: allowFormatOnlyConversion,
+);

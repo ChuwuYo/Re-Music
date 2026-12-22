@@ -13,6 +13,9 @@ import 'package:bragimint/services/probe_service.dart';
 import 'package:bragimint/services/transcode_command_builder.dart';
 import 'package:bragimint/services/transcode_task_queue.dart';
 
+import 'support/process_fakes.dart';
+import 'support/transcode_fixtures.dart';
+
 void main() {
   group('TranscodeTaskQueue', () {
     test('parses progress and marks successful jobs complete', () async {
@@ -40,7 +43,7 @@ void main() {
           commandBuilder: const TranscodeCommandBuilder(),
           processStarter: (executable, arguments) async {
             await File(arguments.last).writeAsString('output');
-            return _FakeProcessHandle(
+            return FakeProcessHandle(
               stderr: Stream<List<int>>.fromIterable([
                 utf8.encode('time=00:00:05.00 bitrate=320.0kbits/s\n'),
               ]),
@@ -127,7 +130,7 @@ void main() {
             commandBuilder: const TranscodeCommandBuilder(),
             processStarter: (executable, arguments) async {
               await File(arguments.last).writeAsString('output');
-              return _FakeProcessHandle(
+              return FakeProcessHandle(
                 stderr: Stream<List<int>>.fromIterable([
                   utf8.encode('time=00:00:09.00 bitrate=319.0kbits/s\n'),
                 ]),
@@ -198,7 +201,7 @@ void main() {
             commandBuilder: const TranscodeCommandBuilder(),
             processStarter: (executable, arguments) async {
               await File(arguments.last).writeAsString('output');
-              return _FakeProcessHandle(
+              return FakeProcessHandle(
                 stderr: Stream<List<int>>.fromIterable([
                   utf8.encode('time=00:00:05.00 bitrate=320.0kbits/s\n'),
                 ]),
@@ -277,7 +280,7 @@ void main() {
             commandBuilder: const TranscodeCommandBuilder(),
             processStarter: (executable, arguments) async {
               await File(arguments.last).writeAsString('output');
-              return _FakeProcessHandle(
+              return FakeProcessHandle(
                 stderr: Stream<List<int>>.fromIterable([
                   utf8.encode('time=00:00:09.00 bitrate=1000.0kbits/s\n'),
                 ]),
@@ -353,7 +356,7 @@ void main() {
             commandBuilder: const TranscodeCommandBuilder(),
             processStarter: (executable, arguments) async {
               await File(arguments.last).writeAsString('bad-output');
-              return _FakeProcessHandle(
+              return FakeProcessHandle(
                 stderr: Stream<List<int>>.fromIterable([
                   utf8.encode('time=00:00:09.00 bitrate=2304.0kbits/s\n'),
                 ]),
@@ -432,7 +435,7 @@ void main() {
             commandBuilder: const TranscodeCommandBuilder(),
             processStarter: (executable, arguments) async {
               await File(arguments.last).writeAsString('output');
-              return _FakeProcessHandle(
+              return FakeProcessHandle(
                 stderr: Stream<List<int>>.fromIterable([
                   utf8.encode('time=00:00:09.00 bitrate=1000.0kbits/s\n'),
                 ]),
@@ -568,7 +571,7 @@ void main() {
             ),
             commandBuilder: const TranscodeCommandBuilder(),
             processStarter: (executable, arguments) async {
-              return _FakeProcessHandle(
+              return FakeProcessHandle(
                 stderr: Stream<List<int>>.fromIterable([
                   <int>[0x80, 0x80, 0x0A],
                   utf8.encode('Error opening output file\n'),
@@ -699,7 +702,7 @@ void main() {
               if (!startedFirst.isCompleted) {
                 startedFirst.complete();
               }
-              return _FakeProcessHandle(
+              return FakeProcessHandle(
                 stderr: const Stream<List<int>>.empty(),
                 exitCodeFuture: firstExit.future,
                 onKill: () {
@@ -750,84 +753,28 @@ void main() {
   });
 }
 
-class _FakeProcessHandle implements TranscodeProcessHandle {
-  final Stream<List<int>> _stdout;
-  final Stream<List<int>> _stderr;
-  final Future<int> _exitCode;
-  final void Function()? _onKill;
-  bool killed = false;
-
-  _FakeProcessHandle({
-    Stream<List<int>>? stdout,
-    required Stream<List<int>> stderr,
-    int? exitCode,
-    Future<int>? exitCodeFuture,
-    void Function()? onKill,
-  }) : _stdout = stdout ?? Stream<List<int>>.empty(),
-       _stderr = stderr,
-       _exitCode = exitCodeFuture ?? Future<int>.value(exitCode ?? 0),
-       _onKill = onKill;
-
-  @override
-  Stream<List<int>> get stdout => _stdout;
-
-  @override
-  Stream<List<int>> get stderr => _stderr;
-
-  @override
-  Future<int> get exitCode => _exitCode;
-
-  @override
-  bool kill() {
-    killed = true;
-    _onKill?.call();
-    return true;
-  }
-}
-
 AudioProbeInfo _inputProbe({
   required String path,
   required AudioEncodingKind kind,
   required int sampleRate,
   required int? bitDepth,
   required double? durationSeconds,
-}) {
-  return AudioProbeInfo(
-    path: path,
-    extension: p.extension(path).replaceFirst('.', ''),
-    codecName: switch (kind) {
-      AudioEncodingKind.flac => 'flac',
-      AudioEncodingKind.wav => 'pcm_s16le',
-      AudioEncodingKind.alac => 'alac',
-      AudioEncodingKind.mp3 => 'mp3',
-      AudioEncodingKind.aac => 'aac',
-      AudioEncodingKind.ogg => 'vorbis',
-      AudioEncodingKind.opus => 'opus',
-      AudioEncodingKind.wma => 'wmav2',
-      AudioEncodingKind.unknown => 'unknown',
-    },
-    kind: kind,
-    sampleRate: sampleRate,
-    bitDepth: bitDepth,
-    durationSeconds: durationSeconds,
-  );
-}
+}) => makeAudioProbeInfo(
+  path: path,
+  kind: kind,
+  sampleRate: sampleRate,
+  bitDepth: bitDepth,
+  durationSeconds: durationSeconds,
+);
 
 TranscodeRequest _request({
   required TranscodeOutputFormat outputFormat,
   TranscodeOutputMode outputMode = TranscodeOutputMode.keepOriginal,
-}) {
-  return TranscodeRequest(
-    outputFormat: outputFormat,
-    losslessPreset: TranscodeLosslessPreset.cd16,
-    mp3BitRateKbps: 320,
-    allowFormatOnlyConversion: false,
-    enableDither: false,
-    outputMode: outputMode,
-    outputDirectory: null,
-    concurrency: AppConstants.transcodeConcurrencyMax + 2,
-  );
-}
+}) => makeTranscodeRequest(
+  outputFormat: outputFormat,
+  outputMode: outputMode,
+  concurrency: AppConstants.transcodeConcurrencyMax + 2,
+);
 
 String _probeJson({
   required String codecName,

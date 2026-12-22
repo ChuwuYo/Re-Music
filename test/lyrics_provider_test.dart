@@ -9,107 +9,7 @@ import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
-class _FakeLyricsIoService extends LyricsIoService {
-  _FakeLyricsIoService(this.tracks, {this.inspections = const {}});
-
-  final Map<String, LyricTaskItem> tracks;
-  final Map<String, LocalLyricInspection> inspections;
-  final Map<String, String> writtenTexts = {};
-  final List<
-    ({
-      String path,
-      LyricSaveTarget target,
-      LyricOutputFormat format,
-      String? sidecarDirectory,
-    })
-  >
-  writeLog = [];
-
-  @override
-  Future<LocalLyricInspection> inspectLocalLyrics(
-    String audioFilePath, {
-    bool hasPreloadedEmbeddedLyrics = false,
-    String? preloadedEmbeddedLyrics,
-    String? sidecarDirectory,
-  }) async {
-    final configured = inspections[audioFilePath];
-    if (configured != null) return configured;
-    final item = tracks[audioFilePath];
-    return LocalLyricInspection(
-      syncType: item?.localSyncType ?? LyricSyncType.none,
-      hasEmbeddedLyric: item?.hasEmbeddedLyric ?? false,
-      sidecarPath: item?.sidecarPath,
-      rawText: item?.existingLyricsText,
-      embeddedText: (item?.hasEmbeddedLyric ?? false)
-          ? item?.existingLyricsText
-          : null,
-      sidecarText: item?.sidecarPath != null ? item?.existingLyricsText : null,
-      hasDecodingWarning: item?.hasDecodingWarning ?? false,
-    );
-  }
-
-  @override
-  Future<LyricTaskItem> loadTrackItem(
-    String audioFilePath, {
-    List<String> artistSplitDelimiters =
-        AppConstants.defaultArtistSplitDelimiters,
-    String? sidecarDirectory,
-  }) async {
-    return tracks[audioFilePath] ??
-        LyricTaskItem(
-          filePath: audioFilePath,
-          fileName: audioFilePath.split('/').last,
-          title: audioFilePath.split('/').last,
-        );
-  }
-
-  @override
-  Future<String?> writeLyrics({
-    required String audioFilePath,
-    required String formattedText,
-    required LyricSaveTarget saveTarget,
-    required LyricOutputFormat outputFormat,
-    String? sidecarDirectory,
-  }) async {
-    writtenTexts[audioFilePath] = formattedText;
-    writeLog.add((
-      path: audioFilePath,
-      target: saveTarget,
-      format: outputFormat,
-      sidecarDirectory: sidecarDirectory,
-    ));
-    return saveTarget == LyricSaveTarget.embedded
-        ? null
-        : resolveSidecarPath(
-            audioFilePath,
-            outputFormat,
-            sidecarDirectory: sidecarDirectory,
-          );
-  }
-}
-
-class _StubLyricsSource extends LyricsSource {
-  _StubLyricsSource({
-    required this.id,
-    this.candidates = const [],
-    this.documents = const {},
-  });
-
-  @override
-  final LyricSourceId id;
-  final List<LyricCandidate> candidates;
-  final Map<String, LyricDocument> documents;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async => candidates;
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async =>
-      documents[candidate.id];
-}
+import 'support/lyrics_fakes.dart';
 
 void main() {
   group('LyricsProvider settings and ordering', () {
@@ -151,7 +51,7 @@ void main() {
 
   group('LyricsProvider batch fetch and manual apply', () {
     test('respects skipVerbatim policy and writes matched lyrics', () async {
-      final io = _FakeLyricsIoService({
+      final io = FakeLyricsIoService({
         '/music/a.flac': const LyricTaskItem(
           filePath: '/music/a.flac',
           fileName: 'a.flac',
@@ -173,7 +73,7 @@ void main() {
 
       final repo = LyricsRepository(
         sources: [
-          _StubLyricsSource(
+          StubLyricsSource(
             id: LyricSourceId.netease,
             candidates: const [
               LyricCandidate(
@@ -241,7 +141,7 @@ void main() {
     test(
       'manual apply writes formatted document and updates item status',
       () async {
-        final io = _FakeLyricsIoService({
+        final io = FakeLyricsIoService({
           '/music/c.mp3': const LyricTaskItem(
             filePath: '/music/c.mp3',
             fileName: 'c.mp3',
@@ -291,7 +191,7 @@ void main() {
     test(
       'records persisted line syncType when lineLrc downgrades a verbatim document',
       () async {
-        final io = _FakeLyricsIoService({
+        final io = FakeLyricsIoService({
           '/music/d.flac': const LyricTaskItem(
             filePath: '/music/d.flac',
             fileName: 'd.flac',
@@ -331,7 +231,18 @@ void main() {
       'dispose during in-flight async apply does not throw after completion',
       () async {
         final writeGate = Completer<void>();
-        final io = _DelayedWriteLyricsIoService(writeGate.future);
+        final io = FakeLyricsIoService()
+          ..onWrite =
+              ({
+                required audioFilePath,
+                required formattedText,
+                required saveTarget,
+                required outputFormat,
+                sidecarDirectory,
+              }) async {
+                await writeGate.future;
+                return null;
+              };
         final provider = LyricsProvider(
           repository: LyricsRepository(sources: const []),
           ioService: io,
@@ -486,7 +397,7 @@ void main() {
     test(
       'startBatchFetch skips instrumental titles and placeholder lyrics when enabled',
       () async {
-        final io = _FakeLyricsIoService({
+        final io = FakeLyricsIoService({
           '/music/inst.flac': const LyricTaskItem(
             filePath: '/music/inst.flac',
             fileName: 'inst.flac',
@@ -500,7 +411,7 @@ void main() {
             artists: ['Artist'],
           ),
         });
-        final source = _StubLyricsSource(
+        final source = StubLyricsSource(
           id: LyricSourceId.netease,
           candidates: const [
             LyricCandidate(
@@ -546,8 +457,23 @@ void main() {
               artists: const ['Artist'],
             ),
         };
-        final io = _FakeLyricsIoService(tracks);
-        final source = _GatedLyricsSource(gate.future);
+        final io = FakeLyricsIoService(tracks);
+        final source = StubLyricsSource(
+          onSearch: (query, _) async {
+            await gate.future;
+            return [
+              LyricCandidate(
+                sourceId: LyricSourceId.netease,
+                id: '1',
+                title: query.title,
+                artists: query.artists,
+              ),
+            ];
+          },
+          onFetch: (_, _) async => const LyricDocument(
+            lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
+          ),
+        );
         final provider = LyricsProvider(
           repository: LyricsRepository(sources: [source]),
           ioService: io,
@@ -573,7 +499,7 @@ void main() {
     test(
       'shiftRawLyricsText and saveRawLyricsToItem work offline and update state',
       () async {
-        final io = _FakeLyricsIoService({
+        final io = FakeLyricsIoService({
           '/music/local.flac': const LyricTaskItem(
             filePath: '/music/local.flac',
             fileName: 'local.flac',
@@ -613,7 +539,7 @@ void main() {
     test(
       'batchTransferLyrics extracts embedded to sidecar and blocks garbled sidecar embed',
       () async {
-        final io = _FakeLyricsIoService(
+        final io = FakeLyricsIoService(
           {
             '/music/a.flac': const LyricTaskItem(
               filePath: '/music/a.flac',
@@ -638,7 +564,7 @@ void main() {
               localSyncType: LyricSyncType.line,
             ),
           },
-          inspections: {
+          {
             '/music/a.flac': const LocalLyricInspection(
               syncType: LyricSyncType.line,
               hasEmbeddedLyric: true,
@@ -710,7 +636,7 @@ void main() {
           artists: ['Artist'],
           album: 'Album',
         );
-        final io = _DeferredRescanIoService(
+        final io = _makeDeferredIo(
           tracks: {'/music/song.flac': track},
           writeGate: gate,
         );
@@ -751,7 +677,7 @@ void main() {
           artists: ['Artist'],
           album: 'Album',
         );
-        final io = _DeferredRescanIoService(
+        final io = _makeDeferredIo(
           tracks: {'/music/song.flac': track},
           writeGate: gate,
         );
@@ -787,9 +713,9 @@ void main() {
           hasEmbeddedLyric: true,
           localSyncType: LyricSyncType.verbatim,
         );
-        final io = _FakeLyricsIoService(
+        final io = FakeLyricsIoService(
           {'/music/yrc.flac': track},
-          inspections: const {
+          const {
             '/music/yrc.flac': LocalLyricInspection(
               syncType: LyricSyncType.verbatim,
               hasEmbeddedLyric: true,
@@ -818,87 +744,12 @@ void main() {
   });
 }
 
-class _GatedLyricsSource extends LyricsSource {
-  _GatedLyricsSource(this.gate);
-
-  final Future<void> gate;
-
-  @override
-  LyricSourceId get id => LyricSourceId.netease;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async {
-    await gate;
-    return [
-      LyricCandidate(
-        sourceId: LyricSourceId.netease,
-        id: '1',
-        title: query.title,
-        artists: query.artists,
-      ),
-    ];
-  }
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    return const LyricDocument(
-      lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
-    );
-  }
-}
-
-class _DelayedWriteLyricsIoService extends LyricsIoService {
-  _DelayedWriteLyricsIoService(this.gate);
-
-  final Future<void> gate;
-
-  @override
-  Future<LyricTaskItem> loadTrackItem(
-    String audioFilePath, {
-    List<String> artistSplitDelimiters =
-        AppConstants.defaultArtistSplitDelimiters,
-    String? sidecarDirectory,
-  }) async {
-    return LyricTaskItem(
-      filePath: audioFilePath,
-      fileName: 'e.flac',
-      title: 'Delayed',
-    );
-  }
-
-  @override
-  Future<String?> writeLyrics({
-    required String audioFilePath,
-    required String formattedText,
-    required LyricSaveTarget saveTarget,
-    required LyricOutputFormat outputFormat,
-    String? sidecarDirectory,
-  }) async {
-    await gate;
-    return null;
-  }
-}
-
-class _DeferredRescanIoService extends _FakeLyricsIoService {
-  _DeferredRescanIoService({
-    required Map<String, LyricTaskItem> tracks,
-    required this.writeGate,
-  }) : super(tracks);
-
-  final Completer<void> writeGate;
-  int inspectCalls = 0;
-
-  @override
-  Future<LocalLyricInspection> inspectLocalLyrics(
-    String audioFilePath, {
-    bool hasPreloadedEmbeddedLyrics = false,
-    String? preloadedEmbeddedLyrics,
-    String? sidecarDirectory,
-  }) async {
-    inspectCalls++;
+FakeLyricsIoService _makeDeferredIo({
+  required Map<String, LyricTaskItem> tracks,
+  required Completer<void> writeGate,
+}) {
+  final io = FakeLyricsIoService(tracks);
+  io.onInspect = (_, sidecarDirectory) async {
     if (sidecarDirectory == '/custom/lrc') {
       return const LocalLyricInspection(
         syncType: LyricSyncType.line,
@@ -912,23 +763,23 @@ class _DeferredRescanIoService extends _FakeLyricsIoService {
       syncType: LyricSyncType.none,
       hasEmbeddedLyric: false,
     );
-  }
-
-  @override
-  Future<String?> writeLyrics({
-    required String audioFilePath,
-    required String formattedText,
-    required LyricSaveTarget saveTarget,
-    required LyricOutputFormat outputFormat,
-    String? sidecarDirectory,
-  }) async {
-    await writeGate.future;
-    return super.writeLyrics(
-      audioFilePath: audioFilePath,
-      formattedText: formattedText,
-      saveTarget: saveTarget,
-      outputFormat: outputFormat,
-      sidecarDirectory: sidecarDirectory,
-    );
-  }
+  };
+  io.onWrite =
+      ({
+        required audioFilePath,
+        required formattedText,
+        required saveTarget,
+        required outputFormat,
+        sidecarDirectory,
+      }) async {
+        await writeGate.future;
+        return saveTarget == LyricSaveTarget.embedded
+            ? null
+            : io.resolveSidecarPath(
+                audioFilePath,
+                outputFormat,
+                sidecarDirectory: sidecarDirectory,
+              );
+      };
+  return io;
 }

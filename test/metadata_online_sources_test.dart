@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audiotags/audiotags.dart' as at;
 import 'package:bragimint/constants.dart';
-import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -22,114 +20,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'support/http_fixtures.dart';
+import 'support/image_fixtures.dart';
+import 'support/lyrics_fakes.dart';
+
 const _searchQuery = MetadataSearchQuery(title: '晴天', artists: ['周杰伦']);
 const _lyricQuery = LyricSearchQuery(title: '晴天', artists: ['周杰伦']);
-
-// Valid, deterministic images. The PNG is a CRC-valid 1x1 RGB image.
-final Uint8List _pngBytes = Uint8List.fromList([
-  0x89,
-  0x50,
-  0x4e,
-  0x47,
-  0x0d,
-  0x0a,
-  0x1a,
-  0x0a,
-  0x00,
-  0x00,
-  0x00,
-  0x0d,
-  0x49,
-  0x48,
-  0x44,
-  0x52,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x08,
-  0x02,
-  0x00,
-  0x00,
-  0x00,
-  0x90,
-  0x77,
-  0x53,
-  0xde,
-  0x00,
-  0x00,
-  0x00,
-  0x0c,
-  0x49,
-  0x44,
-  0x41,
-  0x54,
-  0x08,
-  0xd7,
-  0x63,
-  0xf8,
-  0xcf,
-  0xc0,
-  0x00,
-  0x00,
-  0x03,
-  0x01,
-  0x01,
-  0x00,
-  0x18,
-  0xdd,
-  0x8d,
-  0xb0,
-  0x00,
-  0x00,
-  0x00,
-  0x00,
-  0x49,
-  0x45,
-  0x4e,
-  0x44,
-  0xae,
-  0x42,
-  0x60,
-  0x82,
-]);
-
-// A minimal lossless 1x1 WebP container (VP8L), with a correct RIFF size.
-final Uint8List _webpBytes = () {
-  final payload = <int>[
-    0x56,
-    0x50,
-    0x38,
-    0x4c,
-    0x0d,
-    0x00,
-    0x2f,
-    0x00,
-    0x00,
-    0x00,
-    0x10,
-    0x00,
-    0x00,
-    0x00,
-  ];
-  final bytes = Uint8List(12 + payload.length);
-  bytes.setRange(0, 4, ascii.encode('RIFF'));
-  final data = ByteData.sublistView(bytes);
-  data.setUint32(4, 4 + payload.length, Endian.little);
-  bytes.setRange(8, 12, ascii.encode('WEBP'));
-  bytes.setRange(12, bytes.length, payload);
-  return bytes;
-}();
-
-http.Response _json(Object body, {int statusCode = 200}) => http.Response(
-  jsonEncode(body),
-  statusCode,
-  headers: const {'content-type': 'application/json; charset=utf-8'},
-);
 
 http.StreamedResponse _stream(
   List<List<int>> chunks, {
@@ -158,31 +54,6 @@ const _coverCandidate = MetadataCandidate(
   title: '晴天',
 );
 
-class _StubLyricsSource extends LyricsSource {
-  _StubLyricsSource({required this.id, required this.issue});
-
-  @override
-  final LyricSourceId id;
-
-  final LyricSourceIssue? issue;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async => const [];
-
-  @override
-  Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
-  searchWithDiagnostics(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async => (candidates: const <LyricCandidate>[], issue: issue);
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async => null;
-}
-
 class _StubMetadataSource extends MetadataSource {
   _StubMetadataSource({required this.id, required this.onSearch});
 
@@ -205,7 +76,7 @@ class _StubMetadataSource extends MetadataSource {
 Future<LyricCandidate> _singleKuwoCover(String cover) async {
   final source = KuwoLyricsSource(
     client: MockClient(
-      (_) async => _json({
+      (_) async => jsonHttpResponse({
         'abslist': [
           {
             'MUSICRID': 'MUSIC_1',
@@ -227,7 +98,7 @@ void main() {
     test('NetEase promotes al.picUrl to coverUrl and upgrades HTTPS', () async {
       final source = NeteaseLyricsSource(
         client: MockClient(
-          (_) async => _json({
+          (_) async => jsonHttpResponse({
             'result': {
               'songs': [
                 {
@@ -270,7 +141,7 @@ void main() {
         client: MockClient((request) async {
           requestCount++;
           expect(request.url.host, 'u.y.qq.com');
-          return _json({
+          return jsonHttpResponse({
             'req_1': {
               'code': 0,
               'data': {
@@ -316,7 +187,7 @@ void main() {
         allowLyricFallback: false,
         client: MockClient((request) async {
           expect(request.url.host, 'mobilecdn.kugou.com');
-          return _json({
+          return jsonHttpResponse({
             'status': 1,
             'data': {
               'info': [
@@ -399,7 +270,7 @@ void main() {
     test('lyric-backed metadata surfaces diagnostic HTTP failures', () async {
       final source = LyricBackedMetadataSource(
         id: MetadataSourceId.kuwo,
-        inner: _StubLyricsSource(
+        inner: StubLyricsSource(
           id: LyricSourceId.kuwo,
           issue: const LyricSourceIssue(
             state: LyricSourceHealthState.httpError,
@@ -426,7 +297,7 @@ void main() {
     test('lyric-backed metadata surfaces diagnostic parse failures', () async {
       final source = LyricBackedMetadataSource(
         id: MetadataSourceId.kuwo,
-        inner: _StubLyricsSource(
+        inner: StubLyricsSource(
           id: LyricSourceId.kuwo,
           issue: const LyricSourceIssue(
             state: LyricSourceHealthState.parseError,
@@ -452,7 +323,7 @@ void main() {
       () async {
         final source = LyricBackedMetadataSource(
           id: MetadataSourceId.netease,
-          inner: _StubLyricsSource(
+          inner: StubLyricsSource(
             id: LyricSourceId.netease,
             issue: const LyricSourceIssue(
               state: LyricSourceHealthState.networkError,
@@ -481,7 +352,7 @@ void main() {
       final source = ItunesMetadataSource(
         client: MockClient((request) async {
           captured = request;
-          return _json({
+          return jsonHttpResponse({
             'results': [
               {
                 'trackId': 404,
@@ -518,7 +389,7 @@ void main() {
       () async {
         final source = ItunesMetadataSource(
           client: MockClient(
-            (_) async => _json({
+            (_) async => jsonHttpResponse({
               'results': [
                 {
                   'trackId': 405,
@@ -542,7 +413,7 @@ void main() {
       () async {
         final source = DeezerMetadataSource(
           client: MockClient(
-            (_) async => _json({
+            (_) async => jsonHttpResponse({
               'data': [
                 {
                   'id': 505,
@@ -581,7 +452,7 @@ void main() {
       () async {
         final source = DeezerMetadataSource(
           client: MockClient(
-            (_) async => _json({
+            (_) async => jsonHttpResponse({
               'error': {'type': 'QuotaException', 'code': 4},
             }),
           ),
@@ -603,7 +474,7 @@ void main() {
 
         final nonQuotaSource = DeezerMetadataSource(
           client: MockClient(
-            (_) async => _json({
+            (_) async => jsonHttpResponse({
               'error': {'type': 'DataException', 'code': 800},
             }),
           ),
@@ -630,7 +501,7 @@ void main() {
           minRequestInterval: Duration.zero,
           client: MockClient((request) async {
             captured = request;
-            return _json({
+            return jsonHttpResponse({
               'recordings': [
                 {
                   'id': 'recording-1',
@@ -827,7 +698,7 @@ void main() {
             return http.Response('server error', 500);
           }
           if (request.url.host == 'api.deezer.com') {
-            return _json({
+            return jsonHttpResponse({
               'error': {'type': 'QuotaException', 'code': 4},
             });
           }
@@ -971,7 +842,7 @@ void main() {
           }
           expect(request.url.host, 'ia.us.archive.org');
           return http.Response.bytes(
-            _pngBytes,
+            samplePngBytes,
             200,
             headers: {'content-type': 'image/png'},
           );
@@ -985,7 +856,7 @@ void main() {
         ),
       );
       expect(cover, isNotNull);
-      expect(cover!.bytes, orderedEquals(_pngBytes));
+      expect(cover!.bytes, orderedEquals(samplePngBytes));
       expect(cover.mimeType, at.MimeType.png);
       expect((cover.width, cover.height), (1, 1));
       expect(requestedUris.map((uri) => uri.host), [
@@ -1044,7 +915,7 @@ void main() {
             );
           }
           expect(request.url.host, 'fallback.example.com');
-          return _imageResponse(_pngBytes);
+          return _imageResponse(samplePngBytes);
         }),
       );
       addTearDown(repository.close);
@@ -1056,7 +927,7 @@ void main() {
         ),
       );
       expect(cover, isNotNull);
-      expect(cover!.bytes, orderedEquals(_pngBytes));
+      expect(cover!.bytes, orderedEquals(samplePngBytes));
       expect(requestedUris.map((uri) => uri.host), [
         'oversized.example.com',
         'fallback.example.com',
@@ -1077,13 +948,13 @@ void main() {
           requestedUris.add(request.url);
           if (request.url.host == 'webp.example.com') {
             return http.Response.bytes(
-              _webpBytes,
+              sampleWebpVp8lBytes,
               200,
               headers: {'content-type': 'image/webp'},
             );
           }
           return http.Response.bytes(
-            _pngBytes,
+            samplePngBytes,
             200,
             headers: {'content-type': 'image/png'},
           );
@@ -1098,7 +969,7 @@ void main() {
         ),
       );
       expect(cover, isNotNull);
-      expect(cover!.bytes, orderedEquals(_pngBytes));
+      expect(cover!.bytes, orderedEquals(samplePngBytes));
       expect(cover.mimeType, at.MimeType.png);
       expect(converterCalls, 1);
       expect(requestedUris.map((uri) => uri.host), [
@@ -1114,7 +985,7 @@ void main() {
         client: MockClient((_) async {
           requestCount++;
           return http.Response.bytes(
-            _pngBytes,
+            samplePngBytes,
             200,
             headers: {'content-type': 'image/png'},
           );
@@ -1143,7 +1014,7 @@ void main() {
           dnsLookup: (_) async => [InternetAddress('10.0.0.5')],
           client: MockClient((_) async {
             httpCalls++;
-            return http.Response.bytes(_pngBytes, 200);
+            return http.Response.bytes(samplePngBytes, 200);
           }),
         );
         addTearDown(repository.close);
@@ -1200,7 +1071,7 @@ void main() {
             }
             if (request.url.path == '/release-group/rg-1/front-500') {
               return http.Response.bytes(
-                _pngBytes,
+                samplePngBytes,
                 200,
                 headers: {'content-type': 'image/png'},
               );
@@ -1216,7 +1087,7 @@ void main() {
                 return http.Response('Server Error', 503);
               }
               return http.Response.bytes(
-                _pngBytes,
+                samplePngBytes,
                 200,
                 headers: {'content-type': 'image/png'},
               );
