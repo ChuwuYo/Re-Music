@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
 import 'package:bragimint/services/lyrics/krc_decryptor.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
@@ -362,7 +363,7 @@ void main() {
           ),
         ),
         throwsA(
-          isA<LyricSourceHttpException>()
+          isA<SourceHttpException>()
               .having((e) => e.statusCode, 'statusCode', 500)
               .having((e) => e.retryAfterHeader, 'retryAfterHeader', '3'),
         ),
@@ -395,7 +396,7 @@ void main() {
     );
 
     test(
-      'fetchLyrics throws LyricSourceHttpException when download stage returns 503',
+      'fetchLyrics throws SourceHttpException when download stage returns 503',
       () async {
         final source = KugouLyricsSource(
           client: MockClient(
@@ -413,7 +414,7 @@ void main() {
             ),
           ),
           throwsA(
-            isA<LyricSourceHttpException>()
+            isA<SourceHttpException>()
                 .having((e) => e.statusCode, 'statusCode', 503)
                 .having((e) => e.retryAfterHeader, 'retryAfterHeader', '7'),
           ),

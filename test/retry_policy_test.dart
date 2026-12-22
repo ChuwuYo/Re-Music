@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -38,10 +39,10 @@ void main() {
       final result = await policy.run<String>(() async {
         attempts++;
         if (attempts == 1) {
-          throw MetadataSourceHttpException(503, 'busy', null, '1');
+          throw SourceHttpException(503, 'busy', null, '1');
         }
         if (attempts == 2) {
-          throw MetadataSourceHttpException(
+          throw SourceHttpException(
             429,
             'rate limited',
             null,
@@ -70,9 +71,9 @@ void main() {
           await expectLater(
             policy.run<void>(() async {
               attempts++;
-              throw MetadataSourceHttpException(503, 'busy', null, header);
+              throw SourceHttpException(503, 'busy', null, header);
             }),
-            throwsA(isA<MetadataSourceHttpException>()),
+            throwsA(isA<SourceHttpException>()),
           );
           expect(attempts, 1);
         }
@@ -85,8 +86,8 @@ void main() {
       () async {
         final policy = RetryPolicy(delay: (_) async {});
         for (final error in <Object>[
-          MetadataSourceHttpException(400, 'bad request'),
-          LyricSourceHttpException(404, 'not found'),
+          SourceHttpException(400, 'bad request'),
+          SourceHttpException(404, 'not found'),
           const FormatException('bad json'),
           TimeoutException('timed out'),
           http.RequestAbortedException(),
@@ -119,9 +120,9 @@ void main() {
           policy.run<void>(() async {
             attempts++;
             now = now.add(const Duration(milliseconds: 1700));
-            throw MetadataSourceHttpException(503, 'busy', null, '1');
+            throw SourceHttpException(503, 'busy', null, '1');
           }, totalTimeout: const Duration(seconds: 2)),
-          throwsA(isA<MetadataSourceHttpException>()),
+          throwsA(isA<SourceHttpException>()),
         );
         expect(attempts, 1);
       },

@@ -4,20 +4,20 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute;
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/services/file_service.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// Searches the cached AMLL TTML database index and fetches raw TTML lyrics.
-class AmllTtmlDbSource extends LyricsSource {
+class AmllTtmlDbSource extends HttpLyricsSource {
   AmllTtmlDbSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
+    super.client,
+    super.timeout,
     List<String> indexUrls = AppConstants.amllIndexUrls,
     List<String> rawLyricBaseUrls = AppConstants.amllRawLyricBaseUrls,
     File? cacheFile,
@@ -25,10 +25,7 @@ class AmllTtmlDbSource extends LyricsSource {
     this.cacheTtl = AppConstants.amllIndexCacheTtl,
     this.failureCooldown = AppConstants.amllIndexFailureCooldown,
     DateTime Function()? clock,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout,
-       _indexUrls = List<String>.unmodifiable(indexUrls),
+  }) : _indexUrls = List<String>.unmodifiable(indexUrls),
        _rawLyricBaseUrls = List<String>.unmodifiable(rawLyricBaseUrls),
        _cacheFile =
            cacheFile ??
@@ -40,9 +37,6 @@ class AmllTtmlDbSource extends LyricsSource {
            ),
        _clock = clock ?? DateTime.now;
 
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
   final List<String> _indexUrls;
   final List<String> _rawLyricBaseUrls;
   final File _cacheFile;
@@ -294,62 +288,51 @@ class AmllTtmlDbSource extends LyricsSource {
 
   Future<({int statusCode, String? retryAfterHeader, Uint8List bytes})>
   _fetchIndexBytes(Uri initialUri) async {
-    var currentUri = initialUri;
-    final deadline = DateTime.now().add(_timeout);
-    for (var hop = 0; hop <= AppConstants.metadataCoverMaxRedirects; hop++) {
-      final remaining = deadline.difference(DateTime.now());
-      if (remaining <= Duration.zero) {
-        throw TimeoutException('AMLL-TTML-DB index request timed out');
-      }
-      final request = http.Request('GET', currentUri)..followRedirects = false;
-      final streamed = await _client.send(request).timeout(remaining);
-      if (streamed.statusCode >= 300 && streamed.statusCode < 400) {
-        await streamed.stream.drain<void>();
-        final location = streamed.headers['location'];
-        if (location == null || location.trim().isEmpty) {
-          return (
-            statusCode: streamed.statusCode,
-            retryAfterHeader: streamed.headers['retry-after'],
-            bytes: Uint8List(0),
-          );
-        }
-        final nextUri = currentUri.resolve(location.trim());
-        if (nextUri.scheme != 'https') {
-          throw const FormatException(
-            'AMLL-TTML-DB index redirect must use HTTPS',
-          );
-        }
-        currentUri = nextUri;
-        continue;
-      }
-      if (streamed.statusCode != 200) {
-        await streamed.stream.drain<void>();
-        return (
-          statusCode: streamed.statusCode,
-          retryAfterHeader: streamed.headers['retry-after'],
-          bytes: Uint8List(0),
-        );
-      }
-      final contentLength = streamed.contentLength;
-      if (contentLength != null &&
-          contentLength > AppConstants.amllMaxIndexBytes) {
-        await streamed.stream.drain<void>();
-        throw const FormatException('AMLL-TTML-DB index exceeds max size');
-      }
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in streamed.stream.timeout(remaining)) {
-        if (builder.length + chunk.length > AppConstants.amllMaxIndexBytes) {
-          throw const FormatException('AMLL-TTML-DB index exceeds max size');
-        }
-        builder.add(chunk);
-      }
-      return (
+    final result = await HttpSourceSupport.fetchBoundedHttps(
+      client,
+      initialUri,
+      maxBytes: AppConstants.amllMaxIndexBytes,
+      timeout: timeout,
+      returnRedirectWithoutLocationAsHttpError: true,
+      validateUri: (uri, _, _) =>
+          uri.scheme.toLowerCase() == 'https' &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty &&
+          (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535)),
+    );
+    return switch (result) {
+      BoundedFetchSuccess(:final bytes, :final retryAfterHeader) => (
         statusCode: 200,
-        retryAfterHeader: streamed.headers['retry-after'],
-        bytes: builder.takeBytes(),
-      );
-    }
-    throw const FormatException('AMLL-TTML-DB index exceeded max redirects');
+        retryAfterHeader: retryAfterHeader,
+        bytes: bytes,
+      ),
+      BoundedFetchHttpError(:final statusCode, :final retryAfterHeader) => (
+        statusCode: statusCode,
+        retryAfterHeader: retryAfterHeader,
+        bytes: Uint8List(0),
+      ),
+      BoundedFetchRejected(:final reason) => switch (reason) {
+        BoundedFetchFailure.unsafeUri => throw const FormatException(
+          'AMLL-TTML-DB index URL must be valid HTTPS without credentials',
+        ),
+        BoundedFetchFailure.redirectFailed => throw const FormatException(
+          'AMLL-TTML-DB index redirect failed',
+        ),
+        BoundedFetchFailure.tooManyRedirects => throw const FormatException(
+          'AMLL-TTML-DB index exceeded max redirects',
+        ),
+        BoundedFetchFailure.tooLarge => throw const FormatException(
+          'AMLL-TTML-DB index exceeds max size',
+        ),
+        BoundedFetchFailure.timeout => throw TimeoutException(
+          'AMLL-TTML-DB index request timed out',
+        ),
+        BoundedFetchFailure.streamError => throw HttpException(
+          'AMLL-TTML-DB index stream failed',
+          uri: initialUri,
+        ),
+      },
+    };
   }
 
   Future<void> _writeDiskCache(Uint8List bytes) async {
@@ -462,11 +445,11 @@ class AmllTtmlDbSource extends LyricsSource {
     for (final base in _rawLyricBaseUrls) {
       try {
         final body = await LyricSourceHelpers.fetchTrustedText(
-          _client,
+          client,
           Uri.parse('$base${Uri.encodeComponent(rawLyricFile)}'),
           allowedHostSuffixes: allowedHosts,
           headers: const {},
-          timeout: _timeout,
+          timeout: timeout,
           sourceLabel: 'AMLL-TTML-DB',
         );
         if (body == null || body.trim().isEmpty) continue;
@@ -496,11 +479,6 @@ class AmllTtmlDbSource extends LyricsSource {
         !value.contains('/') &&
         !value.contains('\\') &&
         !value.contains('..');
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }
 

@@ -1,21 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/qrc_decryptor.dart';
 
 /// QQ 音乐在线歌词源（支持逐字 QRC 3DES 解密、行级 LRC、翻译与罗马音）。
-class QqMusicLyricsSource extends LyricsSource {
-  QqMusicLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
+class QqMusicLyricsSource extends HttpLyricsSource {
+  QqMusicLyricsSource({super.client, super.timeout});
 
   static final Uri _musicuUri = Uri.parse(
     'https://u.y.qq.com/cgi-bin/musicu.fcg',
@@ -26,10 +21,6 @@ class QqMusicLyricsSource extends LyricsSource {
   static final RegExp _artistSplit = RegExp(r'\s*[/／、]\s*');
   static final RegExp _cdataWrap = RegExp(r'^<!\[CDATA\[([\s\S]*)\]\]>$');
   static final RegExp _albumMidPattern = RegExp(r'^[A-Za-z0-9]+$');
-
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
 
   @override
   LyricSourceId get id => LyricSourceId.qq;
@@ -42,10 +33,10 @@ class QqMusicLyricsSource extends LyricsSource {
     final keyword = query.keyword;
     if (keyword.isEmpty || limit <= 0) return const [];
 
-    final deadline = DateTime.now().add(_timeout);
-    final primaryTimeoutMs = (_timeout.inMilliseconds * 0.6).round().clamp(
+    final deadline = DateTime.now().add(timeout);
+    final primaryTimeoutMs = (timeout.inMilliseconds * 0.6).round().clamp(
       1,
-      _timeout.inMilliseconds > 0 ? _timeout.inMilliseconds : 1,
+      timeout.inMilliseconds > 0 ? timeout.inMilliseconds : 1,
     );
     final primaryTimeout = Duration(milliseconds: primaryTimeoutMs);
 
@@ -69,7 +60,7 @@ class QqMusicLyricsSource extends LyricsSource {
       if (primaryError != null) {
         Error.throwWithStackTrace(primaryError, primaryStack!);
       }
-      throw TimeoutException('QQ Music search timed out', _timeout);
+      throw TimeoutException('QQ Music search timed out', timeout);
     }
     final fallback = await _searchSmartbox(keyword, limit, timeout: remaining);
     if (fallback.isNotEmpty) return fallback;
@@ -104,7 +95,7 @@ class QqMusicLyricsSource extends LyricsSource {
       },
     });
 
-    final response = await _client
+    final response = await client
         .post(
           _musicuUri,
           headers: const {
@@ -115,23 +106,13 @@ class QqMusicLyricsSource extends LyricsSource {
         )
         .timeout(timeout);
 
-    if (response.statusCode != 200) {
-      throw LyricSourceHttpException(
-        response.statusCode,
-        'QQ Music musicu search failed with status ${response.statusCode}',
-        _musicuUri,
-        response.headers['retry-after'],
-      );
-    }
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
-      );
-    } on FormatException {
-      return const [];
-    }
-    if (decoded is! Map<String, dynamic>) return const [];
+    HttpSourceSupport.ensureOk(
+      response,
+      'QQ Music musicu search failed with status ${response.statusCode}',
+      _musicuUri,
+    );
+    final decoded = HttpSourceSupport.tryDecodeJsonObject(response.bodyBytes);
+    if (decoded == null) return const [];
     final req1 = decoded['req_1'];
     if (req1 is! Map<String, dynamic> || req1['code'] != 0) return const [];
     final data = req1['data'];
@@ -229,28 +210,18 @@ class QqMusicLyricsSource extends LyricsSource {
       'key': keyword,
       'format': 'json',
     });
-    final response = await _client
+    final response = await client
         .get(uri, headers: const {'Referer': 'https://y.qq.com/'})
         .timeout(timeout);
 
-    if (response.statusCode != 200) {
-      throw LyricSourceHttpException(
-        response.statusCode,
-        'QQ Music smartbox search failed with status ${response.statusCode}',
-        uri,
-        response.headers['retry-after'],
-      );
-    }
+    HttpSourceSupport.ensureOk(
+      response,
+      'QQ Music smartbox search failed with status ${response.statusCode}',
+      uri,
+    );
 
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
-      );
-    } on FormatException {
-      return const [];
-    }
-    if (decoded is! Map<String, dynamic>) return const [];
+    final decoded = HttpSourceSupport.tryDecodeJsonObject(response.bodyBytes);
+    if (decoded == null) return const [];
     final data = decoded['data'];
     if (data is! Map<String, dynamic>) return const [];
     final song = data['song'];
@@ -295,7 +266,7 @@ class QqMusicLyricsSource extends LyricsSource {
 
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    final response = await _client
+    final response = await client
         .post(
           _lyricDownloadUri,
           headers: const {'Referer': 'https://c.y.qq.com/'},
@@ -306,16 +277,13 @@ class QqMusicLyricsSource extends LyricsSource {
             'musicid': candidate.id,
           },
         )
-        .timeout(_timeout);
+        .timeout(timeout);
 
-    if (response.statusCode != 200) {
-      throw LyricSourceHttpException(
-        response.statusCode,
-        'QQ Music lyric fetch failed with status ${response.statusCode}',
-        _lyricDownloadUri,
-        response.headers['retry-after'],
-      );
-    }
+    HttpSourceSupport.ensureOk(
+      response,
+      'QQ Music lyric fetch failed with status ${response.statusCode}',
+      _lyricDownloadUri,
+    );
 
     final rawXml = utf8
         .decode(response.bodyBytes, allowMalformed: true)
@@ -372,10 +340,5 @@ class QqMusicLyricsSource extends LyricsSource {
       }
     }
     return inner;
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }

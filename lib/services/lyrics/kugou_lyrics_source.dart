@@ -5,20 +5,18 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/krc_decryptor.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// Kugou online lyric source (song search, lyric search and KRC decryption).
-class KugouLyricsSource extends LyricsSource {
+class KugouLyricsSource extends HttpLyricsSource {
   KugouLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
+    super.client,
+    super.timeout,
     bool allowLyricFallback = true,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout,
-       _allowLyricFallback = allowLyricFallback;
+  }) : _allowLyricFallback = allowLyricFallback;
 
   static final Uri _songSearchUri = Uri.parse(
     'http://mobilecdn.kugou.com/api/v3/search/song',
@@ -31,9 +29,6 @@ class KugouLyricsSource extends LyricsSource {
   );
   static final RegExp _artistSplit = RegExp(r'\s*、\s*');
 
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
   final bool _allowLyricFallback;
 
   @override
@@ -67,7 +62,7 @@ class KugouLyricsSource extends LyricsSource {
       if (primary.isNotEmpty) {
         return (candidates: primary, issue: null);
       }
-    } on LyricSourceHttpException catch (error) {
+    } on SourceHttpException catch (error) {
       primaryIssue = LyricSourceIssue(
         state: LyricSourceHealthState.httpError,
         statusCode: error.statusCode,
@@ -118,19 +113,18 @@ class KugouLyricsSource extends LyricsSource {
         'showtype': '1',
       },
     );
-    final response = await _client.get(uri).timeout(_timeout);
+    final response = await client.get(uri).timeout(timeout);
     if (response.statusCode != 200) {
       if (throwOnError) {
-        throw LyricSourceHttpException(
-          response.statusCode,
+        HttpSourceSupport.ensureOk(
+          response,
           'Kugou song search HTTP ${response.statusCode}',
           uri,
-          response.headers['retry-after'],
         );
       }
       return const [];
     }
-    final decoded = _tryDecodeJsonMap(response.bodyBytes);
+    final decoded = HttpSourceSupport.tryDecodeJsonObject(response.bodyBytes);
     if (decoded == null) {
       if (throwOnError) {
         throw const FormatException('Kugou song search returned invalid JSON');
@@ -224,29 +218,19 @@ class KugouLyricsSource extends LyricsSource {
 
   Future<({List<LyricCandidate> candidates, LyricSourceIssue? issue})>
   _searchLyrics(String keyword, int? durationMs, int limit) async {
-    final response = await _client
+    final response = await client
         .get(_buildLyricSearchUri(keyword, durationMs: durationMs))
-        .timeout(_timeout);
-    if (response.statusCode != 200) {
-      return (
-        candidates: const <LyricCandidate>[],
-        issue: LyricSourceIssue(
-          state: LyricSourceHealthState.httpError,
-          statusCode: response.statusCode,
-          message: 'Kugou search HTTP ${response.statusCode}',
-          retryAfterHeader: response.headers['retry-after'],
-        ),
-      );
+        .timeout(timeout);
+    final parsed = LyricSourceHelpers.decodeSearchJsonResponse(
+      response,
+      sourceLabel: 'Kugou',
+    );
+    if (parsed.issue != null) {
+      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
-    final decoded = _tryDecodeJsonMap(response.bodyBytes);
+    final decoded = parsed.json;
     if (decoded == null) {
-      return (
-        candidates: const <LyricCandidate>[],
-        issue: const LyricSourceIssue(
-          state: LyricSourceHealthState.parseError,
-          message: 'Kugou search returned invalid JSON',
-        ),
-      );
+      return (candidates: const <LyricCandidate>[], issue: null);
     }
     final candidates = decoded['candidates'];
     if (candidates is! List) {
@@ -311,19 +295,18 @@ class KugouLyricsSource extends LyricsSource {
         durationMs: candidate.durationMs,
         hash: _string(candidate.extra['hash']),
       );
-      final response = await _client.get(searchUri).timeout(_timeout);
+      final response = await client.get(searchUri).timeout(timeout);
       if (response.statusCode != 200) {
-        if (_isRetryableStatus(response.statusCode)) {
-          throw LyricSourceHttpException(
-            response.statusCode,
+        if (HttpSourceSupport.isRetryableHttpStatus(response.statusCode)) {
+          HttpSourceSupport.ensureOk(
+            response,
             'Kugou lyric search HTTP ${response.statusCode}',
             searchUri,
-            response.headers['retry-after'],
           );
         }
         return null;
       }
-      final decoded = _tryDecodeJsonMap(response.bodyBytes);
+      final decoded = HttpSourceSupport.tryDecodeJsonObject(response.bodyBytes);
       if (decoded == null) return null;
       selected = _pickBestLyric(decoded);
       if (selected == null) return null;
@@ -342,19 +325,18 @@ class KugouLyricsSource extends LyricsSource {
         'charset': 'utf8',
       },
     );
-    final response = await _client.get(downloadUri).timeout(_timeout);
+    final response = await client.get(downloadUri).timeout(timeout);
     if (response.statusCode != 200) {
-      if (_isRetryableStatus(response.statusCode)) {
-        throw LyricSourceHttpException(
-          response.statusCode,
+      if (HttpSourceSupport.isRetryableHttpStatus(response.statusCode)) {
+        HttpSourceSupport.ensureOk(
+          response,
           'Kugou lyric download HTTP ${response.statusCode}',
           downloadUri,
-          response.headers['retry-after'],
         );
       }
       return null;
     }
-    final decoded = _tryDecodeJsonMap(response.bodyBytes);
+    final decoded = HttpSourceSupport.tryDecodeJsonObject(response.bodyBytes);
     if (decoded == null) return null;
     final content = _string(decoded['content']);
     if (content.isEmpty) return null;
@@ -429,28 +411,11 @@ class KugouLyricsSource extends LyricsSource {
     return best;
   }
 
-  static Map<String, dynamic>? _tryDecodeJsonMap(List<int> bodyBytes) {
-    try {
-      final decoded = jsonDecode(utf8.decode(bodyBytes, allowMalformed: true));
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } on FormatException {
-      return null;
-    }
-  }
-
-  static bool _isRetryableStatus(int statusCode) =>
-      statusCode == 408 || statusCode == 429 || statusCode >= 500;
-
   static String _string(Object? value) => value is String ? value.trim() : '';
 
   static String _idString(Object? value) {
     if (value is String) return value.trim();
     if (value is num) return value.toString();
     return '';
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }

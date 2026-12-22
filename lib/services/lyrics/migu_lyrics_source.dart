@@ -1,23 +1,12 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// Migu's public H5 search and listen-strategy lyric endpoints.
-class MiguLyricsSource extends LyricsSource {
-  MiguLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
-
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
+class MiguLyricsSource extends HttpLyricsSource {
+  MiguLyricsSource({super.client, super.timeout});
 
   static final Uri _searchUri = Uri.parse(AppConstants.miguSearchEndpoint);
   static final Uri _strategyUri = Uri.parse(
@@ -57,7 +46,7 @@ class MiguLyricsSource extends LyricsSource {
     if (query.keyword.isEmpty || limit <= 0) {
       return (candidates: const <LyricCandidate>[], issue: null);
     }
-    final response = await _client
+    final response = await client
         .get(
           _searchUri.replace(
             queryParameters: {
@@ -71,7 +60,7 @@ class MiguLyricsSource extends LyricsSource {
           ),
           headers: _apiHeaders,
         )
-        .timeout(_timeout);
+        .timeout(timeout);
     final parsed = LyricSourceHelpers.decodeSearchJsonResponse(
       response,
       sourceLabel: 'Migu',
@@ -151,7 +140,7 @@ class MiguLyricsSource extends LyricsSource {
       candidate.extra['copyrightId'],
     );
     if (lyricUrl.isEmpty && contentId.isNotEmpty && copyrightId.isNotEmpty) {
-      final response = await _client
+      final response = await client
           .get(
             _strategyUri.replace(
               queryParameters: {
@@ -165,27 +154,19 @@ class MiguLyricsSource extends LyricsSource {
             ),
             headers: _apiHeaders,
           )
-          .timeout(_timeout);
+          .timeout(timeout);
       if (response.statusCode != 200) {
         if (response.statusCode == 404 || response.statusCode == 410) {
           return null;
         }
-        throw LyricSourceHttpException(
-          response.statusCode,
+        HttpSourceSupport.ensureOk(
+          response,
           'Migu listen strategy HTTP ${response.statusCode}',
           _strategyUri,
-          response.headers['retry-after'],
         );
       }
-      final Object? decoded;
-      try {
-        decoded = jsonDecode(
-          utf8.decode(response.bodyBytes, allowMalformed: true),
-        );
-      } on FormatException {
-        return null;
-      }
-      if (decoded is! Map<String, dynamic>) return null;
+      final decoded = HttpSourceSupport.tryDecodeJsonObject(response.bodyBytes);
+      if (decoded == null) return null;
       final data = decoded['data'];
       if (data is! Map<String, dynamic>) return null;
       lyricUrl = _resolveHttps(
@@ -195,11 +176,11 @@ class MiguLyricsSource extends LyricsSource {
     final uri = _trustedLyricUri(lyricUrl);
     if (uri == null) return null;
     final rawLyrics = await LyricSourceHelpers.fetchTrustedText(
-      _client,
+      client,
       uri,
       allowedHostSuffixes: const ['migu.cn'],
       headers: _lyricHeaders,
-      timeout: _timeout,
+      timeout: timeout,
       sourceLabel: 'Migu',
     );
     if (rawLyrics == null) return null;
@@ -303,10 +284,5 @@ class MiguLyricsSource extends LyricsSource {
       }
     }
     return '';
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }

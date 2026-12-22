@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/kuwo_lrcx_decryptor.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
@@ -555,7 +556,7 @@ void main() {
     });
 
     test(
-      'throws LyricSourceHttpException when both attempts fail with retryable HTTP status',
+      'throws SourceHttpException when both attempts fail with retryable HTTP status',
       () async {
         final source = KuwoLyricsSource(
           client: MockClient(
@@ -571,7 +572,7 @@ void main() {
         await expectLater(
           source.fetchLyrics(_candidate(LyricSourceId.kuwo)),
           throwsA(
-            isA<LyricSourceHttpException>()
+            isA<SourceHttpException>()
                 .having((e) => e.statusCode, 'statusCode', 429)
                 .having((e) => e.retryAfterHeader, 'retryAfterHeader', '2'),
           ),

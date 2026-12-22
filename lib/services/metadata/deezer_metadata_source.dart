@@ -1,21 +1,10 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
 
 /// Single-track metadata search backed by the Deezer Search API.
-class DeezerMetadataSource extends MetadataSource {
-  DeezerMetadataSource({
-    http.Client? client,
-    Duration timeout = AppConstants.metadataRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
-
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
+class DeezerMetadataSource extends HttpMetadataSource {
+  DeezerMetadataSource({super.client, super.timeout});
 
   @override
   MetadataSourceId get id => MetadataSourceId.deezer;
@@ -31,26 +20,21 @@ class DeezerMetadataSource extends MetadataSource {
     final uri = Uri.parse(
       AppConstants.deezerSearchEndpoint,
     ).replace(queryParameters: {'q': keyword, 'limit': '$limit'});
-    final response = await _client.get(uri).timeout(_timeout);
-    if (response.statusCode != 200) {
-      throw MetadataSourceHttpException(
-        response.statusCode,
-        'Deezer search failed with status ${response.statusCode}',
-        uri,
-        response.headers['retry-after'],
-      );
-    }
-
-    final decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
+    final response = await client.get(uri).timeout(timeout);
+    HttpSourceSupport.ensureOk(
+      response,
+      'Deezer search failed with status ${response.statusCode}',
+      uri,
     );
-    if (decoded is! Map<String, dynamic>) return const [];
+
+    final decoded = HttpSourceSupport.decodeJsonObject(response.bodyBytes);
+    if (decoded == null) return const [];
     final error = decoded['error'];
     if (error != null) {
       final isQuotaError =
           error is Map<String, dynamic> &&
           (error['code'] == 4 || error['type'] == 'QuotaException');
-      throw MetadataSourceHttpException(
+      throw SourceHttpException(
         isQuotaError ? 429 : response.statusCode,
         'Deezer API error: $error',
         uri,
@@ -139,10 +123,5 @@ class DeezerMetadataSource extends MetadataSource {
       return 'https://${value.substring(7)}';
     }
     return value.startsWith('https://') ? value : null;
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }

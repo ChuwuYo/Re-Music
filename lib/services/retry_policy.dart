@@ -3,8 +3,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
-import 'package:bragimint/services/lyrics/lyrics_source.dart';
-import 'package:bragimint/services/metadata/metadata_source.dart';
+import 'package:bragimint/services/http_source_support.dart';
 
 /// Unified bounded retry policy for read-only online search and fetch calls.
 ///
@@ -38,10 +37,7 @@ class RetryPolicy {
 
   /// Returns whether [error] represents a transient transport or gateway error.
   bool isTransientError(Object error) {
-    if (error is MetadataSourceHttpException) {
-      return isRetryableStatusCode(error.statusCode);
-    }
-    if (error is LyricSourceHttpException) {
+    if (error is SourceHttpException) {
       return isRetryableStatusCode(error.statusCode);
     }
     if (error is http.RequestAbortedException ||
@@ -56,11 +52,8 @@ class RetryPolicy {
   }
 
   /// Extracts a raw `Retry-After` header from supported HTTP exceptions.
-  static String? retryAfterHeaderFromError(Object error) {
-    if (error is MetadataSourceHttpException) return error.retryAfterHeader;
-    if (error is LyricSourceHttpException) return error.retryAfterHeader;
-    return null;
-  }
+  static String? retryAfterHeaderFromError(Object error) =>
+      error is SourceHttpException ? error.retryAfterHeader : null;
 
   /// Executes [action] with bounded exponential backoff and `Retry-After`
   /// handling under a single optional [totalTimeout] deadline.

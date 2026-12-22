@@ -1,29 +1,20 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// LRCLIB 开放社区歌词源（免登录、欧美与国际曲库稳定兜底）。
-class LrclibLyricsSource extends LyricsSource {
-  LrclibLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
+class LrclibLyricsSource extends HttpLyricsSource {
+  LrclibLyricsSource({super.client, super.timeout});
 
   static const Map<String, String> _headers = {
     'User-Agent': AppConstants.lrclibUserAgent,
     'Accept': 'application/json',
   };
   static final RegExp _artistSplit = RegExp(r'\s*[/、;]\s*');
-
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
 
   @override
   LyricSourceId get id => LyricSourceId.lrclib;
@@ -37,18 +28,13 @@ class LrclibLyricsSource extends LyricsSource {
     if (keyword.isEmpty || limit <= 0) return const [];
 
     final uri = Uri.https('lrclib.net', '/api/search', {'q': keyword});
-    final response = await _client
-        .get(uri, headers: _headers)
-        .timeout(_timeout);
+    final response = await client.get(uri, headers: _headers).timeout(timeout);
 
-    if (response.statusCode != 200) {
-      throw LyricSourceHttpException(
-        response.statusCode,
-        'LRCLIB search failed with status ${response.statusCode}',
-        uri,
-        response.headers['retry-after'],
-      );
-    }
+    HttpSourceSupport.ensureOk(
+      response,
+      'LRCLIB search failed with status ${response.statusCode}',
+      uri,
+    );
 
     final decoded = jsonDecode(
       utf8.decode(response.bodyBytes, allowMalformed: true),
@@ -119,22 +105,17 @@ class LrclibLyricsSource extends LyricsSource {
         host: 'lrclib.net',
         pathSegments: ['api', 'get', candidate.id],
       );
-      final response = await _client
+      final response = await client
           .get(uri, headers: _headers)
-          .timeout(_timeout);
+          .timeout(timeout);
       if (response.statusCode == 404) return null;
-      if (response.statusCode != 200) {
-        throw LyricSourceHttpException(
-          response.statusCode,
-          'LRCLIB get failed with status ${response.statusCode}',
-          uri,
-          response.headers['retry-after'],
-        );
-      }
-      final decoded = jsonDecode(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
+      HttpSourceSupport.ensureOk(
+        response,
+        'LRCLIB get failed with status ${response.statusCode}',
+        uri,
       );
-      if (decoded is! Map<String, dynamic>) return null;
+      final decoded = HttpSourceSupport.decodeJsonObject(response.bodyBytes);
+      if (decoded == null) return null;
       if (decoded['instrumental'] == true) return null;
       final rawSynced = decoded['syncedLyrics'];
       final rawPlain = decoded['plainLyrics'];
@@ -157,10 +138,5 @@ class LrclibLyricsSource extends LyricsSource {
   static String? _nonEmpty(String? value) {
     if (value == null || value.trim().isEmpty) return null;
     return value;
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }
