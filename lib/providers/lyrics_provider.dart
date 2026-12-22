@@ -595,30 +595,14 @@ class LyricsProvider with ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  Future<LyricBatchSummary> startBatchFetch() async {
-    if (!canStart || _disposed) {
-      return const LyricBatchSummary(
-        saved: 0,
-        skipped: 0,
-        notFound: 0,
-        failed: 0,
-      );
-    }
+  Future<bool> _runBatchTask({
+    required List<String> targetPaths,
+    required int concurrency,
+    required Future<LyricItemStatus> Function(String filePath) processItem,
+    required void Function(LyricItemStatus outcome) onOutcome,
+  }) async {
+    assert(concurrency >= 1);
     _rescanGeneration++;
-
-    // Snapshot user settings at batch start so mid-run settings edits cannot
-    // mix search preferences, formatting options, or save targets.
-    final batchConfig = _LyricOperationConfig(
-      saveTarget: _saveTarget,
-      sidecarDirectory: _sidecarDirectory,
-      outputFormat: _outputFormat,
-      formatOptions: formatOptions,
-      conflictPolicy: _conflictPolicy,
-      skipInstrumental: _skipInstrumental,
-      enabledSources: List<LyricSourceId>.unmodifiable(_enabledSources),
-    );
-    final targetPaths = [for (final item in _items) item.filePath];
-
     _isBusy = true;
     _isCancellableTask = true;
     _cancelRequested = false;
@@ -627,48 +611,33 @@ class LyricsProvider with ChangeNotifier {
     _activeBatchPathRemap.clear();
     _safeNotifyListeners();
 
-    var saved = 0;
-    var skipped = 0;
-    var notFound = 0;
-    var failed = 0;
     var completed = 0;
     var wasCancelled = false;
     final total = targetPaths.length;
 
+    Future<void> runOne(String filePath) async {
+      final outcome = await processItem(filePath);
+      if (_disposed) return;
+      onOutcome(outcome);
+      if (outcome != LyricItemStatus.idle) {
+        completed++;
+        _progress = completed / total;
+      }
+      _safeNotifyListeners();
+    }
+
     try {
-      const concurrency = AppConstants.lyricBatchConcurrency;
       for (var offset = 0; offset < total; offset += concurrency) {
         if (_disposed || _cancelRequested) {
           wasCancelled = _cancelRequested;
           break;
         }
-        final end = (offset + concurrency).clamp(0, total);
-        final slicePaths = targetPaths.sublist(offset, end);
-        await Future.wait(
-          slicePaths.map((filePath) async {
-            final outcome = await _processSingleItem(filePath, batchConfig);
-            if (_disposed) return;
-            switch (outcome) {
-              case LyricItemStatus.saved:
-                saved++;
-              case LyricItemStatus.skipped:
-                skipped++;
-              case LyricItemStatus.notFound:
-                notFound++;
-              case LyricItemStatus.error:
-                failed++;
-              case LyricItemStatus.idle ||
-                  LyricItemStatus.scanning ||
-                  LyricItemStatus.searching:
-                break;
-            }
-            if (outcome != LyricItemStatus.idle) {
-              completed++;
-              _progress = completed / total;
-            }
-            _safeNotifyListeners();
-          }),
-        );
+        if (concurrency == 1) {
+          await runOne(targetPaths[offset]);
+        } else {
+          final end = (offset + concurrency).clamp(0, total);
+          await Future.wait(targetPaths.sublist(offset, end).map(runOne));
+        }
         if (_cancelRequested) {
           wasCancelled = true;
           break;
@@ -683,6 +652,111 @@ class LyricsProvider with ChangeNotifier {
       _finishBusy();
       _safeNotifyListeners();
     }
+    return wasCancelled;
+  }
+
+  LyricItemStatus _markSkipped(int index, LyricTaskItem item) {
+    _items[index] = item.copyWith(
+      status: LyricItemStatus.skipped,
+      clearErrorMessage: true,
+    );
+    return LyricItemStatus.skipped;
+  }
+
+  LyricItemStatus _recordItemError(
+    String filePath,
+    Object error,
+    String action,
+  ) {
+    debugPrint('Error $action lyrics for $filePath: $error');
+    if (!_disposed) {
+      final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
+      if (currentIndex >= 0) {
+        _items[currentIndex] = _items[currentIndex].copyWith(
+          status: LyricItemStatus.error,
+          errorMessage: '$error',
+        );
+      }
+    }
+    return LyricItemStatus.error;
+  }
+
+  static LyricOutputFormat _outputFormatFor(LyricFormat format) =>
+      format == LyricFormat.ttml
+      ? LyricOutputFormat.ttml
+      : LyricOutputFormat.verbatimLrc;
+
+  void _recordTransferSaved(
+    String filePath,
+    String lyricsText, {
+    String? sidecarPath,
+  }) {
+    final afterIndex = _indexOfPath(_resolveTrackedPath(filePath));
+    if (afterIndex < 0) return;
+    final latest = _items[afterIndex];
+    final classified = LyricParser.classifySyncType(lyricsText);
+    final sync = classified == LyricSyncType.none
+        ? LyricSyncType.plain
+        : classified;
+    _items[afterIndex] = latest.copyWith(
+      hasEmbeddedLyric: true,
+      localSyncType: sync,
+      sidecarPath: sidecarPath ?? latest.sidecarPath,
+      existingLyricsText: lyricsText,
+      hasDecodingWarning: false,
+      status: LyricItemStatus.saved,
+      clearErrorMessage: true,
+    );
+  }
+
+  Future<LyricBatchSummary> startBatchFetch() async {
+    if (!canStart || _disposed) {
+      return const LyricBatchSummary(
+        saved: 0,
+        skipped: 0,
+        notFound: 0,
+        failed: 0,
+      );
+    }
+
+    // Snapshot user settings at batch start so mid-run settings edits cannot
+    // mix search preferences, formatting options, or save targets.
+    final batchConfig = _LyricOperationConfig(
+      saveTarget: _saveTarget,
+      sidecarDirectory: _sidecarDirectory,
+      outputFormat: _outputFormat,
+      formatOptions: formatOptions,
+      conflictPolicy: _conflictPolicy,
+      skipInstrumental: _skipInstrumental,
+      enabledSources: List<LyricSourceId>.unmodifiable(_enabledSources),
+    );
+    final targetPaths = [for (final item in _items) item.filePath];
+
+    var saved = 0;
+    var skipped = 0;
+    var notFound = 0;
+    var failed = 0;
+    final wasCancelled = await _runBatchTask(
+      targetPaths: targetPaths,
+      concurrency: AppConstants.lyricBatchConcurrency,
+      processItem: (filePath) => _processSingleItem(filePath, batchConfig),
+      onOutcome: (outcome) {
+        switch (outcome) {
+          case LyricItemStatus.saved:
+            saved++;
+          case LyricItemStatus.skipped:
+            skipped++;
+          case LyricItemStatus.notFound:
+            notFound++;
+          case LyricItemStatus.error:
+            failed++;
+          case LyricItemStatus.idle ||
+              LyricItemStatus.scanning ||
+              LyricItemStatus.searching:
+            break;
+        }
+      },
+    );
 
     return LyricBatchSummary(
       saved: saved,
@@ -705,11 +779,7 @@ class LyricsProvider with ChangeNotifier {
     if (_shouldSkip(item, config.conflictPolicy) ||
         (config.skipInstrumental &&
             _isLikelyInstrumentalTitle(item.displayTitle))) {
-      _items[index] = item.copyWith(
-        status: LyricItemStatus.skipped,
-        clearErrorMessage: true,
-      );
-      return LyricItemStatus.skipped;
+      return _markSkipped(index, item);
     }
 
     _items[index] = item.copyWith(
@@ -777,17 +847,7 @@ class LyricsProvider with ChangeNotifier {
       );
       return wrote ? LyricItemStatus.saved : LyricItemStatus.skipped;
     } catch (error) {
-      debugPrint('Error fetching lyrics for $filePath: $error');
-      if (!_disposed) {
-        final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
-        if (currentIndex >= 0) {
-          _items[currentIndex] = _items[currentIndex].copyWith(
-            status: LyricItemStatus.error,
-            errorMessage: '$error',
-          );
-        }
-      }
-      return LyricItemStatus.error;
+      return _recordItemError(filePath, error, 'fetching');
     }
   }
 
@@ -1067,36 +1127,20 @@ class LyricsProvider with ChangeNotifier {
     );
     final targetPaths = [for (final item in _items) item.filePath];
 
-    _rescanGeneration++;
-    _isBusy = true;
-    _isCancellableTask = true;
-    _cancelRequested = false;
-    _progress = 0.0;
-    _trackingBatchPaths = true;
-    _activeBatchPathRemap.clear();
-    _safeNotifyListeners();
-
     var transferred = 0;
     var skipped = 0;
     var failed = 0;
-    var completed = 0;
-    var wasCancelled = false;
-    final total = targetPaths.length;
-
-    try {
-      for (final filePath in targetPaths) {
-        if (_disposed || _cancelRequested) {
-          wasCancelled = _cancelRequested;
-          break;
-        }
-        final outcome = await _transferSingleItem(
-          _resolveTrackedPath(filePath),
-          direction,
-          policy,
-          sidecarDir,
-          formatOptions,
-        );
-        if (_disposed) break;
+    final wasCancelled = await _runBatchTask(
+      targetPaths: targetPaths,
+      concurrency: 1,
+      processItem: (filePath) => _transferSingleItem(
+        filePath,
+        direction,
+        policy,
+        sidecarDir,
+        formatOptions,
+      ),
+      onOutcome: (outcome) {
         switch (outcome) {
           case LyricItemStatus.saved:
             transferred++;
@@ -1110,25 +1154,8 @@ class LyricsProvider with ChangeNotifier {
               LyricItemStatus.notFound:
             break;
         }
-        if (outcome != LyricItemStatus.idle) {
-          completed++;
-          _progress = completed / total;
-        }
-        _safeNotifyListeners();
-        if (_cancelRequested) {
-          wasCancelled = true;
-          break;
-        }
-      }
-    } finally {
-      _trackingBatchPaths = false;
-      _activeBatchPathRemap.clear();
-      _isCancellableTask = false;
-      _cancelRequested = false;
-      _progress = 0.0;
-      _finishBusy();
-      _safeNotifyListeners();
-    }
+      },
+    );
 
     return LyricTransferSummary(
       transferred: transferred,
@@ -1164,24 +1191,13 @@ class LyricsProvider with ChangeNotifier {
       if (direction == LyricTransferDirection.embeddedToSidecar) {
         final embedded = inspection.embeddedText;
         if (embedded == null || embedded.trim().isEmpty) {
-          _items[currentIndex] = current.copyWith(
-            status: LyricItemStatus.skipped,
-            clearErrorMessage: true,
-          );
-          return LyricItemStatus.skipped;
+          return _markSkipped(currentIndex, current);
         }
-        final existingSidecar = inspection.sidecarText;
-        if (_shouldSkipTargetText(existingSidecar, policy)) {
-          _items[currentIndex] = current.copyWith(
-            status: LyricItemStatus.skipped,
-            clearErrorMessage: true,
-          );
-          return LyricItemStatus.skipped;
+        if (_shouldSkipTargetText(inspection.sidecarText, policy)) {
+          return _markSkipped(currentIndex, current);
         }
         final detectedFormat = LyricParser.detectFormat(embedded);
-        final sidecarFormat = detectedFormat == LyricFormat.ttml
-            ? LyricOutputFormat.ttml
-            : LyricOutputFormat.verbatimLrc;
+        final sidecarFormat = _outputFormatFor(detectedFormat);
         var sidecarPayload = embedded;
         if (detectedFormat == LyricFormat.yrc ||
             detectedFormat == LyricFormat.qrc ||
@@ -1209,32 +1225,12 @@ class LyricsProvider with ChangeNotifier {
           ),
         );
         if (_disposed) return LyricItemStatus.idle;
-        final afterIndex = _indexOfPath(_resolveTrackedPath(currentPath));
-        if (afterIndex >= 0) {
-          final latest = _items[afterIndex];
-          final classified = LyricParser.classifySyncType(embedded);
-          final sync = classified == LyricSyncType.none
-              ? LyricSyncType.plain
-              : classified;
-          _items[afterIndex] = latest.copyWith(
-            hasEmbeddedLyric: true,
-            localSyncType: sync,
-            sidecarPath: writtenSidecar ?? latest.sidecarPath,
-            existingLyricsText: embedded,
-            hasDecodingWarning: false,
-            status: LyricItemStatus.saved,
-            clearErrorMessage: true,
-          );
-        }
+        _recordTransferSaved(filePath, embedded, sidecarPath: writtenSidecar);
         return LyricItemStatus.saved;
       } else {
         final sidecar = inspection.sidecarText;
         if (sidecar == null || sidecar.trim().isEmpty) {
-          _items[currentIndex] = current.copyWith(
-            status: LyricItemStatus.skipped,
-            clearErrorMessage: true,
-          );
-          return LyricItemStatus.skipped;
+          return _markSkipped(currentIndex, current);
         }
         if (inspection.hasDecodingWarning) {
           _items[currentIndex] = current.copyWith(
@@ -1245,11 +1241,7 @@ class LyricsProvider with ChangeNotifier {
           return LyricItemStatus.error;
         }
         if (_shouldSkipTargetText(inspection.embeddedText, policy)) {
-          _items[currentIndex] = current.copyWith(
-            status: LyricItemStatus.skipped,
-            clearErrorMessage: true,
-          );
-          return LyricItemStatus.skipped;
+          return _markSkipped(currentIndex, current);
         }
         await _coordinator.withFileLock(
           currentPath,
@@ -1257,9 +1249,7 @@ class LyricsProvider with ChangeNotifier {
             audioFilePath: currentPath,
             formattedText: sidecar,
             saveTarget: LyricSaveTarget.embedded,
-            outputFormat: LyricParser.detectFormat(sidecar) == LyricFormat.ttml
-                ? LyricOutputFormat.ttml
-                : LyricOutputFormat.verbatimLrc,
+            outputFormat: _outputFormatFor(LyricParser.detectFormat(sidecar)),
           ),
         );
         _coordinator.notifyLyricsChanged(
@@ -1267,36 +1257,11 @@ class LyricsProvider with ChangeNotifier {
           embeddedLyrics: sidecar,
         );
         if (_disposed) return LyricItemStatus.idle;
-        final afterIndex = _indexOfPath(_resolveTrackedPath(currentPath));
-        if (afterIndex >= 0) {
-          final latest = _items[afterIndex];
-          final classified = LyricParser.classifySyncType(sidecar);
-          final sync = classified == LyricSyncType.none
-              ? LyricSyncType.plain
-              : classified;
-          _items[afterIndex] = latest.copyWith(
-            hasEmbeddedLyric: true,
-            localSyncType: sync,
-            existingLyricsText: sidecar,
-            hasDecodingWarning: false,
-            status: LyricItemStatus.saved,
-            clearErrorMessage: true,
-          );
-        }
+        _recordTransferSaved(filePath, sidecar);
         return LyricItemStatus.saved;
       }
     } catch (error) {
-      debugPrint('Error transferring lyrics for $filePath: $error');
-      if (!_disposed) {
-        final currentIndex = _indexOfPath(_resolveTrackedPath(filePath));
-        if (currentIndex >= 0) {
-          _items[currentIndex] = _items[currentIndex].copyWith(
-            status: LyricItemStatus.error,
-            errorMessage: '$error',
-          );
-        }
-      }
-      return LyricItemStatus.error;
+      return _recordItemError(filePath, error, 'transferring');
     }
   }
 

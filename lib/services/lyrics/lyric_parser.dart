@@ -118,7 +118,8 @@ class LyricParser {
     multiLine: true,
   );
 
-  static String _normalize(String raw) {
+  /// Normalizes line endings (`\r\n`/`\r` -> `\n`) and removes the first BOM.
+  static String normalizeText(String raw) {
     return raw
         .replaceFirst('\uFEFF', '')
         .replaceAll('\r\n', '\n')
@@ -127,7 +128,7 @@ class LyricParser {
 
   /// 检测原始歌词文本格式。
   static LyricFormat detectFormat(String raw) {
-    final normalized = _normalize(raw);
+    final normalized = normalizeText(raw);
     if (normalized.trim().isEmpty) return LyricFormat.unknown;
     if (_ttmlDetect.hasMatch(normalized)) return LyricFormat.ttml;
     if (normalized.contains('<Lyric_1') ||
@@ -179,7 +180,7 @@ class LyricParser {
     String? source,
     bool splitInlineTranslation = true,
   }) {
-    final normalized = _normalize(raw);
+    final normalized = normalizeText(raw);
     if (normalized.trim().isEmpty) return LyricDocument.empty;
     final detected = formatHint ?? detectFormat(normalized);
     final document = switch (detected) {
@@ -706,7 +707,7 @@ class LyricParser {
   static LyricDocument _parseQrc(String raw, {String? source}) {
     final attribute = _xmlLyricContent.firstMatch(raw);
     final content = attribute != null
-        ? _normalize(
+        ? normalizeText(
             _xmlUnescape(attribute.group(1) ?? attribute.group(2) ?? ''),
           )
         : raw;
@@ -861,9 +862,12 @@ class LyricParser {
           background.contentStart,
           background.contentEnd,
         );
+        final bgBegin = _parseTtmlTime(backgroundAttributes['begin']);
+        final bgEnd = _parseTtmlTime(backgroundAttributes['end']);
+        final bgDur = _parseTtmlTime(backgroundAttributes['dur']);
         final backgroundLine = _parseTtmlContent(
           backgroundContent,
-          begin: _parseTtmlTime(backgroundAttributes['begin']) ?? begin,
+          begin: bgBegin ?? begin,
           end: null,
           isBackgroundVocal: true,
         );
@@ -872,22 +876,12 @@ class LyricParser {
             : backgroundLine.startMs;
         final inferredEnd = backgroundLine.syllables.isNotEmpty
             ? backgroundLine.syllables.last.endMs
-            : _parseTtmlTime(backgroundAttributes['end']) ??
-                  (_parseTtmlTime(backgroundAttributes['dur']) == null
-                      ? paragraphEnd
-                      : inferredBegin +
-                            _parseTtmlTime(backgroundAttributes['dur'])!);
-        final finalBegin =
-            _parseTtmlTime(backgroundAttributes['begin']) ?? inferredBegin;
+            : bgEnd ?? (bgDur == null ? paragraphEnd : inferredBegin + bgDur);
+        final finalBegin = bgBegin ?? inferredBegin;
         lines.add(
           backgroundLine.copyWith(
             startMs: finalBegin,
-            endMs:
-                _parseTtmlTime(backgroundAttributes['end']) ??
-                (_parseTtmlTime(backgroundAttributes['dur']) == null
-                    ? inferredEnd
-                    : finalBegin +
-                          _parseTtmlTime(backgroundAttributes['dur'])!),
+            endMs: bgEnd ?? (bgDur == null ? inferredEnd : finalBegin + bgDur),
             isBackgroundVocal: true,
           ),
         );
@@ -917,6 +911,48 @@ class LyricParser {
     caseSensitive: false,
   );
 
+  static List<
+    ({int start, int end, bool closing, bool selfClosing, String attributes})
+  >
+  _collectTtmlSpanEvents(String content) {
+    final events =
+        <
+          ({
+            int start,
+            int end,
+            bool closing,
+            bool selfClosing,
+            String attributes,
+          })
+        >[];
+    for (final match in _ttmlSpanOpen.allMatches(content)) {
+      final rawAttrs = match.group(1)!;
+      final trimmedRight = rawAttrs.trimRight();
+      final selfClosing = trimmedRight.endsWith('/');
+      final cleanedAttrs = selfClosing
+          ? trimmedRight.substring(0, trimmedRight.length - 1)
+          : rawAttrs;
+      events.add((
+        start: match.start,
+        end: match.end,
+        closing: false,
+        selfClosing: selfClosing,
+        attributes: cleanedAttrs,
+      ));
+    }
+    for (final match in _ttmlSpanClose.allMatches(content)) {
+      events.add((
+        start: match.start,
+        end: match.end,
+        closing: true,
+        selfClosing: false,
+        attributes: '',
+      ));
+    }
+    events.sort((a, b) => a.start.compareTo(b.start));
+    return events;
+  }
+
   /// Finds balanced background spans so nested spans cannot truncate a block.
   static List<
     ({int start, int openEnd, int contentStart, int contentEnd, int end})
@@ -928,30 +964,9 @@ class LyricParser {
         >[];
     final openTags =
         <({int start, int openEnd, int contentStart, String attributes})>[];
-    final tags = <({int start, int end, bool closing, String attributes})>[];
-    for (final match in _ttmlSpanOpen.allMatches(content)) {
-      final rawAttrs = match.group(1)!;
-      if (rawAttrs.trimRight().endsWith('/')) {
-        // Ignore self-closing <span .../> so the open-tag stack stays balanced.
-        continue;
-      }
-      tags.add((
-        start: match.start,
-        end: match.end,
-        closing: false,
-        attributes: rawAttrs,
-      ));
-    }
-    for (final match in _ttmlSpanClose.allMatches(content)) {
-      tags.add((
-        start: match.start,
-        end: match.end,
-        closing: true,
-        attributes: '',
-      ));
-    }
-    tags.sort((a, b) => a.start.compareTo(b.start));
-    for (final tag in tags) {
+    for (final tag in _collectTtmlSpanEvents(content)) {
+      // Ignore self-closing <span .../> so the open-tag stack stays balanced.
+      if (tag.selfClosing) continue;
       if (!tag.closing) {
         openTags.add((
           start: tag.start,
@@ -1077,40 +1092,7 @@ class LyricParser {
   /// tags cannot split or misattribute sibling spans.
   static List<({String? plainText, String? attributes, String? innerContent})>
   _scanTopLevelTtmlTokens(String content) {
-    final events =
-        <
-          ({
-            int start,
-            int end,
-            bool closing,
-            bool selfClosing,
-            String attributes,
-          })
-        >[];
-    for (final match in _ttmlSpanOpen.allMatches(content)) {
-      final rawAttrs = match.group(1)!;
-      final selfClosing = rawAttrs.trimRight().endsWith('/');
-      final cleanedAttrs = selfClosing
-          ? rawAttrs.trimRight().substring(0, rawAttrs.trimRight().length - 1)
-          : rawAttrs;
-      events.add((
-        start: match.start,
-        end: match.end,
-        closing: false,
-        selfClosing: selfClosing,
-        attributes: cleanedAttrs,
-      ));
-    }
-    for (final match in _ttmlSpanClose.allMatches(content)) {
-      events.add((
-        start: match.start,
-        end: match.end,
-        closing: true,
-        selfClosing: false,
-        attributes: '',
-      ));
-    }
-    events.sort((a, b) => a.start.compareTo(b.start));
+    final events = _collectTtmlSpanEvents(content);
 
     final tokens =
         <({String? plainText, String? attributes, String? innerContent})>[];
@@ -1246,18 +1228,23 @@ class LyricParser {
     return _safeRoundNonNegativeMs(seconds == null ? null : seconds * 1000);
   }
 
-  static int _parseLrcMatch(RegExpMatch match) {
-    final minutes = int.parse(match.group(1)!);
-    final seconds = int.parse(match.group(2)!);
-    final fraction = match.group(3);
+  /// Converts LRC timestamp components to milliseconds.
+  static int parseLrcTimestamp(int minutes, int seconds, [String? fraction]) {
     final millis = switch (fraction) {
       null || '' => 0,
       final f when f.length == 1 => int.parse(f) * 100,
       final f when f.length == 2 => int.parse(f) * 10,
-      final f => int.parse(f),
+      final f when f.length == 3 => int.parse(f),
+      final f => int.parse(f.substring(0, 3)),
     };
     return minutes * 60000 + seconds * 1000 + millis;
   }
+
+  static int _parseLrcMatch(RegExpMatch match) => parseLrcTimestamp(
+    int.parse(match.group(1)!),
+    int.parse(match.group(2)!),
+    match.group(3),
+  );
 
   static void _stableSort(List<LyricLine> lines) {
     final indexed = lines.indexed.toList();

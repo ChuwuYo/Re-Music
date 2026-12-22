@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
@@ -178,10 +179,7 @@ class KuwoLrcxDecryptor {
   }
 
   static LyricDocument parseLrcx(String raw, {String? source = 'kuwo'}) {
-    final normalized = raw
-        .replaceAll('\r\n', '\n')
-        .replaceAll('\r', '\n')
-        .replaceFirst('\uFEFF', '');
+    final normalized = LyricParser.normalizeText(raw);
     String? title;
     String? artist;
     String? album;
@@ -224,7 +222,11 @@ class KuwoLrcxDecryptor {
       final match = _timestamp.firstMatch(line);
       if (match == null) continue;
       rawLines.add((
-        startMs: _timestampMs(match),
+        startMs: LyricParser.parseLrcTimestamp(
+          int.parse(match.group(1)!),
+          int.parse(match.group(2)!),
+          match.group(3),
+        ),
         body: line.substring(match.end),
       ));
     }
@@ -252,7 +254,7 @@ class KuwoLrcxDecryptor {
           if (previous.translationText == null) {
             final endMs = previous.endMs == null
                 ? (rawLine.startMs > previous.startMs ? rawLine.startMs : null)
-                : mathMax(previous.endMs!, rawLine.startMs);
+                : math.max(previous.endMs!, rawLine.startMs);
             lines[lines.length - 1] = previous.copyWith(
               endMs: endMs,
               translationText: translation,
@@ -270,8 +272,10 @@ class KuwoLrcxDecryptor {
             final tag = tags[j];
             final pair = _pair(tag);
             final start =
-                rawLine.startMs + mathMax(0, (pair.$1 + pair.$2) ~/ (2 * k1));
-            final end = start + mathMax(0, (pair.$1 - pair.$2) ~/ (2 * k2));
+                rawLine.startMs +
+                math.max<int>(0, (pair.$1 + pair.$2) ~/ (2 * k1));
+            final end =
+                start + math.max<int>(0, (pair.$1 - pair.$2) ~/ (2 * k2));
             final textEnd = j + 1 < tags.length
                 ? tags[j + 1].start
                 : body.length;
@@ -289,7 +293,7 @@ class KuwoLrcxDecryptor {
               : [
                   LyricSyllable(
                     startMs: rawLine.startMs,
-                    endMs: mathMax(rawLine.startMs, syllables.first.startMs),
+                    endMs: math.max(rawLine.startMs, syllables.first.startMs),
                     text: prefix.trimLeft(),
                   ),
                   ...syllables,
@@ -346,23 +350,8 @@ class KuwoLrcxDecryptor {
   static (int, int) _pair(RegExpMatch match) =>
       (int.parse(match.group(1)!), int.parse(match.group(2)!));
 
-  static int _timestampMs(RegExpMatch match) {
-    final fraction = match.group(3);
-    final millis = switch (fraction) {
-      null || '' => 0,
-      final value when value.length == 1 => int.parse(value) * 100,
-      final value when value.length == 2 => int.parse(value) * 10,
-      final value => int.parse(value),
-    };
-    return int.parse(match.group(1)!) * 60000 +
-        int.parse(match.group(2)!) * 1000 +
-        millis;
-  }
-
   static String _formatTimestamp(int ms) =>
       '[${(ms ~/ 60000).toString().padLeft(2, '0')}:'
       '${((ms % 60000) ~/ 1000).toString().padLeft(2, '0')}.'
       '${(ms % 1000).toString().padLeft(3, '0')}]';
-
-  static int mathMax(int a, int b) => a > b ? a : b;
 }
