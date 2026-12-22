@@ -40,7 +40,7 @@ class BragiMintSnackBar {
     Duration duration = AppConstants.snackBarDefaultDuration,
     bool showCloseIcon = true,
     bool clearPrevious = true,
-    bool adaptiveHorizontalMargin = false,
+    bool adaptiveHorizontalMargin = true,
     double horizontalMargin = AppConstants.snackBarDefaultHorizontalMargin,
     double bottomMargin = AppConstants.snackBarDefaultBottomMargin,
     bool? coversWindow,

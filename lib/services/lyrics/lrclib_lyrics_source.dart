@@ -147,17 +147,10 @@ class LrclibLyricsSource extends LyricsSource {
     final parsed = LyricParser.parse(raw, source: 'lrclib');
     if (parsed.isEmpty) return null;
 
-    return parsed.copyWith(
-      metadata: parsed.metadata.copyWith(
-        title: parsed.metadata.title ?? candidate.title,
-        artist:
-            parsed.metadata.artist ??
-            (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
-        album:
-            parsed.metadata.album ??
-            (candidate.album.isEmpty ? null : candidate.album),
-        source: 'lrclib',
-      ),
+    return LyricSourceHelpers.enrichDocumentMetadata(
+      parsed,
+      candidate,
+      source: 'lrclib',
     );
   }
 

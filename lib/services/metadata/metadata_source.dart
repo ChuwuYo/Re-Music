@@ -52,22 +52,6 @@ class MetadataSearchQuery {
     );
   }
 
-  MetadataSearchQuery copyWith({
-    String? title,
-    List<String>? artists,
-    String? album,
-    int? durationMs,
-    String? customKeyword,
-  }) {
-    return MetadataSearchQuery(
-      title: title ?? this.title,
-      artists: artists ?? this.artists,
-      album: album ?? this.album,
-      durationMs: durationMs ?? this.durationMs,
-      customKeyword: customKeyword ?? this.customKeyword,
-    );
-  }
-
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -266,9 +250,6 @@ abstract class MetadataSource {
     MetadataSearchQuery query, {
     int limit = AppConstants.metadataSearchLimitPerSource,
   });
-
-  Future<String?> resolveCoverUrl(MetadataCandidate candidate) async =>
-      candidate.coverUrl;
 
   void close() {}
 }

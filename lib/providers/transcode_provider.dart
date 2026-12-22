@@ -309,37 +309,33 @@ class TranscodeProvider extends ChangeNotifier {
     }
   }
 
+  Future<CustomBinaryPickResult> _pickAndSetCustomBinary(
+    String expectedTool,
+    void Function(String path) assign,
+  ) => _runBinaryPick(() async {
+    final selected = _normalizeOptionalPath(await _pickExecutableFile());
+    if (_disposed || selected == null) return CustomBinaryPickResult.cancelled;
+    final valid = await _binaryService.validateBinary(
+      selected,
+      expectedTool: expectedTool,
+    );
+    if (_disposed) return CustomBinaryPickResult.cancelled;
+    if (!valid) return CustomBinaryPickResult.invalidBinary;
+    assign(selected);
+    return CustomBinaryPickResult.applied;
+  });
+
   Future<CustomBinaryPickResult> pickAndSetCustomFfmpeg() =>
-      _runBinaryPick(() async {
-        final selected = _normalizeOptionalPath(await _pickExecutableFile());
-        if (_disposed || selected == null) {
-          return CustomBinaryPickResult.cancelled;
-        }
-        final valid = await _binaryService.validateBinary(
-          selected,
-          expectedTool: AppConstants.ffmpegBaseName,
-        );
-        if (_disposed) return CustomBinaryPickResult.cancelled;
-        if (!valid) return CustomBinaryPickResult.invalidBinary;
-        _customFfmpegPath = selected;
-        return CustomBinaryPickResult.applied;
-      });
+      _pickAndSetCustomBinary(
+        AppConstants.ffmpegBaseName,
+        (path) => _customFfmpegPath = path,
+      );
 
   Future<CustomBinaryPickResult> pickAndSetCustomFfprobe() =>
-      _runBinaryPick(() async {
-        final selected = _normalizeOptionalPath(await _pickExecutableFile());
-        if (_disposed || selected == null) {
-          return CustomBinaryPickResult.cancelled;
-        }
-        final valid = await _binaryService.validateBinary(
-          selected,
-          expectedTool: AppConstants.ffprobeBaseName,
-        );
-        if (_disposed) return CustomBinaryPickResult.cancelled;
-        if (!valid) return CustomBinaryPickResult.invalidBinary;
-        _customFfprobePath = selected;
-        return CustomBinaryPickResult.applied;
-      });
+      _pickAndSetCustomBinary(
+        AppConstants.ffprobeBaseName,
+        (path) => _customFfprobePath = path,
+      );
 
   Future<CustomBinaryPickResult> pickAndSetCustomBinaryFolder() =>
       _runBinaryPick(() async {

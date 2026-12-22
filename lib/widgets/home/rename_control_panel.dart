@@ -97,7 +97,6 @@ class _RenameControlPanelState extends State<RenameControlPanel> {
                       BragiMintSnackBar.showFloating(
                         context,
                         message: l10n.scanDirectoryEmpty,
-                        adaptiveHorizontalMargin: true,
                       );
                     }
                   },

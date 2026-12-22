@@ -115,10 +115,6 @@ class FileService {
     );
   }
 
-  static Future<bool> isDirectory(String path) async {
-    return FileSystemEntity.isDirectory(path);
-  }
-
   static Future<List<String>> scanDirectory(
     String dirPath, {
     List<String>? allowedExtensions,

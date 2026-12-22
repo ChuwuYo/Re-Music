@@ -12,6 +12,7 @@ import '../../services/error_message_mapper.dart';
 import '../../services/metadata/metadata_source.dart';
 import '../../services/metadata/metadata_source_registry.dart';
 import '../common/bragimint_snack_bar.dart';
+import '../common/dialog_helpers.dart';
 
 /// Single-track online metadata search, preview, and selective-apply dialog.
 ///
@@ -27,7 +28,8 @@ class MetadataSearchDialog extends StatefulWidget {
 
 enum _CoverLoadState { loading, loaded, unavailable, failed }
 
-class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
+class _MetadataSearchDialogState extends State<MetadataSearchDialog>
+    with DeferredDialogLoadMixin {
   late final TextEditingController _keywordController;
   late final Set<MetadataSourceId> _enabledSources;
   late final String _initialKeyword;
@@ -57,10 +59,6 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
 
   int _searchSeq = 0;
   int _coverSeq = 0;
-
-  bool _initialSearchScheduled = false;
-  Animation<double>? _routeAnimation;
-  AnimationStatusListener? _routeStatusListener;
 
   List<MetadataMatchResult> get _visibleCandidates {
     final results = [
@@ -156,41 +154,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialSearchScheduled) return;
-    _initialSearchScheduled = true;
-    final animation = ModalRoute.of(context)?.animation;
-    if (animation == null || animation.isCompleted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _runFullSearch(useStructuredMetadata: true);
-      });
-      return;
-    }
-    // Start only after the opening transition so it remains frame-stable.
-    _routeAnimation = animation;
-    void listener(AnimationStatus status) {
-      if (status != AnimationStatus.completed) return;
-      _detachRouteListener();
-      if (mounted) _runFullSearch(useStructuredMetadata: true);
-    }
-
-    _routeStatusListener = listener;
-    animation.addStatusListener(listener);
-  }
-
-  void _detachRouteListener() {
-    final listener = _routeStatusListener;
-    if (listener != null) {
-      _routeAnimation?.removeStatusListener(listener);
-      _routeStatusListener = null;
-      _routeAnimation = null;
-    }
-  }
+  void runDeferredInitialLoad() => _runFullSearch(useStructuredMetadata: true);
 
   @override
   void dispose() {
-    _detachRouteListener();
     _keywordController.removeListener(_onKeywordChanged);
     _keywordController.dispose();
     super.dispose();
@@ -454,27 +421,13 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
         final existingSidecar = await provider.loadSidecarCover(widget.file);
         if (!mounted) return;
         if (existingSidecar != null && existingSidecar.isFolderShared) {
-          final confirmed = await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              title: Text(l10n.coverSidecarSharedConfirmTitle),
-              content: Text(
-                l10n.coverSidecarSharedConfirmBody(existingSidecar.fileName),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(l10n.cancel),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: Text(l10n.confirm),
-                ),
-              ],
-            ),
+          final confirmed = await confirmOverwriteSharedSidecar(
+            context,
+            l10n,
+            existingSidecar.fileName,
           );
           if (!mounted) return;
-          if (confirmed != true) {
+          if (!confirmed) {
             setState(() => _isSaving = false);
             return;
           }
@@ -505,7 +458,6 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: l10n.metadataSearchAppliedSuccess(displayName),
-        adaptiveHorizontalMargin: true,
         coversWindow: false,
       );
       navigator.pop();
@@ -515,7 +467,6 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }

@@ -9,13 +9,9 @@ class SmartMenuAnchor extends StatefulWidget {
   final Widget icon;
   final String tooltip;
   final List<Widget> menuChildren;
-  final double? estimatedMenuWidth;
-  final VoidCallback? onBeforeOpen;
 
   /// If provided, used to calculate the menu width dynamically based on labels.
   final List<String>? widthEstimationLabels;
-  final bool useFilledButton;
-  final ButtonStyle? buttonStyle;
   final bool enabled;
 
   const SmartMenuAnchor({
@@ -23,11 +19,7 @@ class SmartMenuAnchor extends StatefulWidget {
     required this.icon,
     required this.tooltip,
     required this.menuChildren,
-    this.estimatedMenuWidth,
-    this.onBeforeOpen,
     this.widthEstimationLabels,
-    this.useFilledButton = true,
-    this.buttonStyle,
     this.enabled = true,
   });
 
@@ -83,7 +75,7 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
         _lastEffectiveMaxWidth = effectiveMaxWidth;
       }
     } else {
-      _calculatedMenuWidth = widget.estimatedMenuWidth;
+      _calculatedMenuWidth = null;
     }
 
     return MenuAnchor(
@@ -105,32 +97,16 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
               )
             : null,
       ),
-      builder: (context, controller, child) {
-        final onPressed = widget.enabled ? () => _handlePressed(context) : null;
-        if (widget.useFilledButton) {
-          return IconButton.filledTonal(
-            key: _buttonKey,
-            onPressed: onPressed,
-            icon: widget.icon,
-            tooltip: widget.tooltip,
-            style: widget.buttonStyle,
-          );
-        } else {
-          return IconButton(
-            key: _buttonKey,
-            onPressed: onPressed,
-            icon: widget.icon,
-            tooltip: widget.tooltip,
-            style: widget.buttonStyle,
-          );
-        }
-      },
+      builder: (context, controller, child) => IconButton.filledTonal(
+        key: _buttonKey,
+        onPressed: widget.enabled ? () => _handlePressed(context) : null,
+        icon: widget.icon,
+        tooltip: widget.tooltip,
+      ),
     );
   }
 
   void _handlePressed(BuildContext context) {
-    widget.onBeforeOpen?.call();
-
     if (_controller.isOpen) {
       _controller.close();
       return;
@@ -150,7 +126,7 @@ class _SmartMenuAnchorState extends State<SmartMenuAnchor> {
                 context,
                 widget.widthEstimationLabels!,
               )
-            : widget.estimatedMenuWidth ?? AppConstants.defaultMenuWidth);
+            : AppConstants.defaultMenuWidth);
 
     final buttonTopLeft = renderBox.localToGlobal(Offset.zero);
     final buttonWidth = renderBox.size.width;

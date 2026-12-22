@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/ffmpeg_binary_service.dart';
 
 void main() {
@@ -82,25 +81,6 @@ void main() {
     final matched = service.matchBinariesInDirectory(tempDir.path);
     expect(matched.ffmpegPath, fakeFfmpeg.path);
     expect(matched.ffprobePath, fakeFfprobe.path);
-  });
-
-  test('computes platform-appropriate executable names', () {
-    expect(
-      AppConstants.executableNameFor('ffmpeg', isWindows: true),
-      'ffmpeg.exe',
-    );
-    expect(
-      AppConstants.executableNameFor('ffmpeg', isWindows: false),
-      'ffmpeg',
-    );
-    expect(
-      AppConstants.executableNameFor('ffprobe', isWindows: true),
-      'ffprobe.exe',
-    );
-    expect(
-      AppConstants.executableNameFor('ffprobe', isWindows: false),
-      'ffprobe',
-    );
   });
 
   group('validateBinary', () {

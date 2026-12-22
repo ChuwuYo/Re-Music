@@ -1034,68 +1034,16 @@ class LyricsProvider with ChangeNotifier {
     _isBusy = true;
     _safeNotifyListeners();
     try {
-      final writtenSidecar = await _coordinator.withFileLock(
-        resolvedPath,
-        () => _ioService.writeLyrics(
-          audioFilePath: resolvedPath,
-          formattedText: text,
-          saveTarget: target,
-          outputFormat: formatForExtension,
-          sidecarDirectory: sidecarDir,
-        ),
-      );
-      if (_disposed) return false;
-      final currentIndex = _indexOfPath(resolvedPath);
-      if (currentIndex < 0) return false;
-
-      final current = _items[currentIndex];
-      final writesEmbedded =
-          target == LyricSaveTarget.embedded || target == LyricSaveTarget.both;
-      if (writesEmbedded) {
-        _coordinator.notifyLyricsChanged(
-          filePath: resolvedPath,
-          embeddedLyrics: text,
-        );
-      }
-      final classified = LyricParser.classifySyncType(text);
-      final persistedSyncType = classified == LyricSyncType.none
-          ? LyricSyncType.plain
-          : classified;
-
-      _items[currentIndex] = current.copyWith(
-        localSyncType: persistedSyncType,
-        hasEmbeddedLyric: current.hasEmbeddedLyric || writesEmbedded,
-        sidecarPath: writtenSidecar ?? current.sidecarPath,
-        existingLyricsText: text,
-        hasDecodingWarning: false,
-        status: LyricItemStatus.saved,
-        clearMatchedSource: true,
-        clearMatchedScore: true,
-        clearFetchedDocument: true,
-        clearErrorMessage: true,
+      await _persistAndUpdateItem(
+        filePath: resolvedPath,
+        formattedText: text,
+        saveTarget: target,
+        outputFormat: formatForExtension,
+        sidecarDirectory: sidecarDir,
+        fallbackSyncType: LyricSyncType.plain,
+        clearMatchFields: true,
       );
       return true;
-    } on LyricPartialSaveException catch (partial) {
-      if (partial.embeddedSaved && !_disposed) {
-        final currentIndex = _indexOfPath(resolvedPath);
-        if (currentIndex >= 0) {
-          final current = _items[currentIndex];
-          _coordinator.notifyLyricsChanged(
-            filePath: resolvedPath,
-            embeddedLyrics: text,
-          );
-          final classified = LyricParser.classifySyncType(text);
-          _items[currentIndex] = current.copyWith(
-            localSyncType: classified == LyricSyncType.none
-                ? LyricSyncType.plain
-                : classified,
-            hasEmbeddedLyric: true,
-            existingLyricsText: text,
-            hasDecodingWarning: false,
-          );
-        }
-      }
-      rethrow;
     } finally {
       _finishBusy();
       _safeNotifyListeners();
@@ -1389,34 +1337,60 @@ class LyricsProvider with ChangeNotifier {
       enriched,
       options: config.formatOptions,
     );
+    return _persistAndUpdateItem(
+      filePath: item.filePath,
+      formattedText: formatted,
+      saveTarget: config.saveTarget,
+      outputFormat: config.outputFormat,
+      sidecarDirectory: config.sidecarDirectory,
+      fallbackSyncType: document.syncType,
+      matchedSource: sourceId,
+      matchedScore: score,
+      fetchedDocument: document,
+    );
+  }
+
+  Future<bool> _persistAndUpdateItem({
+    required String filePath,
+    required String formattedText,
+    required LyricSaveTarget saveTarget,
+    required LyricOutputFormat outputFormat,
+    required String? sidecarDirectory,
+    required LyricSyncType fallbackSyncType,
+    LyricSourceId? matchedSource,
+    double? matchedScore,
+    LyricDocument? fetchedDocument,
+    bool clearMatchFields = false,
+  }) async {
+    LyricSyncType resolveSyncType() {
+      final classified = LyricParser.classifySyncType(formattedText);
+      return classified == LyricSyncType.none ? fallbackSyncType : classified;
+    }
+
     String? writtenSidecar;
     try {
       writtenSidecar = await _coordinator.withFileLock(
-        item.filePath,
+        filePath,
         () => _ioService.writeLyrics(
-          audioFilePath: item.filePath,
-          formattedText: formatted,
-          saveTarget: config.saveTarget,
-          outputFormat: config.outputFormat,
-          sidecarDirectory: config.sidecarDirectory,
+          audioFilePath: filePath,
+          formattedText: formattedText,
+          saveTarget: saveTarget,
+          outputFormat: outputFormat,
+          sidecarDirectory: sidecarDirectory,
         ),
       );
     } on LyricPartialSaveException catch (partial) {
       if (partial.embeddedSaved && !_disposed) {
-        final currentIndex = _indexOfPath(item.filePath);
-        if (currentIndex >= 0) {
-          final current = _items[currentIndex];
+        final idx = _indexOfPath(filePath);
+        if (idx >= 0) {
           _coordinator.notifyLyricsChanged(
-            filePath: item.filePath,
-            embeddedLyrics: formatted,
+            filePath: filePath,
+            embeddedLyrics: formattedText,
           );
-          final classified = LyricParser.classifySyncType(formatted);
-          _items[currentIndex] = current.copyWith(
-            localSyncType: classified == LyricSyncType.none
-                ? document.syncType
-                : classified,
+          _items[idx] = _items[idx].copyWith(
+            localSyncType: resolveSyncType(),
             hasEmbeddedLyric: true,
-            existingLyricsText: formatted,
+            existingLyricsText: formattedText,
             hasDecodingWarning: false,
           );
         }
@@ -1424,34 +1398,31 @@ class LyricsProvider with ChangeNotifier {
       rethrow;
     }
     if (_disposed) return false;
-    final currentIndex = _indexOfPath(item.filePath);
-    if (currentIndex < 0) return false;
-
-    final current = _items[currentIndex];
+    final idx = _indexOfPath(filePath);
+    if (idx < 0) return false;
+    final current = _items[idx];
     final writesEmbedded =
-        config.saveTarget == LyricSaveTarget.embedded ||
-        config.saveTarget == LyricSaveTarget.both;
+        saveTarget == LyricSaveTarget.embedded ||
+        saveTarget == LyricSaveTarget.both;
     if (writesEmbedded) {
       _coordinator.notifyLyricsChanged(
-        filePath: item.filePath,
-        embeddedLyrics: formatted,
+        filePath: filePath,
+        embeddedLyrics: formattedText,
       );
     }
-    final classified = LyricParser.classifySyncType(formatted);
-    final persistedSyncType = classified == LyricSyncType.none
-        ? document.syncType
-        : classified;
-
-    _items[currentIndex] = current.copyWith(
-      localSyncType: persistedSyncType,
+    _items[idx] = current.copyWith(
+      localSyncType: resolveSyncType(),
       hasEmbeddedLyric: current.hasEmbeddedLyric || writesEmbedded,
       sidecarPath: writtenSidecar ?? current.sidecarPath,
-      existingLyricsText: formatted,
+      existingLyricsText: formattedText,
       hasDecodingWarning: false,
       status: LyricItemStatus.saved,
-      matchedSource: sourceId,
-      matchedScore: score,
-      fetchedDocument: document,
+      matchedSource: matchedSource,
+      matchedScore: matchedScore,
+      fetchedDocument: fetchedDocument,
+      clearMatchedSource: clearMatchFields,
+      clearMatchedScore: clearMatchFields,
+      clearFetchedDocument: clearMatchFields,
       clearErrorMessage: true,
     );
     return true;

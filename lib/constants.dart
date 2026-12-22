@@ -191,18 +191,28 @@ class AppConstants {
     milliseconds: 1100,
   );
 
+  static List<T> _sanitizeList<T>(
+    Iterable<T>? items,
+    List<T> fallback, {
+    bool Function(T)? isValid,
+    bool fallbackWhenEmpty = true,
+  }) {
+    if (items == null) return List<T>.from(fallback);
+    final seen = <T>{};
+    final ordered = [
+      for (final item in items)
+        if ((isValid?.call(item) ?? true) && seen.add(item)) item,
+    ];
+    return fallbackWhenEmpty && ordered.isEmpty
+        ? List<T>.from(fallback)
+        : ordered;
+  }
+
   /// 过滤并返回合法的歌词轨道顺序，保证始终包含原文轨道且无重复。
   static List<LyricTrackType> sanitizeLyricTrackOrder(
     Iterable<LyricTrackType>? tracks,
   ) {
-    if (tracks == null) {
-      return List<LyricTrackType>.from(defaultLyricTrackOrder);
-    }
-    final seen = <LyricTrackType>{};
-    final ordered = <LyricTrackType>[];
-    for (final track in tracks) {
-      if (seen.add(track)) ordered.add(track);
-    }
+    final ordered = _sanitizeList(tracks, defaultLyricTrackOrder);
     if (!ordered.contains(LyricTrackType.original)) {
       ordered.insert(0, LyricTrackType.original);
     }
@@ -212,21 +222,11 @@ class AppConstants {
   /// 过滤并返回合法的在线歌词源优先级列表，保证至少包含一个可用源。
   static List<LyricSourceId> sanitizeLyricSourceOrder(
     Iterable<LyricSourceId>? sources,
-  ) {
-    if (sources == null) {
-      return List<LyricSourceId>.from(defaultLyricSourceOrder);
-    }
-    final seen = <LyricSourceId>{};
-    final ordered = <LyricSourceId>[];
-    for (final source in sources) {
-      if (availableLyricSources.contains(source) && seen.add(source)) {
-        ordered.add(source);
-      }
-    }
-    return ordered.isEmpty
-        ? List<LyricSourceId>.from(defaultLyricSourceOrder)
-        : ordered;
-  }
+  ) => _sanitizeList(
+    sources,
+    defaultLyricSourceOrder,
+    isValid: availableLyricSources.contains,
+  );
 
   /// 默认启用的在线元数据匹配源列表。
   static const List<MetadataSourceId> defaultMetadataEnabledSources = [
@@ -240,21 +240,7 @@ class AppConstants {
   /// 过滤并返回合法的在线元数据匹配源列表，保证至少包含一个可用源。
   static List<MetadataSourceId> sanitizeMetadataEnabledSources(
     Iterable<MetadataSourceId>? sources,
-  ) {
-    if (sources == null) {
-      return List<MetadataSourceId>.from(defaultMetadataEnabledSources);
-    }
-    final seen = <MetadataSourceId>{};
-    final ordered = <MetadataSourceId>[];
-    for (final source in sources) {
-      if (MetadataSourceId.values.contains(source) && seen.add(source)) {
-        ordered.add(source);
-      }
-    }
-    return ordered.isEmpty
-        ? List<MetadataSourceId>.from(defaultMetadataEnabledSources)
-        : ordered;
-  }
+  ) => _sanitizeList(sources, defaultMetadataEnabledSources);
 
   /// 支持的音频文件扩展名
   static const List<String> supportedAudioExtensions = [
@@ -413,19 +399,12 @@ class AppConstants {
   /// 传入 null 时返回默认列表；显式传入空列表时保留空列表（仅按原生多值标签拆分）。
   static List<String> sanitizeArtistSplitDelimiters(
     Iterable<String>? delimiters,
-  ) {
-    if (delimiters == null) {
-      return List<String>.from(defaultArtistSplitDelimiters);
-    }
-    final seen = <String>{};
-    final ordered = <String>[];
-    for (final delimiter in delimiters) {
-      if (isValidArtistSplitDelimiter(delimiter) && seen.add(delimiter)) {
-        ordered.add(delimiter);
-      }
-    }
-    return ordered;
-  }
+  ) => _sanitizeList(
+    delimiters,
+    defaultArtistSplitDelimiters,
+    isValid: isValidArtistSplitDelimiter,
+    fallbackWhenEmpty: false,
+  );
 
   /// 结构化艺术家结果中的 key
   static const String tagArtistTrackKey = 'trackArtist';
@@ -487,21 +466,11 @@ class AppConstants {
   /// 首项即当前用于生成文件名的分隔符，顺序由用户点选决定。
   static List<String> sanitizeAllowedArtistSeparators(
     Iterable<String>? separators,
-  ) {
-    if (separators == null) {
-      return List<String>.from(defaultAllowedArtistSeparators);
-    }
-    final seen = <String>{};
-    final ordered = <String>[];
-    for (final separator in separators) {
-      if (isValidArtistSeparator(separator) && seen.add(separator)) {
-        ordered.add(separator);
-      }
-    }
-    return ordered.isEmpty
-        ? List<String>.from(defaultAllowedArtistSeparators)
-        : ordered;
-  }
+  ) => _sanitizeList(
+    separators,
+    defaultAllowedArtistSeparators,
+    isValid: isValidArtistSeparator,
+  );
 
   /// 默认文件添加模式
   static const FileAddMode defaultSingleFileAddMode = FileAddMode.append;

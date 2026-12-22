@@ -544,10 +544,6 @@ class AudioProvider extends ChangeNotifier {
     await addFilesWithMode(paths, singleFileAddMode);
   }
 
-  Future<void> addDirectoryFiles(List<String> paths) async {
-    await addFilesWithMode(paths, directoryAddMode);
-  }
-
   Future<void> pickAndAddFiles() async {
     if (isBusy || _disposed) return;
     final paths = await _pickFiles();
@@ -1206,38 +1202,16 @@ class AudioProvider extends ChangeNotifier {
   }
 
   void _sortFiles(String criteria) {
-    switch (criteria) {
-      case 'name':
-        _files.sort((a, b) {
-          final cmp = a.originalFileName.compareTo(b.originalFileName);
-          return _sortAscending ? cmp : -cmp;
-        });
-        return;
-      case 'artist':
-        _files.sort((a, b) {
-          final cmp = a.trackArtist.compareTo(b.trackArtist);
-          return _sortAscending ? cmp : -cmp;
-        });
-        return;
-      case 'title':
-        _files.sort((a, b) {
-          final cmp = a.title.compareTo(b.title);
-          return _sortAscending ? cmp : -cmp;
-        });
-        return;
-      case 'size':
-        _files.sort((a, b) {
-          final cmp = a.size.compareTo(b.size);
-          return _sortAscending ? cmp : -cmp;
-        });
-        return;
-      case 'modified':
-        _files.sort((a, b) {
-          final cmp = a.modified.compareTo(b.modified);
-          return _sortAscending ? cmp : -cmp;
-        });
-        return;
-    }
+    _files.sort((a, b) {
+      final cmp = switch (criteria) {
+        'artist' => a.trackArtist.compareTo(b.trackArtist),
+        'title' => a.title.compareTo(b.title),
+        'size' => a.size.compareTo(b.size),
+        'modified' => a.modified.compareTo(b.modified),
+        _ => a.originalFileName.compareTo(b.originalFileName),
+      };
+      return _sortAscending ? cmp : -cmp;
+    });
   }
 
   String? _normalizeText(String value) {

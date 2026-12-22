@@ -523,20 +523,20 @@ class LyricSourceHelpers {
 
   static LyricDocument enrichDocumentMetadata(
     LyricDocument document,
-    LyricCandidate candidate,
-  ) {
-    return document.copyWith(
-      metadata: document.metadata.copyWith(
-        title: document.metadata.title ?? candidate.title,
-        artist:
-            document.metadata.artist ??
-            (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
-        album:
-            document.metadata.album ??
-            (candidate.album.isEmpty ? null : candidate.album),
-      ),
-    );
-  }
+    LyricCandidate candidate, {
+    String? source,
+  }) => document.copyWith(
+    metadata: document.metadata.copyWith(
+      title: document.metadata.title ?? candidate.title,
+      artist:
+          document.metadata.artist ??
+          (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
+      album:
+          document.metadata.album ??
+          (candidate.album.isEmpty ? null : candidate.album),
+      source: source,
+    ),
+  );
 
   static String nonEmptyString(Object? value) =>
       value is String ? value.trim() : '';

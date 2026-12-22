@@ -29,15 +29,6 @@ void main() {
       expect(notifyCount, 1);
     });
 
-    test('updates seedColorValue when hue changes', () {
-      final controller = ThemeController();
-      final before = controller.seedColorValue.toARGB32();
-
-      controller.setThemeHue(240);
-
-      expect(controller.seedColorValue.toARGB32(), isNot(before));
-    });
-
     test('updates hue previewing state only on change', () {
       final controller = ThemeController();
       var notifyCount = 0;

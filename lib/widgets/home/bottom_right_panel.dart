@@ -23,7 +23,6 @@ class BottomRightPanel extends StatelessWidget {
       message: result.failed == 0
           ? l10n.renameCompleted(result.renamed)
           : l10n.renamePartial(result.renamed, result.failed),
-      adaptiveHorizontalMargin: true,
     );
   }
 

@@ -12,8 +12,6 @@ class LyricSyllable {
   final int? endMs;
   final String text;
 
-  bool get isValid => startMs >= 0 && (endMs == null || endMs! >= startMs);
-
   LyricSyllable copyWith({
     int? startMs,
     int? endMs,

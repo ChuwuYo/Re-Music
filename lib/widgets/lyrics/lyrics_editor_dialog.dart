@@ -12,6 +12,7 @@ import '../../services/error_message_mapper.dart';
 import '../../services/lyrics/lyrics_io_service.dart';
 import '../common/app_menu_selector.dart';
 import '../common/bragimint_snack_bar.dart';
+import '../common/dialog_helpers.dart';
 import '../common/sort_filter_buttons.dart';
 
 enum _LocalLyricSource { embedded, sidecar }
@@ -52,7 +53,8 @@ class LyricsEditorDialog extends StatefulWidget {
   State<LyricsEditorDialog> createState() => _LyricsEditorDialogState();
 }
 
-class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
+class _LyricsEditorDialogState extends State<LyricsEditorDialog>
+    with DeferredDialogLoadMixin {
   final TextEditingController _textController = TextEditingController();
   final TextEditingController _offsetController = TextEditingController();
   late final TextInputFormatter _offsetFormatter = _SignedBoundedIntFormatter(
@@ -98,9 +100,9 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
   }
 
   Timer? _classifyTimer;
-  bool _initialLoadScheduled = false;
-  Animation<double>? _routeAnimation;
-  AnimationStatusListener? _routeStatusListener;
+
+  @override
+  void runDeferredInitialLoad() => _loadLocalLyrics();
 
   @override
   void initState() {
@@ -111,40 +113,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialLoadScheduled) return;
-    _initialLoadScheduled = true;
-    final animation = ModalRoute.of(context)?.animation;
-    if (animation == null || animation.isCompleted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadLocalLyrics();
-      });
-      return;
-    }
-    _routeAnimation = animation;
-    void listener(AnimationStatus status) {
-      if (status != AnimationStatus.completed) return;
-      _detachRouteListener();
-      if (mounted) _loadLocalLyrics();
-    }
-
-    _routeStatusListener = listener;
-    animation.addStatusListener(listener);
-  }
-
-  void _detachRouteListener() {
-    final listener = _routeStatusListener;
-    if (listener != null) {
-      _routeAnimation?.removeStatusListener(listener);
-      _routeStatusListener = null;
-      _routeAnimation = null;
-    }
-  }
-
-  @override
   void dispose() {
-    _detachRouteListener();
     _classifyTimer?.cancel();
     _textController.removeListener(_onTextChanged);
     _textController.dispose();
@@ -291,7 +260,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }
@@ -342,7 +310,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }
@@ -357,7 +324,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: l10n.lyricsEditorOffsetNoSynced,
-        adaptiveHorizontalMargin: true,
       );
       return;
     }
@@ -371,7 +337,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     BragiMintSnackBar.showFloating(
       context,
       message: l10n.lyricsEditorOffsetApplied(deltaMs),
-      adaptiveHorizontalMargin: true,
     );
   }
 
@@ -387,7 +352,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
         message: l10n.lyricsEditorOffsetInvalid(
           AppConstants.lyricOffsetMaxAbsMs,
         ),
-        adaptiveHorizontalMargin: true,
       );
       return;
     }
@@ -467,14 +431,12 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
-          adaptiveHorizontalMargin: true,
         );
         return;
       }
       BragiMintSnackBar.showFloating(
         context,
         message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
-        adaptiveHorizontalMargin: true,
         coversWindow: false,
       );
       navigator.pop();
@@ -501,7 +463,6 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }
@@ -514,25 +475,11 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog> {
     }
     _isConfirmingDiscard = true;
     try {
-      final l10n = AppLocalizations.of(context)!;
-      final shouldDiscard = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.lyricsDiscardChangesTitle),
-          content: Text(l10n.lyricsDiscardChangesMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.lyricsKeepEditing),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.lyricsDiscardAction),
-            ),
-          ],
-        ),
+      final shouldDiscard = await confirmDiscardLyricChanges(
+        context,
+        AppLocalizations.of(context)!,
       );
-      if (shouldDiscard == true && mounted) Navigator.of(context).pop();
+      if (shouldDiscard && mounted) Navigator.of(context).pop();
     } finally {
       _isConfirmingDiscard = false;
     }

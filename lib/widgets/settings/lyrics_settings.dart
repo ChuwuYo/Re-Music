@@ -105,14 +105,22 @@ class LyricsSettings extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppConstants.spacingLarge),
-        _MetadataHeadersToggle(
-          enabled: provider.includeMetadataHeaders,
-          onChanged: readProvider.setIncludeMetadataHeaders,
+        SettingItemHeader(
+          title: l10n.lyricsIncludeMetadataHeaders,
+          helpText: l10n.lyricsIncludeMetadataHeadersHelp,
+          trailing: Switch.adaptive(
+            value: provider.includeMetadataHeaders,
+            onChanged: readProvider.setIncludeMetadataHeaders,
+          ),
         ),
         const SizedBox(height: AppConstants.spacingLarge),
-        _SkipInstrumentalToggle(
-          enabled: provider.skipInstrumental,
-          onChanged: readProvider.setSkipInstrumental,
+        SettingItemHeader(
+          title: l10n.lyricsSkipInstrumental,
+          helpText: l10n.lyricsSkipInstrumentalHelp,
+          trailing: Switch.adaptive(
+            value: provider.skipInstrumental,
+            onChanged: readProvider.setSkipInstrumental,
+          ),
         ),
         const SizedBox(height: AppConstants.spacingLarge),
         _OnlineSourceSelector(
@@ -265,35 +273,17 @@ class _OptionGroup<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         SettingItemHeader(title: title, helpText: helpText),
         const SizedBox(height: AppConstants.spacingMediumSmall),
-        Wrap(
-          spacing: AppConstants.spacingSmall,
-          runSpacing: AppConstants.spacingSmall,
-          children: options.map((entry) {
-            final isSelected = entry.key == selectedValue;
-            return SelectableCard(
-              isSelected: isSelected,
-              isActive: isSelected,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMedium,
-                vertical: AppConstants.spacingSmall,
-              ),
-              onTap: () => onChanged(entry.key),
-              child: Text(
-                entry.value,
-                style: TextStyle(
-                  color: isSelected ? scheme.primary : scheme.onSurface,
-                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
-                ),
-              ),
-            );
-          }).toList(),
+        SelectableOptionChips<MapEntry<T, String>>(
+          values: options,
+          selected: options.where((e) => e.key == selectedValue).firstOrNull,
+          labelBuilder: (entry) => entry.value,
+          onSelected: (entry) => onChanged(entry.key),
         ),
       ],
     );
@@ -383,46 +373,6 @@ class _TrackOrderSelector extends StatelessWidget {
           }).toList(),
         ),
       ],
-    );
-  }
-}
-
-class _MetadataHeadersToggle extends StatelessWidget {
-  const _MetadataHeadersToggle({
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final bool enabled;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return SettingItemHeader(
-      title: l10n.lyricsIncludeMetadataHeaders,
-      helpText: l10n.lyricsIncludeMetadataHeadersHelp,
-      trailing: Switch.adaptive(value: enabled, onChanged: onChanged),
-    );
-  }
-}
-
-class _SkipInstrumentalToggle extends StatelessWidget {
-  const _SkipInstrumentalToggle({
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final bool enabled;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return SettingItemHeader(
-      title: l10n.lyricsSkipInstrumental,
-      helpText: l10n.lyricsSkipInstrumentalHelp,
-      trailing: Switch.adaptive(value: enabled, onChanged: onChanged),
     );
   }
 }

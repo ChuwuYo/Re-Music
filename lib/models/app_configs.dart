@@ -52,41 +52,42 @@ class AppConfigs {
   final bool lyricSortAscending;
 
   const AppConfigs({
-    required this.locale,
-    required this.themeMode,
-    required this.themeHue,
+    this.locale = AppConstants.defaultLocale,
+    this.themeMode = AppConstants.defaultThemeMode,
+    this.themeHue = AppConstants.defaultThemeHue,
     this.fontFamily,
-    required this.sortCriteria,
-    required this.sortAscending,
-    required this.pattern,
-    required this.filter,
-    required this.allowedArtistSeparators,
-    required this.artistSeparator,
-    required this.artistSplitDelimiters,
-    required this.maxArtistsInFileName,
-    required this.artistOverflowSuffix,
+    this.sortCriteria = AppConstants.defaultSortCriteria,
+    this.sortAscending = AppConstants.defaultSortAscending,
+    this.pattern = AppConstants.defaultNamingPattern,
+    this.filter = AppConstants.defaultFileFilter,
+    this.allowedArtistSeparators = AppConstants.defaultAllowedArtistSeparators,
+    this.artistSeparator = AppConstants.defaultArtistSeparator,
+    this.artistSplitDelimiters = AppConstants.defaultArtistSplitDelimiters,
+    this.maxArtistsInFileName = AppConstants.defaultMaxArtistsInFileName,
+    this.artistOverflowSuffix = AppConstants.defaultArtistOverflowSuffix,
     this.coverCompressionQuality = AppConstants.defaultCoverCompressionQuality,
     this.coverCompressionMaxDimension =
         AppConstants.defaultCoverCompressionMaxDimension,
     this.coverSidecarNaming = AppConstants.defaultCoverSidecarNaming,
     this.coverSaveTarget = AppConstants.defaultCoverSaveTarget,
     this.metadataEnabledSources = AppConstants.defaultMetadataEnabledSources,
-    required this.singleFileAddMode,
-    required this.directoryAddMode,
-    required this.sidebarExpanded,
-    required this.transcodeOutputFormat,
-    required this.transcodeLosslessPreset,
-    required this.transcodeMp3BitRateKbps,
-    required this.allowFormatOnlyConversion,
-    required this.enableTranscodeDither,
-    required this.transcodeOutputMode,
-    required this.transcodeOutputDirectory,
+    this.singleFileAddMode = AppConstants.defaultSingleFileAddMode,
+    this.directoryAddMode = AppConstants.defaultDirectoryAddMode,
+    this.sidebarExpanded = AppConstants.defaultSidebarExpanded,
+    this.transcodeOutputFormat = AppConstants.defaultTranscodeOutputFormat,
+    this.transcodeLosslessPreset = AppConstants.defaultTranscodeLosslessPreset,
+    this.transcodeMp3BitRateKbps = AppConstants.defaultTranscodeMp3BitRateKbps,
+    this.allowFormatOnlyConversion =
+        AppConstants.defaultAllowFormatOnlyConversion,
+    this.enableTranscodeDither = AppConstants.defaultEnableTranscodeDither,
+    this.transcodeOutputMode = AppConstants.defaultTranscodeOutputMode,
+    this.transcodeOutputDirectory,
     this.ffmpegPath,
     this.ffprobePath,
-    required this.transcodeConcurrency,
-    required this.transcodeSortCriteria,
-    required this.transcodeSortAscending,
-    required this.transcodeFilter,
+    this.transcodeConcurrency = AppConstants.defaultTranscodeConcurrency,
+    this.transcodeSortCriteria = AppConstants.defaultTranscodeSortCriteria,
+    this.transcodeSortAscending = AppConstants.defaultSortAscending,
+    this.transcodeFilter = AppConstants.defaultTranscodeItemFilter,
     this.lyricSaveTarget = AppConstants.defaultLyricSaveTarget,
     this.lyricSidecarDirectory,
     this.lyricOutputFormat = AppConstants.defaultLyricOutputFormat,
@@ -102,346 +103,356 @@ class AppConfigs {
     this.lyricSortAscending = AppConstants.defaultSortAscending,
   });
 
-  static AppConfigs defaults() {
-    return const AppConfigs(
-      locale: AppConstants.defaultLocale,
-      themeMode: AppConstants.defaultThemeMode,
-      themeHue: AppConstants.defaultThemeHue,
-      fontFamily: null,
-      sortCriteria: AppConstants.defaultSortCriteria,
-      sortAscending: AppConstants.defaultSortAscending,
-      pattern: AppConstants.defaultNamingPattern,
-      filter: AppConstants.defaultFileFilter,
-      allowedArtistSeparators: AppConstants.defaultAllowedArtistSeparators,
-      artistSeparator: AppConstants.defaultArtistSeparator,
-      artistSplitDelimiters: AppConstants.defaultArtistSplitDelimiters,
-      maxArtistsInFileName: AppConstants.defaultMaxArtistsInFileName,
-      artistOverflowSuffix: AppConstants.defaultArtistOverflowSuffix,
-      coverCompressionQuality: AppConstants.defaultCoverCompressionQuality,
-      coverCompressionMaxDimension:
-          AppConstants.defaultCoverCompressionMaxDimension,
-      coverSidecarNaming: AppConstants.defaultCoverSidecarNaming,
-      coverSaveTarget: AppConstants.defaultCoverSaveTarget,
-      metadataEnabledSources: AppConstants.defaultMetadataEnabledSources,
-      singleFileAddMode: AppConstants.defaultSingleFileAddMode,
-      directoryAddMode: AppConstants.defaultDirectoryAddMode,
-      sidebarExpanded: AppConstants.defaultSidebarExpanded,
-      transcodeOutputFormat: AppConstants.defaultTranscodeOutputFormat,
-      transcodeLosslessPreset: AppConstants.defaultTranscodeLosslessPreset,
-      transcodeMp3BitRateKbps: AppConstants.defaultTranscodeMp3BitRateKbps,
-      allowFormatOnlyConversion: AppConstants.defaultAllowFormatOnlyConversion,
-      enableTranscodeDither: AppConstants.defaultEnableTranscodeDither,
-      transcodeOutputMode: AppConstants.defaultTranscodeOutputMode,
-      transcodeOutputDirectory: null,
-      ffmpegPath: null,
-      ffprobePath: null,
-      transcodeConcurrency: AppConstants.defaultTranscodeConcurrency,
-      transcodeSortCriteria: AppConstants.defaultTranscodeSortCriteria,
-      transcodeSortAscending: AppConstants.defaultSortAscending,
-      transcodeFilter: AppConstants.defaultTranscodeItemFilter,
-      lyricSaveTarget: AppConstants.defaultLyricSaveTarget,
-      lyricSidecarDirectory: null,
-      lyricOutputFormat: AppConstants.defaultLyricOutputFormat,
-      lyricTranslationLayout: AppConstants.defaultLyricTranslationLayout,
-      lyricTrackOrder: AppConstants.defaultLyricTrackOrder,
-      lyricConflictPolicy: AppConstants.defaultLyricConflictPolicy,
-      lyricIncludeMetadataHeaders:
-          AppConstants.defaultLyricIncludeMetadataHeaders,
-      lyricSkipInstrumental: AppConstants.defaultLyricSkipInstrumental,
-      lyricEnabledSources: AppConstants.defaultLyricSourceOrder,
-      lyricFilter: AppConstants.defaultLyricItemFilter,
-      lyricSortCriteria: AppConstants.defaultLyricSortCriteria,
-      lyricSortAscending: AppConstants.defaultSortAscending,
-    );
-  }
+  static AppConfigs defaults() => const AppConfigs();
 
   static AppConfigs fromJson(Map<String, dynamic> json) {
-    final locale = json['locale'];
-    final themeModeRaw = json['themeMode'];
-    final themeHueRaw = json['themeHue'];
-    final seedColorRaw = json['seedColor'];
-    final sortCriteriaRaw = json['sortCriteria'];
-    final sortAscendingRaw = json['sortAscending'];
-    final pattern = json['pattern'];
-    final filterRaw = json['filter'];
-    final allowedArtistSeparatorsRaw = json['allowedArtistSeparators'];
-    final artistSeparatorRaw = json['artistSeparator'];
     final allowedArtistSeparators = _parseAllowedArtistSeparators(
-      allowedArtistSeparatorsRaw,
-      legacySeparator: artistSeparatorRaw,
+      json['allowedArtistSeparators'],
+      legacySeparator: json['artistSeparator'],
     );
-    final artistSplitDelimiters = _parseArtistSplitDelimiters(
-      json['artistSplitDelimiters'],
+    final transcodeOutputDirectory = _parseOptionalPath(
+      json['transcodeOutputDirectory'],
     );
-    final maxArtistsInFileName = _parseMaxArtistsInFileName(
-      json['maxArtistsInFileName'],
+    final outputMode = _parseEnum(
+      json['transcodeOutputMode'],
+      TranscodeOutputMode.values,
+      AppConstants.defaultTranscodeOutputMode,
     );
-    final artistOverflowSuffix = _parseArtistOverflowSuffix(
-      json['artistOverflowSuffix'],
-    );
-    final coverCompressionQuality = _parseCoverCompressionQuality(
-      json['coverCompressionQuality'],
-    );
-    final coverCompressionMaxDimension = _parseCoverCompressionMaxDimension(
-      json['coverCompressionMaxDimension'],
-    );
-    final coverSidecarNaming = _parseCoverSidecarNaming(
-      json['coverSidecarNaming'],
-    );
-    final coverSaveTarget = _parseCoverSaveTarget(json['coverSaveTarget']);
-    final singleFileAddModeRaw = json['singleFileAddMode'];
-    final directoryAddModeRaw = json['directoryAddMode'];
-    final sidebarExpandedRaw = json['sidebarExpanded'];
-    final transcodeOutputFormatRaw = json['transcodeOutputFormat'];
-    final transcodeLosslessPresetRaw = json['transcodeLosslessPreset'];
-    final transcodeMp3BitRateKbpsRaw = json['transcodeMp3BitRateKbps'];
-    final allowFormatOnlyConversionRaw = json['allowFormatOnlyConversion'];
-    final enableTranscodeDitherRaw = json['enableTranscodeDither'];
-    final transcodeOutputModeRaw = json['transcodeOutputMode'];
-    final transcodeOutputDirectoryRaw = json['transcodeOutputDirectory'];
-    final transcodeConcurrencyRaw = json['transcodeConcurrency'];
-    final transcodeSortCriteriaRaw = json['transcodeSortCriteria'];
-    final transcodeSortAscendingRaw = json['transcodeSortAscending'];
-    final transcodeFilterRaw = json['transcodeFilter'];
-
     return AppConfigs(
-      locale: locale is String && locale.isNotEmpty ? locale : null,
-      themeMode: _parseThemeMode(themeModeRaw),
-      themeHue: _parseThemeHue(themeHueRaw, legacySeedColor: seedColorRaw),
+      locale: _parseNonEmptyString(json['locale']),
+      themeMode: _parseEnum(
+        json['themeMode'],
+        ThemeMode.values,
+        AppConstants.defaultThemeMode,
+      ),
+      themeHue: _parseThemeHue(
+        json['themeHue'],
+        legacySeedColor: json['seedColor'],
+      ),
       fontFamily: _parseFontFamily(json['fontFamily']),
-      sortCriteria: _parseSortCriteria(sortCriteriaRaw),
-      sortAscending: sortAscendingRaw is bool
-          ? sortAscendingRaw
-          : AppConstants.defaultSortAscending,
-      pattern: pattern is String && pattern.isNotEmpty
-          ? pattern
-          : AppConstants.defaultNamingPattern,
-      filter: _parseFilter(filterRaw),
+      sortCriteria: _parseAllowedString(json['sortCriteria'], const {
+        'name',
+        'artist',
+        'title',
+        'size',
+        'modified',
+      }, AppConstants.defaultSortCriteria),
+      sortAscending: _parseBool(
+        json['sortAscending'],
+        AppConstants.defaultSortAscending,
+      ),
+      pattern:
+          _parseNonEmptyString(json['pattern']) ??
+          AppConstants.defaultNamingPattern,
+      filter: _parseEnum(
+        json['filter'],
+        FileFilter.values,
+        AppConstants.defaultFileFilter,
+      ),
       allowedArtistSeparators: allowedArtistSeparators,
       artistSeparator: allowedArtistSeparators.first,
-      artistSplitDelimiters: artistSplitDelimiters,
-      maxArtistsInFileName: maxArtistsInFileName,
-      artistOverflowSuffix: artistOverflowSuffix,
-      coverCompressionQuality: coverCompressionQuality,
-      coverCompressionMaxDimension: coverCompressionMaxDimension,
-      coverSidecarNaming: coverSidecarNaming,
-      coverSaveTarget: coverSaveTarget,
-      metadataEnabledSources: _parseMetadataEnabledSources(
-        json['metadataEnabledSources'],
+      artistSplitDelimiters: json['artistSplitDelimiters'] is List
+          ? AppConstants.sanitizeArtistSplitDelimiters(
+              (json['artistSplitDelimiters'] as List).whereType<String>(),
+            )
+          : List<String>.from(AppConstants.defaultArtistSplitDelimiters),
+      maxArtistsInFileName: _parseValidatedInt(
+        json['maxArtistsInFileName'],
+        AppConstants.isValidMaxArtistsInFileName,
+        AppConstants.defaultMaxArtistsInFileName,
       ),
-      singleFileAddMode: _parseFileAddMode(
-        singleFileAddModeRaw,
+      artistOverflowSuffix:
+          json['artistOverflowSuffix'] is String &&
+              AppConstants.isValidArtistOverflowSuffix(
+                json['artistOverflowSuffix'] as String,
+              )
+          ? json['artistOverflowSuffix'] as String
+          : AppConstants.defaultArtistOverflowSuffix,
+      coverCompressionQuality: _parseValidatedInt(
+        json['coverCompressionQuality'],
+        AppConstants.isValidCoverCompressionQuality,
+        AppConstants.defaultCoverCompressionQuality,
+      ),
+      coverCompressionMaxDimension: _parseValidatedInt(
+        json['coverCompressionMaxDimension'],
+        AppConstants.isValidCoverCompressionMaxDimension,
+        AppConstants.defaultCoverCompressionMaxDimension,
+      ),
+      coverSidecarNaming: _parseEnum(
+        json['coverSidecarNaming'],
+        CoverSidecarNaming.values,
+        AppConstants.defaultCoverSidecarNaming,
+      ),
+      coverSaveTarget: _parseEnum(
+        json['coverSaveTarget'],
+        CoverSaveTarget.values,
+        AppConstants.defaultCoverSaveTarget,
+      ),
+      metadataEnabledSources: _parseEnumList(
+        json['metadataEnabledSources'],
+        MetadataSourceId.values,
+        AppConstants.sanitizeMetadataEnabledSources,
+        AppConstants.defaultMetadataEnabledSources,
+      ),
+      singleFileAddMode: _parseEnum(
+        json['singleFileAddMode'],
+        FileAddMode.values,
         AppConstants.defaultSingleFileAddMode,
       ),
-      directoryAddMode: _parseFileAddMode(
-        directoryAddModeRaw,
+      directoryAddMode: _parseEnum(
+        json['directoryAddMode'],
+        FileAddMode.values,
         AppConstants.defaultDirectoryAddMode,
       ),
-      sidebarExpanded: sidebarExpandedRaw is bool
-          ? sidebarExpandedRaw
-          : AppConstants.defaultSidebarExpanded,
-      transcodeOutputFormat: _parseTranscodeOutputFormat(
-        transcodeOutputFormatRaw,
+      sidebarExpanded: _parseBool(
+        json['sidebarExpanded'],
+        AppConstants.defaultSidebarExpanded,
       ),
-      transcodeLosslessPreset: _parseTranscodeLosslessPreset(
-        transcodeLosslessPresetRaw,
+      transcodeOutputFormat: _parseEnum(
+        json['transcodeOutputFormat'],
+        TranscodeOutputFormat.values,
+        AppConstants.defaultTranscodeOutputFormat,
       ),
-      transcodeMp3BitRateKbps: _parseTranscodeMp3BitRateKbps(
-        transcodeMp3BitRateKbpsRaw,
+      transcodeLosslessPreset: _parseEnum(
+        json['transcodeLosslessPreset'],
+        TranscodeLosslessPreset.values,
+        AppConstants.defaultTranscodeLosslessPreset,
       ),
-      allowFormatOnlyConversion: allowFormatOnlyConversionRaw is bool
-          ? allowFormatOnlyConversionRaw
-          : AppConstants.defaultAllowFormatOnlyConversion,
-      enableTranscodeDither: enableTranscodeDitherRaw is bool
-          ? enableTranscodeDitherRaw
-          : AppConstants.defaultEnableTranscodeDither,
-      transcodeOutputMode: _parseSafeTranscodeOutputMode(
-        transcodeOutputModeRaw,
-        transcodeOutputDirectoryRaw,
+      transcodeMp3BitRateKbps: _parseValidatedInt(
+        json['transcodeMp3BitRateKbps'],
+        AppConstants.transcodeMp3BitRateOptions.contains,
+        AppConstants.defaultTranscodeMp3BitRateKbps,
       ),
-      transcodeOutputDirectory: _parseOptionalPath(transcodeOutputDirectoryRaw),
+      allowFormatOnlyConversion: _parseBool(
+        json['allowFormatOnlyConversion'],
+        AppConstants.defaultAllowFormatOnlyConversion,
+      ),
+      enableTranscodeDither: _parseBool(
+        json['enableTranscodeDither'],
+        AppConstants.defaultEnableTranscodeDither,
+      ),
+      transcodeOutputMode:
+          outputMode == TranscodeOutputMode.outputDirectory &&
+              transcodeOutputDirectory == null
+          ? AppConstants.defaultTranscodeOutputMode
+          : outputMode,
+      transcodeOutputDirectory: transcodeOutputDirectory,
       ffmpegPath: _parseOptionalPath(json['ffmpegPath']),
       ffprobePath: _parseOptionalPath(json['ffprobePath']),
-      transcodeConcurrency: _parseTranscodeConcurrency(transcodeConcurrencyRaw),
-      transcodeSortCriteria: _parseTranscodeSortCriteria(
-        transcodeSortCriteriaRaw,
+      transcodeConcurrency:
+          _parseInt(json['transcodeConcurrency'])
+              ?.clamp(
+                AppConstants.transcodeConcurrencyMin,
+                AppConstants.transcodeConcurrencyMax,
+              )
+              .toInt() ??
+          AppConstants.defaultTranscodeConcurrency,
+      transcodeSortCriteria: _parseAllowedString(
+        json['transcodeSortCriteria'],
+        const {'name', 'format', 'sampleRate', 'status'},
+        AppConstants.defaultTranscodeSortCriteria,
       ),
-      transcodeSortAscending: transcodeSortAscendingRaw is bool
-          ? transcodeSortAscendingRaw
-          : AppConstants.defaultSortAscending,
-      transcodeFilter: _parseTranscodeFilter(transcodeFilterRaw),
-      lyricSaveTarget: _parseLyricSaveTarget(json['lyricSaveTarget']),
+      transcodeSortAscending: _parseBool(
+        json['transcodeSortAscending'],
+        AppConstants.defaultSortAscending,
+      ),
+      transcodeFilter: _parseEnum(
+        json['transcodeFilter'],
+        TranscodeItemFilter.values,
+        AppConstants.defaultTranscodeItemFilter,
+      ),
+      lyricSaveTarget: _parseEnum(
+        json['lyricSaveTarget'],
+        LyricSaveTarget.values,
+        AppConstants.defaultLyricSaveTarget,
+      ),
       lyricSidecarDirectory: _parseOptionalPath(json['lyricSidecarDirectory']),
-      lyricOutputFormat: _parseLyricOutputFormat(json['lyricOutputFormat']),
-      lyricTranslationLayout: _parseLyricTranslationLayout(
+      lyricOutputFormat: _parseEnum(
+        json['lyricOutputFormat'],
+        LyricOutputFormat.values,
+        AppConstants.defaultLyricOutputFormat,
+      ),
+      lyricTranslationLayout: _parseEnum(
         json['lyricTranslationLayout'],
+        LyricTranslationLayout.values,
+        AppConstants.defaultLyricTranslationLayout,
       ),
-      lyricTrackOrder: _parseLyricTrackOrder(json['lyricTrackOrder']),
-      lyricConflictPolicy: _parseLyricConflictPolicy(
+      lyricTrackOrder: _parseEnumList(
+        json['lyricTrackOrder'],
+        LyricTrackType.values,
+        AppConstants.sanitizeLyricTrackOrder,
+        AppConstants.defaultLyricTrackOrder,
+      ),
+      lyricConflictPolicy: _parseEnum(
         json['lyricConflictPolicy'],
+        LyricConflictPolicy.values,
+        AppConstants.defaultLyricConflictPolicy,
       ),
-      lyricIncludeMetadataHeaders: json['lyricIncludeMetadataHeaders'] is bool
-          ? json['lyricIncludeMetadataHeaders'] as bool
-          : AppConstants.defaultLyricIncludeMetadataHeaders,
-      lyricSkipInstrumental: json['lyricSkipInstrumental'] is bool
-          ? json['lyricSkipInstrumental'] as bool
-          : AppConstants.defaultLyricSkipInstrumental,
-      lyricEnabledSources: _parseLyricEnabledSources(
+      lyricIncludeMetadataHeaders: _parseBool(
+        json['lyricIncludeMetadataHeaders'],
+        AppConstants.defaultLyricIncludeMetadataHeaders,
+      ),
+      lyricSkipInstrumental: _parseBool(
+        json['lyricSkipInstrumental'],
+        AppConstants.defaultLyricSkipInstrumental,
+      ),
+      lyricEnabledSources: _parseEnumList(
         json['lyricEnabledSources'],
+        LyricSourceId.values,
+        AppConstants.sanitizeLyricSourceOrder,
+        AppConstants.defaultLyricSourceOrder,
       ),
-      lyricFilter: _parseLyricFilter(json['lyricFilter']),
-      lyricSortCriteria: _parseLyricSortCriteria(json['lyricSortCriteria']),
-      lyricSortAscending: json['lyricSortAscending'] is bool
-          ? json['lyricSortAscending'] as bool
-          : AppConstants.defaultSortAscending,
+      lyricFilter: _parseEnum(
+        json['lyricFilter'],
+        LyricItemFilter.values,
+        AppConstants.defaultLyricItemFilter,
+      ),
+      lyricSortCriteria: _parseAllowedString(json['lyricSortCriteria'], const {
+        'name',
+        'title',
+        'artist',
+        'status',
+      }, AppConstants.defaultLyricSortCriteria),
+      lyricSortAscending: _parseBool(
+        json['lyricSortAscending'],
+        AppConstants.defaultSortAscending,
+      ),
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'locale': locale,
-      'themeMode': themeMode.name,
-      'themeHue': themeHue,
-      'fontFamily': fontFamily,
-      'sortCriteria': sortCriteria,
-      'sortAscending': sortAscending,
-      'pattern': pattern,
-      'filter': filter.name,
-      'allowedArtistSeparators': allowedArtistSeparators,
-      'artistSeparator': artistSeparator,
-      'artistSplitDelimiters': artistSplitDelimiters,
-      'maxArtistsInFileName': maxArtistsInFileName,
-      'artistOverflowSuffix': artistOverflowSuffix,
-      'coverCompressionQuality': coverCompressionQuality,
-      'coverCompressionMaxDimension': coverCompressionMaxDimension,
-      'coverSidecarNaming': coverSidecarNaming.name,
-      'coverSaveTarget': coverSaveTarget.name,
-      'metadataEnabledSources': metadataEnabledSources
-          .map((s) => s.name)
-          .toList(),
-      'singleFileAddMode': singleFileAddMode.name,
-      'directoryAddMode': directoryAddMode.name,
-      'sidebarExpanded': sidebarExpanded,
-      'transcodeOutputFormat': transcodeOutputFormat.name,
-      'transcodeLosslessPreset': transcodeLosslessPreset.name,
-      'transcodeMp3BitRateKbps': transcodeMp3BitRateKbps,
-      'allowFormatOnlyConversion': allowFormatOnlyConversion,
-      'enableTranscodeDither': enableTranscodeDither,
-      'transcodeOutputMode': transcodeOutputMode.name,
-      'transcodeOutputDirectory': transcodeOutputDirectory,
-      'ffmpegPath': ffmpegPath,
-      'ffprobePath': ffprobePath,
-      'transcodeConcurrency': transcodeConcurrency,
-      'transcodeSortCriteria': transcodeSortCriteria,
-      'transcodeSortAscending': transcodeSortAscending,
-      'transcodeFilter': transcodeFilter.name,
-      'lyricSaveTarget': lyricSaveTarget.name,
-      'lyricSidecarDirectory': lyricSidecarDirectory,
-      'lyricOutputFormat': lyricOutputFormat.name,
-      'lyricTranslationLayout': lyricTranslationLayout.name,
-      'lyricTrackOrder': lyricTrackOrder.map((t) => t.name).toList(),
-      'lyricConflictPolicy': lyricConflictPolicy.name,
-      'lyricIncludeMetadataHeaders': lyricIncludeMetadataHeaders,
-      'lyricSkipInstrumental': lyricSkipInstrumental,
-      'lyricEnabledSources': lyricEnabledSources.map((s) => s.name).toList(),
-      'lyricFilter': lyricFilter.name,
-      'lyricSortCriteria': lyricSortCriteria,
-      'lyricSortAscending': lyricSortAscending,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+    'locale': locale,
+    'themeMode': themeMode.name,
+    'themeHue': themeHue,
+    'fontFamily': fontFamily,
+    'sortCriteria': sortCriteria,
+    'sortAscending': sortAscending,
+    'pattern': pattern,
+    'filter': filter.name,
+    'allowedArtistSeparators': allowedArtistSeparators,
+    'artistSeparator': artistSeparator,
+    'artistSplitDelimiters': artistSplitDelimiters,
+    'maxArtistsInFileName': maxArtistsInFileName,
+    'artistOverflowSuffix': artistOverflowSuffix,
+    'coverCompressionQuality': coverCompressionQuality,
+    'coverCompressionMaxDimension': coverCompressionMaxDimension,
+    'coverSidecarNaming': coverSidecarNaming.name,
+    'coverSaveTarget': coverSaveTarget.name,
+    'metadataEnabledSources': metadataEnabledSources
+        .map((s) => s.name)
+        .toList(),
+    'singleFileAddMode': singleFileAddMode.name,
+    'directoryAddMode': directoryAddMode.name,
+    'sidebarExpanded': sidebarExpanded,
+    'transcodeOutputFormat': transcodeOutputFormat.name,
+    'transcodeLosslessPreset': transcodeLosslessPreset.name,
+    'transcodeMp3BitRateKbps': transcodeMp3BitRateKbps,
+    'allowFormatOnlyConversion': allowFormatOnlyConversion,
+    'enableTranscodeDither': enableTranscodeDither,
+    'transcodeOutputMode': transcodeOutputMode.name,
+    'transcodeOutputDirectory': transcodeOutputDirectory,
+    'ffmpegPath': ffmpegPath,
+    'ffprobePath': ffprobePath,
+    'transcodeConcurrency': transcodeConcurrency,
+    'transcodeSortCriteria': transcodeSortCriteria,
+    'transcodeSortAscending': transcodeSortAscending,
+    'transcodeFilter': transcodeFilter.name,
+    'lyricSaveTarget': lyricSaveTarget.name,
+    'lyricSidecarDirectory': lyricSidecarDirectory,
+    'lyricOutputFormat': lyricOutputFormat.name,
+    'lyricTranslationLayout': lyricTranslationLayout.name,
+    'lyricTrackOrder': lyricTrackOrder.map((t) => t.name).toList(),
+    'lyricConflictPolicy': lyricConflictPolicy.name,
+    'lyricIncludeMetadataHeaders': lyricIncludeMetadataHeaders,
+    'lyricSkipInstrumental': lyricSkipInstrumental,
+    'lyricEnabledSources': lyricEnabledSources.map((s) => s.name).toList(),
+    'lyricFilter': lyricFilter.name,
+    'lyricSortCriteria': lyricSortCriteria,
+    'lyricSortAscending': lyricSortAscending,
+  };
 
-  static ThemeMode _parseThemeMode(Object? raw) {
-    if (raw is String) {
-      switch (raw) {
-        case 'dark':
-          return ThemeMode.dark;
-        case 'light':
-          return ThemeMode.light;
-      }
-    }
-    return AppConstants.defaultThemeMode;
-  }
+  static bool _parseBool(Object? raw, bool fallback) =>
+      raw is bool ? raw : fallback;
 
-  static int _parseThemeHue(Object? raw, {Object? legacySeedColor}) {
-    if (raw is int) {
-      return _clampThemeHue(raw);
-    }
-    if (raw is num) {
-      return _clampThemeHue(raw.round());
-    }
-    if (raw is String) {
-      final parsed = int.tryParse(raw);
-      if (parsed != null) {
-        return _clampThemeHue(parsed);
-      }
-    }
+  static String? _parseNonEmptyString(Object? raw) =>
+      raw is String && raw.isNotEmpty ? raw : null;
 
-    final legacyHue = _legacySeedColorToHue(legacySeedColor);
-    if (legacyHue != null) {
-      return legacyHue;
-    }
-
-    return AppConstants.defaultThemeHue;
+  static String? _parseOptionalPath(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   /// 非空字符串视为自定义字体，否则回退到内置默认字体（null）。
   static String? _parseFontFamily(Object? raw) {
-    if (raw is! String) return null;
-    final trimmed = raw.trim();
-    return trimmed.isEmpty || trimmed == AppConstants.defaultFontFamily
-        ? null
-        : trimmed;
+    final trimmed = _parseOptionalPath(raw);
+    return trimmed == AppConstants.defaultFontFamily ? null : trimmed;
   }
 
-  static int _clampThemeHue(int hue) {
-    return hue.clamp(AppConstants.themeHueMin, AppConstants.themeHueMax);
+  static int? _parseInt(Object? raw) => switch (raw) {
+    int value => value,
+    num value => value.round(),
+    String value => int.tryParse(value),
+    _ => null,
+  };
+
+  static int _parseValidatedInt(
+    Object? raw,
+    bool Function(int) isValid,
+    int fallback,
+  ) {
+    final parsed = _parseInt(raw);
+    return parsed != null && isValid(parsed) ? parsed : fallback;
   }
 
-  static int? _legacySeedColorToHue(Object? raw) {
-    if (raw is! String) return null;
-    return switch (raw) {
-      'teal' => 180,
-      'blue' => 220,
-      'indigo' => 255,
-      'purple' => 285,
-      'pink' => 330,
-      'orange' => 35,
-      'green' => 140,
-      'red' => 0,
-      _ => null,
-    };
-  }
+  static String _parseAllowedString(
+    Object? raw,
+    Set<String> allowed,
+    String fallback,
+  ) => raw is String && allowed.contains(raw) ? raw : fallback;
 
-  static FileFilter _parseFilter(Object? raw) {
+  static T _parseEnum<T extends Enum>(Object? raw, List<T> values, T fallback) {
     if (raw is String) {
-      for (final v in FileFilter.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultFileFilter;
-  }
-
-  static String _parseSortCriteria(Object? raw) {
-    if (raw is String) {
-      switch (raw) {
-        case 'name':
-        case 'artist':
-        case 'title':
-        case 'size':
-        case 'modified':
-          return raw;
-      }
-    }
-    return AppConstants.defaultSortCriteria;
-  }
-
-  static FileAddMode _parseFileAddMode(Object? raw, FileAddMode fallback) {
-    if (raw is String) {
-      for (final v in FileAddMode.values) {
+      for (final v in values) {
         if (v.name == raw) return v;
       }
     }
     return fallback;
+  }
+
+  static List<T> _parseEnumList<T extends Enum>(
+    Object? raw,
+    List<T> values,
+    List<T> Function(Iterable<T>) sanitize,
+    List<T> fallback,
+  ) {
+    if (raw is List) {
+      final parsed = [
+        for (final item in raw)
+          if (item is String) ...values.where((v) => v.name == item),
+      ];
+      if (parsed.isNotEmpty) return sanitize(parsed);
+    }
+    return List<T>.from(fallback);
+  }
+
+  static int _parseThemeHue(Object? raw, {Object? legacySeedColor}) {
+    final parsed = _parseInt(raw);
+    if (parsed != null) {
+      return parsed.clamp(AppConstants.themeHueMin, AppConstants.themeHueMax);
+    }
+    return switch (legacySeedColor) {
+          'teal' => 180,
+          'blue' => 220,
+          'indigo' => 255,
+          'purple' => 285,
+          'pink' => 330,
+          'orange' => 35,
+          'green' => 140,
+          'red' => 0,
+          _ => null,
+        } ??
+        AppConstants.defaultThemeHue;
   }
 
   static List<String> _parseAllowedArtistSeparators(
@@ -449,8 +460,9 @@ class AppConfigs {
     Object? legacySeparator,
   }) {
     if (raw is List) {
-      final parsed = raw.whereType<String>().toList();
-      return AppConstants.sanitizeAllowedArtistSeparators(parsed);
+      return AppConstants.sanitizeAllowedArtistSeparators(
+        raw.whereType<String>(),
+      );
     }
     if (legacySeparator is String &&
         AppConstants.isValidArtistSeparator(legacySeparator)) {
@@ -459,298 +471,9 @@ class AppConfigs {
     return AppConstants.defaultAllowedArtistSeparators;
   }
 
-  static List<String> _parseArtistSplitDelimiters(Object? raw) {
-    if (raw is List) {
-      final parsed = raw.whereType<String>().toList();
-      return AppConstants.sanitizeArtistSplitDelimiters(parsed);
-    }
-    return List<String>.from(AppConstants.defaultArtistSplitDelimiters);
-  }
-
-  static int _parseMaxArtistsInFileName(Object? raw) {
-    final parsed = switch (raw) {
-      int value => value,
-      num value => value.round(),
-      String value => int.tryParse(value),
-      _ => null,
-    };
-    if (parsed != null && AppConstants.isValidMaxArtistsInFileName(parsed)) {
-      return parsed;
-    }
-    return AppConstants.defaultMaxArtistsInFileName;
-  }
-
-  static String _parseArtistOverflowSuffix(Object? raw) {
-    if (raw is String && AppConstants.isValidArtistOverflowSuffix(raw)) {
-      return raw;
-    }
-    return AppConstants.defaultArtistOverflowSuffix;
-  }
-
-  static int _parseCoverCompressionQuality(Object? raw) {
-    final parsed = switch (raw) {
-      int value => value,
-      num value => value.round(),
-      String value => int.tryParse(value),
-      _ => null,
-    };
-    if (parsed != null && AppConstants.isValidCoverCompressionQuality(parsed)) {
-      return parsed;
-    }
-    return AppConstants.defaultCoverCompressionQuality;
-  }
-
-  static int _parseCoverCompressionMaxDimension(Object? raw) {
-    final parsed = switch (raw) {
-      int value => value,
-      num value => value.round(),
-      String value => int.tryParse(value),
-      _ => null,
-    };
-    if (parsed != null &&
-        AppConstants.isValidCoverCompressionMaxDimension(parsed)) {
-      return parsed;
-    }
-    return AppConstants.defaultCoverCompressionMaxDimension;
-  }
-
-  static TranscodeOutputFormat _parseTranscodeOutputFormat(Object? raw) {
-    if (raw is String) {
-      for (final v in TranscodeOutputFormat.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultTranscodeOutputFormat;
-  }
-
-  static TranscodeLosslessPreset _parseTranscodeLosslessPreset(Object? raw) {
-    if (raw is String) {
-      for (final v in TranscodeLosslessPreset.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultTranscodeLosslessPreset;
-  }
-
-  static int _parseTranscodeMp3BitRateKbps(Object? raw) {
-    final parsed = switch (raw) {
-      int value => value,
-      num value => value.round(),
-      String value => int.tryParse(value),
-      _ => null,
-    };
-    if (parsed != null &&
-        AppConstants.transcodeMp3BitRateOptions.contains(parsed)) {
-      return parsed;
-    }
-    return AppConstants.defaultTranscodeMp3BitRateKbps;
-  }
-
-  static TranscodeOutputMode _parseTranscodeOutputMode(Object? raw) {
-    if (raw is String) {
-      for (final v in TranscodeOutputMode.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultTranscodeOutputMode;
-  }
-
-  static TranscodeOutputMode _parseSafeTranscodeOutputMode(
-    Object? raw,
-    Object? directoryRaw,
-  ) {
-    final mode = _parseTranscodeOutputMode(raw);
-    if (mode == TranscodeOutputMode.outputDirectory &&
-        _parseOptionalPath(directoryRaw) == null) {
-      return AppConstants.defaultTranscodeOutputMode;
-    }
-    return mode;
-  }
-
-  static String? _parseOptionalPath(Object? raw) {
-    if (raw is! String) return null;
-    final trimmed = raw.trim();
-    return trimmed.isEmpty ? null : trimmed;
-  }
-
-  static int _parseTranscodeConcurrency(Object? raw) {
-    final parsed = switch (raw) {
-      int value => value,
-      num value => value.round(),
-      String value => int.tryParse(value),
-      _ => null,
-    };
-    if (parsed == null) return AppConstants.defaultTranscodeConcurrency;
-    return parsed
-        .clamp(
-          AppConstants.transcodeConcurrencyMin,
-          AppConstants.transcodeConcurrencyMax,
-        )
-        .toInt();
-  }
-
-  static String _parseTranscodeSortCriteria(Object? raw) {
-    if (raw is String) {
-      switch (raw) {
-        case 'name':
-        case 'format':
-        case 'sampleRate':
-        case 'status':
-          return raw;
-      }
-    }
-    return AppConstants.defaultTranscodeSortCriteria;
-  }
-
-  static TranscodeItemFilter _parseTranscodeFilter(Object? raw) {
-    if (raw is String) {
-      for (final v in TranscodeItemFilter.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultTranscodeItemFilter;
-  }
-
-  static LyricSaveTarget _parseLyricSaveTarget(Object? raw) {
-    if (raw is String) {
-      for (final v in LyricSaveTarget.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultLyricSaveTarget;
-  }
-
-  static LyricOutputFormat _parseLyricOutputFormat(Object? raw) {
-    if (raw is String) {
-      for (final v in LyricOutputFormat.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultLyricOutputFormat;
-  }
-
-  static LyricTranslationLayout _parseLyricTranslationLayout(Object? raw) {
-    if (raw is String) {
-      for (final v in LyricTranslationLayout.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultLyricTranslationLayout;
-  }
-
-  static List<LyricTrackType> _parseLyricTrackOrder(Object? raw) {
-    if (raw is List) {
-      final parsed = <LyricTrackType>[];
-      for (final item in raw) {
-        if (item is String) {
-          for (final v in LyricTrackType.values) {
-            if (v.name == item) {
-              parsed.add(v);
-              break;
-            }
-          }
-        }
-      }
-      if (parsed.isNotEmpty) {
-        return AppConstants.sanitizeLyricTrackOrder(parsed);
-      }
-    }
-    return List<LyricTrackType>.from(AppConstants.defaultLyricTrackOrder);
-  }
-
-  static LyricConflictPolicy _parseLyricConflictPolicy(Object? raw) {
-    if (raw is String) {
-      for (final v in LyricConflictPolicy.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultLyricConflictPolicy;
-  }
-
-  static List<LyricSourceId> _parseLyricEnabledSources(Object? raw) {
-    if (raw is List) {
-      final parsed = <LyricSourceId>[];
-      for (final item in raw) {
-        if (item is String) {
-          for (final v in LyricSourceId.values) {
-            if (v.name == item) {
-              parsed.add(v);
-              break;
-            }
-          }
-        }
-      }
-      if (parsed.isNotEmpty) {
-        return AppConstants.sanitizeLyricSourceOrder(parsed);
-      }
-    }
-    return List<LyricSourceId>.from(AppConstants.defaultLyricSourceOrder);
-  }
-
-  static LyricItemFilter _parseLyricFilter(Object? raw) {
-    if (raw is String) {
-      for (final v in LyricItemFilter.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultLyricItemFilter;
-  }
-
-  static CoverSidecarNaming _parseCoverSidecarNaming(Object? raw) {
-    if (raw is String) {
-      for (final v in CoverSidecarNaming.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultCoverSidecarNaming;
-  }
-
-  static CoverSaveTarget _parseCoverSaveTarget(Object? raw) {
-    if (raw is String) {
-      for (final v in CoverSaveTarget.values) {
-        if (v.name == raw) return v;
-      }
-    }
-    return AppConstants.defaultCoverSaveTarget;
-  }
-
-  static List<MetadataSourceId> _parseMetadataEnabledSources(Object? raw) {
-    if (raw is List) {
-      final parsed = <MetadataSourceId>[];
-      for (final item in raw) {
-        if (item is String) {
-          for (final v in MetadataSourceId.values) {
-            if (v.name == item) {
-              parsed.add(v);
-              break;
-            }
-          }
-        }
-      }
-      if (parsed.isNotEmpty) {
-        return AppConstants.sanitizeMetadataEnabledSources(parsed);
-      }
-    }
-    return List<MetadataSourceId>.from(
-      AppConstants.defaultMetadataEnabledSources,
-    );
-  }
-
-  static String _parseLyricSortCriteria(Object? raw) {
-    if (raw is String) {
-      switch (raw) {
-        case 'name':
-        case 'title':
-        case 'artist':
-        case 'status':
-          return raw;
-      }
-    }
-    return AppConstants.defaultLyricSortCriteria;
-  }
-
   @override
   bool operator ==(Object other) {
+    if (identical(this, other)) return true;
     return other is AppConfigs &&
         other.locale == locale &&
         other.themeMode == themeMode &&

@@ -9,6 +9,7 @@ import '../../providers/audio_provider.dart';
 import '../../services/cover_image_service.dart';
 import '../../services/error_message_mapper.dart';
 import '../common/bragimint_snack_bar.dart';
+import '../common/dialog_helpers.dart';
 import '../common/category_tab_bar.dart';
 import 'metadata_cover_section.dart';
 import 'metadata_extended_section.dart';
@@ -309,7 +310,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(e, l10n),
-        adaptiveHorizontalMargin: true,
       );
     } finally {
       if (mounted) {
@@ -340,7 +340,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.coverAlreadyOptimal,
-          adaptiveHorizontalMargin: true,
         );
         return;
       }
@@ -357,7 +356,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(e, l10n),
-        adaptiveHorizontalMargin: true,
       );
     } finally {
       if (mounted) {
@@ -388,7 +386,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.coverExportSuccess(p.basename(savedPath)),
-          adaptiveHorizontalMargin: true,
         );
       }
     } catch (e) {
@@ -396,7 +393,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(e, l10n),
-        adaptiveHorizontalMargin: true,
       );
     } finally {
       if (mounted) {
@@ -458,27 +454,12 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     });
   }
 
-  Future<bool> _confirmSharedSidecarMutation(String fileName) async {
-    final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.coverSidecarSharedConfirmTitle),
-        content: Text(l10n.coverSidecarSharedConfirmBody(fileName)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.confirm),
-          ),
-        ],
-      ),
-    );
-    return confirmed == true;
-  }
+  Future<bool> _confirmSharedSidecarMutation(String fileName) =>
+      confirmOverwriteSharedSidecar(
+        context,
+        AppLocalizations.of(context)!,
+        fileName,
+      );
 
   Future<void> _applyChanges({required bool close}) async {
     if (_isBusy) return;
@@ -494,14 +475,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     }
 
     final provider = context.read<AudioProvider>();
-    final sidecarPreview = provider.previewSidecarCoverTarget(
-      widget.file,
-      cover: _draftSidecarCover,
-      existingSidecarPath: _originalSidecarInfo?.path,
-    );
-    final sidecarIsFolderShared =
-        _originalSidecarInfo?.isFolderShared ??
-        (sidecarPreview.scope == SidecarCoverScope.folderShared);
     final mutatesExistingSharedSidecar =
         _sidecarDirty &&
         _originalSidecarInfo != null &&
@@ -512,11 +485,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         _originalSidecarInfo!.fileName,
       );
       if (!confirmed || !mounted) return;
-    } else if (_sidecarDirty &&
-        sidecarIsFolderShared &&
-        _draftSidecarCover != null) {
-      // Newly creating a folder-shared cover does not overwrite an existing file,
-      // so no blocking modal is needed; the inline notice already informs the user.
     }
 
     setState(() {
@@ -589,7 +557,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.metadataSavedSuccess,
-          adaptiveHorizontalMargin: true,
           coversWindow: false,
         );
         navigator.pop();
@@ -601,7 +568,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.metadataSavedSuccess,
-          adaptiveHorizontalMargin: true,
         );
       }
     } catch (e) {
@@ -615,7 +581,6 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         message: audioWriteSucceeded
             ? l10n.coverPartialSaveWarning(formatted)
             : formatted,
-        adaptiveHorizontalMargin: true,
       );
     }
   }

@@ -11,6 +11,7 @@ import '../../services/error_message_mapper.dart';
 import '../../services/lyrics/lyric_source_registry.dart';
 import '../../services/lyrics/lyrics_source.dart';
 import '../common/bragimint_snack_bar.dart';
+import '../common/dialog_helpers.dart';
 
 typedef SaveLyricTextFileCallback =
     Future<String?> Function({
@@ -32,7 +33,8 @@ class LyricsSearchDialog extends StatefulWidget {
   State<LyricsSearchDialog> createState() => _LyricsSearchDialogState();
 }
 
-class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
+class _LyricsSearchDialogState extends State<LyricsSearchDialog>
+    with DeferredDialogLoadMixin {
   late final TextEditingController _keywordController;
   late final String _initialKeyword;
   List<LyricMatchResult> _candidates = const [];
@@ -53,10 +55,6 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       !_isSaving &&
       (_keywordController.text.trim() != _initialKeyword ||
           _hasUserModifiedSelection);
-
-  bool _initialSearchScheduled = false;
-  Animation<double>? _routeAnimation;
-  AnimationStatusListener? _routeStatusListener;
 
   LyricTaskItem? _cachedPreviewItem;
   LyricDocument? _cachedPreviewDoc;
@@ -93,42 +91,10 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialSearchScheduled) return;
-    _initialSearchScheduled = true;
-    final animation = ModalRoute.of(context)?.animation;
-    if (animation == null || animation.isCompleted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _runSearch(useStructuredMetadata: true);
-      });
-      return;
-    }
-    // Wait for the dialog open transition to complete before kicking off
-    // multi-source search so the opening animation stays frame-stable.
-    _routeAnimation = animation;
-    void listener(AnimationStatus status) {
-      if (status != AnimationStatus.completed) return;
-      _detachRouteListener();
-      if (mounted) _runSearch(useStructuredMetadata: true);
-    }
-
-    _routeStatusListener = listener;
-    animation.addStatusListener(listener);
-  }
-
-  void _detachRouteListener() {
-    final listener = _routeStatusListener;
-    if (listener != null) {
-      _routeAnimation?.removeStatusListener(listener);
-      _routeStatusListener = null;
-      _routeAnimation = null;
-    }
-  }
+  void runDeferredInitialLoad() => _runSearch(useStructuredMetadata: true);
 
   @override
   void dispose() {
-    _detachRouteListener();
     _keywordController.removeListener(_onKeywordChanged);
     _keywordController.dispose();
     super.dispose();
@@ -178,7 +144,6 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }
@@ -226,7 +191,6 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.lyricsDownloadSuccess(p.basename(savedPath)),
-          adaptiveHorizontalMargin: true,
         );
       }
     } catch (error) {
@@ -235,7 +199,6 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }
@@ -263,7 +226,6 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: l10n.lyricsAppliedSuccess(widget.item.displayTitle),
-        adaptiveHorizontalMargin: true,
         coversWindow: false,
       );
       navigator.pop();
@@ -274,7 +236,6 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }
@@ -287,25 +248,11 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
     }
     _isConfirmingDiscard = true;
     try {
-      final l10n = AppLocalizations.of(context)!;
-      final shouldDiscard = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.lyricsDiscardChangesTitle),
-          content: Text(l10n.lyricsDiscardChangesMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.lyricsKeepEditing),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.lyricsDiscardAction),
-            ),
-          ],
-        ),
+      final shouldDiscard = await confirmDiscardLyricChanges(
+        context,
+        AppLocalizations.of(context)!,
       );
-      if (shouldDiscard == true && mounted) Navigator.of(context).pop();
+      if (shouldDiscard && mounted) Navigator.of(context).pop();
     } finally {
       _isConfirmingDiscard = false;
     }

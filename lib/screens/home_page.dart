@@ -10,7 +10,6 @@ import '../widgets/common/list_state.dart';
 import '../widgets/common/title_bar.dart';
 import '../widgets/home/bottom_right_panel.dart';
 import '../widgets/home/file_list_item.dart';
-import '../widgets/home/list_states.dart';
 import '../widgets/home/rename_control_panel.dart';
 import 'lyrics_page.dart';
 import 'settings_page.dart';
@@ -88,6 +87,7 @@ class _HomeContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Consumer<AudioProvider>(
       child: const BottomRightPanel(),
       builder: (context, provider, floatingPanel) {
@@ -95,8 +95,18 @@ class _HomeContent extends StatelessWidget {
         return ListPageScaffold(
           listState: provider.listState,
           controlPanel: const RenameControlPanel(),
-          empty: const EmptyState(),
-          noMatch: const NoMatchState(),
+          empty: ListStateMessage(
+            icon: Icons.library_music_outlined,
+            iconSize: AppConstants.iconSizeHuge,
+            title: l10n.emptyTitle,
+            subtitle: l10n.emptySubtitle,
+          ),
+          noMatch: ListStateMessage(
+            icon: Icons.filter_alt_off_outlined,
+            iconSize: AppConstants.iconSizeExtraLarge,
+            title: l10n.noMatchTitle,
+            subtitle: l10n.noMatchSubtitle,
+          ),
           itemCount: files.length,
           itemBuilder: (context, index) => FileListItem(file: files[index]),
           floatingPanel: floatingPanel!,

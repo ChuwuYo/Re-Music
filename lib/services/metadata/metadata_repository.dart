@@ -75,9 +75,6 @@ class MetadataRepository {
   final LinkedHashSet<String> _notFoundCoverKeys = LinkedHashSet();
   int _cachedCoverBytes = 0;
 
-  List<MetadataSourceId> get registeredSourceIds =>
-      List<MetadataSourceId>.unmodifiable(_sourcesById.keys);
-
   /// Searches all enabled providers concurrently and isolates source failures.
   Future<MetadataSearchOutcome> searchAll(
     MetadataSearchQuery query, {
@@ -286,18 +283,7 @@ class MetadataRepository {
       return const CoverFetchResult.notFound();
     }
 
-    String? primaryUrl;
-    var resolveFailed = false;
-    try {
-      primaryUrl = await _sourcesById[candidate.sourceId]?.resolveCoverUrl(
-        candidate,
-      );
-    } on Object {
-      primaryUrl = null;
-      resolveFailed = true;
-    }
-    primaryUrl ??= candidate.coverUrl;
-    final trimmedPrimary = primaryUrl?.trim();
+    final trimmedPrimary = candidate.coverUrl?.trim();
     final trimmedFallback = candidate.coverFallbackUrl?.trim();
     final urls = <String>[
       if (trimmedPrimary != null && trimmedPrimary.isNotEmpty) trimmedPrimary,
@@ -307,13 +293,11 @@ class MetadataRepository {
         trimmedFallback,
     ];
     if (urls.isEmpty) {
-      return resolveFailed
-          ? const CoverFetchResult.failed()
-          : const CoverFetchResult.notFound();
+      return const CoverFetchResult.notFound();
     }
 
     var sawNotFound = false;
-    var sawFailure = resolveFailed;
+    var sawFailure = false;
     for (final url in urls) {
       final uri = Uri.tryParse(url);
       if (uri == null || !isSafeCoverUri(uri)) {
