@@ -13,6 +13,7 @@ import '../../services/metadata/metadata_source.dart';
 import '../../services/metadata/metadata_source_registry.dart';
 import '../common/bragimint_snack_bar.dart';
 import '../common/dialog_helpers.dart';
+import '../common/search_split_dialog_shell.dart';
 
 /// Single-track online metadata search, preview, and selective-apply dialog.
 ///
@@ -512,6 +513,8 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
         title: l10n.metadataSearchDialogTitle,
         closeTooltip: l10n.close,
         onClose: _isSaving ? null : () => Navigator.of(context).pop(),
+        maxWidth: AppConstants.metadataDialogMaxWidth,
+        maxHeight: AppConstants.metadataDialogMaxHeight,
         headerActions: [
           IconButton(
             tooltip: l10n.metadataSourceDisclaimerTitle,

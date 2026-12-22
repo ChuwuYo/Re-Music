@@ -12,6 +12,7 @@ import '../../services/lyrics/lyric_source_registry.dart';
 import '../../services/lyrics/lyrics_source.dart';
 import '../common/bragimint_snack_bar.dart';
 import '../common/dialog_helpers.dart';
+import '../common/search_split_dialog_shell.dart';
 
 typedef SaveLyricTextFileCallback =
     Future<String?> Function({
@@ -276,6 +277,8 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog>
         title: l10n.lyricsSearchDialogTitle,
         closeTooltip: l10n.close,
         onClose: _isSaving ? null : _confirmClose,
+        maxWidth: AppConstants.metadataDialogMaxWidth,
+        maxHeight: AppConstants.metadataDialogMaxHeight,
         keywordController: _keywordController,
         keywordHint: l10n.lyricsSearchKeywordHint,
         keywordErrorText: _showEmptyKeywordError

@@ -24,7 +24,7 @@
 - [x] **`lib/services/lyrics/lyric_parser.dart` 与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`**：合并 TTML span 事件扫描（`_collectTtmlSpanEvents`）、缓存 `_parseTtmlTime` 结果；复用 `LyricParser.normalizeText` / `parseLrcTimestamp` 与 `dart:math` `max`（保留 Kuwo 独有的 `ml`/`kuwo` `_metadataTag` 与行首锚定正则）。
 - [x] **`lib/services/mp3_artist_tag_parser.dart` / `lib/services/vorbis_artist_tag_parser.dart` / `lib/services/artist_name_service.dart` / `lib/services/metadata_service.dart`**：共用 sync-safe int 解码、前导 ID3v2 头尾跳过（含严格校验）、`_normalizeId3FrameData` 分支与 `ArtistNameService.buildArtistMap`，并将 `_windowsReserved` `RegExp` 提升为 `static final`。
 - [x] **`lib/widgets/metadata/metadata_edit_dialog.dart`**：用 `_CoverDraft` 折叠内嵌封面与侧车封面的重复草稿逻辑。
-- [x] **`lib/widgets/metadata/metadata_search_dialog.dart` 与 `lib/widgets/lyrics/lyrics_search_dialog.dart`**：在 `lib/widgets/common/dialog_helpers.dart` 抽取公共 `SearchSplitDialogShell` 弹窗骨架、搜索栏与 5:6 分栏布局。
+- [x] **`lib/widgets/metadata/metadata_search_dialog.dart` 与 `lib/widgets/lyrics/lyrics_search_dialog.dart`**：在 `lib/widgets/common/search_split_dialog_shell.dart` 抽取公共 `SearchSplitDialogShell` 弹窗骨架、搜索栏与 5:6 分栏布局（显式透传 `maxWidth` / `maxHeight`）。
 - [x] **零散小项收口**：
   - [x] `lib/widgets/home/rename_control_panel.dart`：内联单次使用的 `_FilterMenu` / `_SortMenu` / `_SortOrderButton`。
   - [x] `lib/widgets/common/list_state.dart`：合并 `ListState.empty` / `ListState.noMatch` 分支。

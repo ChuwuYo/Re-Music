@@ -42,6 +42,10 @@ class _CoverDraft {
     state: CoverDraftState.original,
     compressionResult: null,
   );
+
+  void syncInitial(CoverImageData? original) {
+    if (!dirty) cover = original;
+  }
 }
 
 /// Comprehensive audio metadata editor dialog supporting standard writable tags
@@ -215,13 +219,9 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     if (!mounted) return;
     setState(() {
       _originalEmbeddedCover = embedded;
-      if (!_embeddedDraft.dirty) {
-        _embeddedDraft.cover = embedded;
-      }
+      _embeddedDraft.syncInitial(embedded);
       _originalSidecarInfo = sidecar;
-      if (!_sidecarDraft.dirty) {
-        _sidecarDraft.cover = sidecar?.cover;
-      }
+      _sidecarDraft.syncInitial(sidecar?.cover);
       if (embedded == null && sidecar != null && !_embeddedDraft.dirty) {
         _activeCarrier = CoverCarrier.sidecar;
       }
@@ -412,9 +412,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   void _handleRemoveCover() {
     if (_isBusy || _isCoverLoading || _activeDraft.cover == null) return;
     setState(() {
-      final hasOriginal = _activeCarrier == CoverCarrier.embedded
-          ? _originalEmbeddedCover != null
-          : _originalSidecarInfo != null;
+      final hasOriginal = _originalActiveCover != null;
       _setActiveCoverDraft(
         cover: null,
         dirty: hasOriginal,
