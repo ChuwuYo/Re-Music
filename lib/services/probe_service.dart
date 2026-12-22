@@ -227,6 +227,25 @@ class ProbeService {
         .replaceAll(RegExp(r'([\[{])\s*,'), r'$1');
   }
 
+  static File? _diagnosticLogFile(String fileName, {bool ensureDir = false}) {
+    final trimmed = fileName.trim();
+    if (trimmed.isEmpty ||
+        trimmed == '.' ||
+        trimmed == '..' ||
+        p.basename(trimmed) != trimmed) {
+      return null;
+    }
+    final logDir = Directory(
+      p.join(Directory.current.path, AppConstants.logsDirectoryName),
+    );
+    if (ensureDir && !logDir.existsSync()) {
+      logDir.createSync(recursive: true);
+    }
+    return File(p.join(logDir.path, trimmed));
+  }
+
+  /// Appends a diagnostic entry under `logs/<fileName>` when [fileName] is a
+  /// plain filename (path separators and `.`/`..` are ignored).
   static void appendDiagnosticLog({
     required String fileName,
     required String stage,
@@ -235,13 +254,8 @@ class ProbeService {
     required int maxPreviewChars,
   }) {
     try {
-      final logDir = Directory(
-        p.join(Directory.current.path, AppConstants.logsDirectoryName),
-      );
-      if (!logDir.existsSync()) {
-        logDir.createSync(recursive: true);
-      }
-      final logFile = File(p.join(logDir.path, fileName));
+      final logFile = _diagnosticLogFile(fileName, ensureDir: true);
+      if (logFile == null) return;
       final timestamp = DateTime.now().toIso8601String();
       final preview = rawOutput.length > maxPreviewChars
           ? '${rawOutput.substring(0, maxPreviewChars)}\n...[truncated]'
@@ -260,16 +274,12 @@ class ProbeService {
     }
   }
 
+  /// Truncates `logs/<fileName>` when [fileName] is a plain filename and the
+  /// file exists.
   static void resetDiagnosticLog(String fileName) {
     try {
-      final logFile = File(
-        p.join(
-          Directory.current.path,
-          AppConstants.logsDirectoryName,
-          fileName,
-        ),
-      );
-      if (logFile.existsSync()) {
+      final logFile = _diagnosticLogFile(fileName);
+      if (logFile != null && logFile.existsSync()) {
         logFile.writeAsStringSync('');
       }
     } catch (_) {

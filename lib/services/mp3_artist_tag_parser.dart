@@ -142,32 +142,10 @@ class Mp3ArtistTagParser {
   static Map<String, List<String>> _buildArtistMap(
     List<String> trackArtists,
     List<String> albumArtists,
-  ) => buildArtistMap(trackArtists: trackArtists, albumArtists: albumArtists);
-
-  static Map<String, List<String>> buildArtistMap({
-    Iterable<String> trackArtists = const [],
-    Iterable<String> albumArtists = const [],
-    bool splitRawValues = false,
-  }) => {
-    AppConstants.tagArtistTrackKey: splitRawValues
-        ? ArtistNameService.mergeArtistSources(
-            rawValues: trackArtists,
-            delimiters: const [],
-          )
-        : ArtistNameService.mergeArtistSources(
-            collections: [trackArtists],
-            delimiters: const [],
-          ),
-    AppConstants.tagArtistAlbumKey: splitRawValues
-        ? ArtistNameService.mergeArtistSources(
-            rawValues: albumArtists,
-            delimiters: const [],
-          )
-        : ArtistNameService.mergeArtistSources(
-            collections: [albumArtists],
-            delimiters: const [],
-          ),
-  };
+  ) => ArtistNameService.buildArtistMap(
+    trackCollections: [trackArtists],
+    albumCollections: [albumArtists],
+  );
 
   static String? _findCustomAlbumArtist(Map<String, String> customMetadata) {
     for (final entry in customMetadata.entries) {

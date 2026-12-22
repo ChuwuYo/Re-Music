@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../constants.dart';
+import 'artist_name_service.dart';
 import 'mp3_artist_tag_parser.dart';
 
 class _OggPageData {
@@ -241,10 +242,9 @@ class VorbisArtistTagParser {
       }
     }
 
-    return Mp3ArtistTagParser.buildArtistMap(
-      trackArtists: trackArtists,
-      albumArtists: albumArtists,
-      splitRawValues: true,
+    return ArtistNameService.buildArtistMap(
+      rawTrackArtists: trackArtists,
+      rawAlbumArtists: albumArtists,
     );
   }
 
