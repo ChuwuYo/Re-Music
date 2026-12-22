@@ -20,8 +20,8 @@
 
 ### 3. 其余 `lib/` 重复逻辑收口（预计减 ~750–1,000 行，建议按模块拆 PR）
 - [x] **`lib/services/cover_image_service.dart`**：合并 3 处 `switch (mimeType)` getter、重复的 WebP→JPEG 转换块、路径规范化、临时目录清理与 GDI+ 分配空指针检查（刻意跳过 GDI+ `lookupFunction` / `heapAllocZero` 抽象：Dart FFI 要求 `lookupFunction` 使用编译期常量泛型参数，额外包装收益极低）。
-- [ ] **`lib/providers/lyrics_provider.dart`（1,651 行）**：抽取 `startBatchFetch()` 与 `batchTransferLyrics()` 共用的批量任务 runner、`_transferSingleItem()` 状态迁移与格式解析。
-- [ ] **`lib/services/lyrics/lyric_parser.dart`（1,299 行）与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`（368 行）**：合并 TTML span 事件扫描（`_extractBackgroundSpans` / `_scanTopLevelTtmlTokens`）、缓存 `_parseTtmlTime` 结果；复用 `_normalize` / `_metadataTag` / `_timestampMs`。
+- [x] **`lib/providers/lyrics_provider.dart`**：抽取 `startBatchFetch()` 与 `batchTransferLyrics()` 共用的 `_runBatchTask` runner、`_markSkipped` / `_recordItemError` / `_recordTransferSaved` / `_outputFormatFor` 辅助。
+- [x] **`lib/services/lyrics/lyric_parser.dart` 与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`**：合并 TTML span 事件扫描（`_collectTtmlSpanEvents`）、缓存 `_parseTtmlTime` 结果；复用 `LyricParser.normalizeText` / `parseLrcTimestampMatch` 与 `dart:math` `max`（保留 Kuwo 独有的 `ml`/`kuwo` `_metadataTag` 与行首锚定正则）。
 - [x] **`lib/services/mp3_artist_tag_parser.dart` / `lib/services/vorbis_artist_tag_parser.dart` / `lib/services/artist_name_service.dart` / `lib/services/metadata_service.dart`**：共用 sync-safe int 解码、前导 ID3v2 头尾跳过（含严格校验）、`_normalizeId3FrameData` 分支与 `ArtistNameService.buildArtistMap`，并将 `_windowsReserved` `RegExp` 提升为 `static final`。
 - [ ] **`lib/widgets/metadata/metadata_edit_dialog.dart`（874 行）**：用 `_CoverDraft` 折叠内嵌封面与侧车封面的重复草稿逻辑。
 - [ ] **`lib/widgets/metadata/metadata_search_dialog.dart`（1,056 行）与 `lib/widgets/lyrics/lyrics_search_dialog.dart`（596 行）**：抽取公共搜索弹窗骨架、搜索栏与分栏布局。
@@ -43,7 +43,7 @@
 ### 1. 拆分超长 UI 与状态类
 - [ ] **拆分 `lib/widgets/metadata/metadata_search_dialog.dart`（1,056 行）**：拆为候选面板、字段表单、封面预览与提交控制器，弹窗仅保留装配与生命周期。
 - [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（785 行）**：抽取独立 Controller/ViewModel 承载编辑与预览逻辑。
-- [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,651 行）**：将批量任务编排与本地 IO 状态抽为独立服务/控制器，Provider 仅保留对外状态与命令入口。
+- [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,619 行）**：将批量任务编排与本地 IO 状态抽为独立服务/控制器，Provider 仅保留对外状态与命令入口。
 - [ ] **拆分 `lib/providers/audio_provider.dart`（1,370 行）与 `lib/providers/transcode_provider.dart`（875 行）**：按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()`。
 - [ ] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：按领域拆为 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig`，评估引入 `freezed` + `json_serializable`（保留安全解析）并增加 `schemaVersion` 迁移管线。
 - [ ] **拆分 `lib/services/file_task_coordinator.dart`**：解耦为纯 `FileLockManager`、强类型 `Stream<WorkspaceEvent>` 事件总线与 `SharedWorkspacePreferences`；引入内存期唯一 `TrackId` 替代可变 `filePath` 作为跨页追踪主键。
