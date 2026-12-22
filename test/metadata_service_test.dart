@@ -625,7 +625,7 @@ void main() {
       );
       try {
         List<int> textFrame(String id, String value) {
-          final payload = [3, ...utf8.encode(value)];
+          final payload = [0, ...latin1.encode(value)];
           return [
             ...ascii.encode(id),
             0,
