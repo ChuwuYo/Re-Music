@@ -28,6 +28,7 @@ import 'package:bragimint/widgets/common/app_dropdown_menu.dart';
 import 'package:bragimint/widgets/common/left_sidebar.dart';
 import 'package:bragimint/widgets/common/list_state.dart';
 import 'package:bragimint/widgets/common/smart_menu_anchor.dart';
+import 'package:bragimint/widgets/home/rename_control_panel.dart';
 import 'package:bragimint/widgets/home/file_list_item.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_bottom_panel.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_search_dialog.dart';
@@ -240,6 +241,69 @@ void main() {
       );
       expect(scrollView.physics, isNot(isA<NeverScrollableScrollPhysics>()));
     });
+
+    testWidgets('ListStateSliver switches between empty, noMatch, and ready', (
+      WidgetTester tester,
+    ) async {
+      Widget buildFor(ListState state) => _wrapApp(
+        CustomScrollView(
+          slivers: [
+            ListStateSliver(
+              state: state,
+              empty: const Text('Empty'),
+              noMatch: const Text('No match'),
+              itemCount: 2,
+              itemBuilder: (_, index) => Text('Item $index'),
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(buildFor(ListState.empty));
+      expect(find.text('Empty'), findsOneWidget);
+      expect(find.text('No match'), findsNothing);
+
+      await tester.pumpWidget(buildFor(ListState.noMatch));
+      expect(find.text('No match'), findsOneWidget);
+      expect(find.text('Empty'), findsNothing);
+
+      await tester.pumpWidget(buildFor(ListState.ready));
+      expect(find.text('Item 0'), findsOneWidget);
+      expect(find.text('Item 1'), findsOneWidget);
+    });
+
+    testWidgets(
+      'RenameControlPanel updates filter, sort criteria, and sort direction',
+      (WidgetTester tester) async {
+        final audioProvider = AudioProvider();
+        addTearDown(audioProvider.dispose);
+        final l10n = AppLocalizationsEn();
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AudioProvider>.value(
+            value: audioProvider,
+            child: _wrapApp(const RenameControlPanel()),
+          ),
+        );
+
+        await tester.tap(find.byTooltip(l10n.filter));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.showNeedRename));
+        await tester.pumpAndSettle();
+        expect(audioProvider.filter, FileFilter.invalid);
+
+        await tester.tap(find.byTooltip(l10n.sort));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.sortByTitle));
+        await tester.pumpAndSettle();
+        expect(audioProvider.sortCriteria, 'title');
+
+        expect(audioProvider.sortAscending, isTrue);
+        await tester.tap(find.byTooltip(l10n.sortAscending));
+        await tester.pumpAndSettle();
+        expect(audioProvider.sortAscending, isFalse);
+      },
+    );
   });
 
   group('Step 4B error mapping and resilient scan', () {

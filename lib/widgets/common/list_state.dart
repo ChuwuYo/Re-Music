@@ -74,18 +74,11 @@ class ListStateSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (state) {
-      ListState.empty => SliverFillRemaining(
+      ListState.empty || ListState.noMatch => SliverFillRemaining(
         hasScrollBody: false,
         child: Padding(
           padding: EdgeInsets.only(bottom: bottomPadding),
-          child: empty,
-        ),
-      ),
-      ListState.noMatch => SliverFillRemaining(
-        hasScrollBody: false,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: bottomPadding),
-          child: noMatch,
+          child: state == ListState.empty ? empty : noMatch,
         ),
       ),
       ListState.ready => SliverPadding(
