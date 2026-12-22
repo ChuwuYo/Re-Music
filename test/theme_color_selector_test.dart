@@ -83,6 +83,7 @@ void main() {
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));
 
     final field = find.byType(TextField);
+    final original = controller.themeHue;
     await tester.enterText(field, '999');
     await tester.tap(find.text(l10n.apply));
     await tester.pumpAndSettle();
@@ -96,7 +97,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(controller.themeHue, isNot(999));
+    expect(controller.themeHue, original);
     expect(tester.widget<TextField>(field).controller!.text, '999');
   });
 
@@ -153,7 +154,15 @@ void main() {
 
     expect(controller.themeHue, 120);
     expect(find.text(l10n.invalidNumber), findsNothing);
-    expect(find.textContaining('Enter a hue'), findsNothing);
+    expect(
+      find.text(
+        l10n.invalidHueRange(
+          AppConstants.themeHueMin,
+          AppConstants.themeHueMax,
+        ),
+      ),
+      findsNothing,
+    );
     expect(tester.widget<TextField>(field).controller!.text, '120');
   });
 }

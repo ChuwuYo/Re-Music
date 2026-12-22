@@ -617,6 +617,100 @@ void main() {
     },
   );
 
+  test(
+    'Mp3ArtistTagParser.readStructuredArtists prefers ID3 frames and merges fallbacks',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'BRAGIMINT_id3_priority_',
+      );
+      try {
+        List<int> textFrame(String id, String value) {
+          final payload = [3, ...utf8.encode(value)];
+          return [
+            ...ascii.encode(id),
+            0,
+            0,
+            0,
+            payload.length,
+            0,
+            0,
+            ...payload,
+          ];
+        }
+
+        final file = File('${dir.path}/with_id3.mp3');
+        final frames = [
+          ...textFrame('TPE1', 'ID3 Track'),
+          ...textFrame('TPE2', 'ID3 Album'),
+        ];
+        file.writeAsBytesSync([
+          0x49,
+          0x44,
+          0x33,
+          3,
+          0,
+          0,
+          (frames.length >> 21) & 0x7F,
+          (frames.length >> 14) & 0x7F,
+          (frames.length >> 7) & 0x7F,
+          frames.length & 0x7F,
+          ...frames,
+        ]);
+
+        final fromId3 = Mp3ArtistTagParser.readStructuredArtists(
+          file.path,
+          leadPerformer: 'Fallback Track',
+          bandOrOrchestra: 'Fallback Album',
+          customMetadata: const {'ALBUM ARTIST': 'Custom Album'},
+        );
+        expect(fromId3[AppConstants.tagArtistTrackKey], ['ID3 Track']);
+        expect(fromId3[AppConstants.tagArtistAlbumKey], ['ID3 Album']);
+
+        final partialFile = File('${dir.path}/only_tpe1.mp3');
+        final partialFrames = textFrame('TPE1', 'Only ID3 Track');
+        partialFile.writeAsBytesSync([
+          0x49,
+          0x44,
+          0x33,
+          3,
+          0,
+          0,
+          (partialFrames.length >> 21) & 0x7F,
+          (partialFrames.length >> 14) & 0x7F,
+          (partialFrames.length >> 7) & 0x7F,
+          partialFrames.length & 0x7F,
+          ...partialFrames,
+        ]);
+
+        final partial = Mp3ArtistTagParser.readStructuredArtists(
+          partialFile.path,
+          leadPerformer: 'Fallback Track',
+          bandOrOrchestra: 'Fallback Band',
+          customMetadata: const {'ALBUM ARTIST': 'Custom Album'},
+        );
+        expect(partial[AppConstants.tagArtistTrackKey], ['Only ID3 Track']);
+        expect(partial[AppConstants.tagArtistAlbumKey], [
+          'Fallback Band',
+          'Custom Album',
+        ]);
+
+        final fallback = Mp3ArtistTagParser.readStructuredArtists(
+          '${dir.path}/missing.mp3',
+          leadPerformer: 'Fallback Track',
+          bandOrOrchestra: 'Fallback Band',
+          customMetadata: const {'ALBUM ARTIST': 'Custom Album'},
+        );
+        expect(fallback[AppConstants.tagArtistTrackKey], ['Fallback Track']);
+        expect(fallback[AppConstants.tagArtistAlbumKey], [
+          'Fallback Band',
+          'Custom Album',
+        ]);
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    },
+  );
+
   test('parseVorbisCommentBlock keeps multi-value artist and album artist', () {
     Uint8List block(List<String> comments) {
       final bytes = BytesBuilder();
