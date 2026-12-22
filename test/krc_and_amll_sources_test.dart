@@ -12,11 +12,7 @@ import 'package:bragimint/services/lyrics/krc_decryptor.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
-http.Response _json(Object body, {int status = 200}) => http.Response(
-  jsonEncode(body),
-  status,
-  headers: {'content-type': 'application/json; charset=utf-8'},
-);
+import 'support/http_fixtures.dart';
 
 String _encryptKrc(String text) {
   final compressed = zlib.encode(utf8.encode(text));
@@ -146,7 +142,7 @@ void main() {
               'pagesize': '5',
               'showtype': '1',
             });
-            return _json({
+            return jsonHttpResponse({
               'status': 1,
               'errcode': 0,
               'data': {
@@ -171,7 +167,7 @@ void main() {
               );
               expect(request.url.queryParameters['duration'], '123000');
               expect(request.url.queryParameters['hash'], 'song-hash');
-              return _json({
+              return jsonHttpResponse({
                 'proposal': 'plain-best',
                 'candidates': [
                   {
@@ -209,7 +205,7 @@ void main() {
             expect(request.url.queryParameters['id'], 'verbatim-high');
             expect(request.url.queryParameters['accesskey'], 'b');
             expect(request.url.queryParameters['fmt'], 'krc');
-            return _json({
+            return jsonHttpResponse({
               'content': _encryptKrc(
                 _krcText.replaceFirst('LANGUAGE', _languagePayload()),
               ),
@@ -245,12 +241,12 @@ void main() {
     test('handles plain contenttype 2 without KRC decryption', () async {
       final client = MockClient((request) async {
         if (request.url.path == '/download') {
-          return _json({
+          return jsonHttpResponse({
             'content': base64.encode(utf8.encode('[00:01.00]plain text')),
             'contenttype': 2,
           });
         }
-        return _json({
+        return jsonHttpResponse({
           'candidates': [
             {'id': 'lyric', 'accesskey': 'key', 'krctype': 2, 'contenttype': 2},
           ],
@@ -280,7 +276,7 @@ void main() {
           expect(request.url.queryParameters['ver'], '1');
           expect(request.url.queryParameters['man'], 'yes');
           expect(request.url.queryParameters['client'], 'pc');
-          return _json({
+          return jsonHttpResponse({
             'candidates': [
               {
                 'id': '42',
@@ -319,13 +315,13 @@ void main() {
       final missing = KugouLyricsSource(
         client: MockClient((request) async {
           if (request.url.path == '/search') {
-            return _json({
+            return jsonHttpResponse({
               'candidates': [
                 {'id': '1', 'accesskey': 'a'},
               ],
             });
           }
-          return _json({'content': ''});
+          return jsonHttpResponse({'content': ''});
         }),
       );
       expect(
@@ -385,7 +381,7 @@ void main() {
                 headers: {'retry-after': '5'},
               );
             }
-            return _json({'candidates': []});
+            return jsonHttpResponse({'candidates': []});
           }),
         );
         final result = await source.searchWithDiagnostics(

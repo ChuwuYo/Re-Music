@@ -9,103 +9,13 @@ import 'package:bragimint/models/lyric_task_item.dart';
 import 'package:bragimint/providers/audio_provider.dart';
 import 'package:bragimint/providers/lyrics_provider.dart';
 import 'package:bragimint/providers/transcode_provider.dart';
-import 'package:bragimint/services/ffmpeg_binary_service.dart';
 import 'package:bragimint/services/file_task_coordinator.dart';
 import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
-class _StubLyricsIoService extends LyricsIoService {
-  _StubLyricsIoService(this.items);
-
-  final Map<String, LyricTaskItem> items;
-  final List<String> writtenPaths = [];
-
-  @override
-  Future<LyricTaskItem> loadTrackItem(
-    String audioFilePath, {
-    List<String> artistSplitDelimiters =
-        AppConstants.defaultArtistSplitDelimiters,
-    String? sidecarDirectory,
-  }) async {
-    return items[audioFilePath] ??
-        LyricTaskItem(
-          filePath: audioFilePath,
-          fileName: p.basename(audioFilePath),
-          title: p.basenameWithoutExtension(audioFilePath),
-        );
-  }
-
-  @override
-  Future<LocalLyricInspection> inspectLocalLyrics(
-    String audioFilePath, {
-    bool hasPreloadedEmbeddedLyrics = false,
-    String? preloadedEmbeddedLyrics,
-    String? sidecarDirectory,
-  }) async {
-    return const LocalLyricInspection(
-      syncType: LyricSyncType.none,
-      hasEmbeddedLyric: false,
-    );
-  }
-
-  @override
-  Future<String?> writeLyrics({
-    required String audioFilePath,
-    required String formattedText,
-    required LyricSaveTarget saveTarget,
-    required LyricOutputFormat outputFormat,
-    String? sidecarDirectory,
-  }) async {
-    writtenPaths.add(audioFilePath);
-    return null;
-  }
-}
-
-class _StubBinaryService extends FfmpegBinaryService {
-  const _StubBinaryService();
-
-  @override
-  FfmpegBinaryResolution resolveDetailed({
-    String? customFfmpegPath,
-    String? customFfprobePath,
-  }) => const FfmpegBinaryResolution.found(
-    FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe'),
-  );
-}
-
-class _GatedLyricsSource extends LyricsSource {
-  _GatedLyricsSource(this.gate, {this.returnEmpty = false});
-
-  final Completer<void> gate;
-  final bool returnEmpty;
-
-  @override
-  LyricSourceId get id => LyricSourceId.netease;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async {
-    await gate.future;
-    if (returnEmpty) return const [];
-    return [
-      LyricCandidate(
-        sourceId: LyricSourceId.netease,
-        id: '1',
-        title: query.title,
-      ),
-    ];
-  }
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    return const LyricDocument(
-      lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
-    );
-  }
-}
+import 'support/lyrics_fakes.dart';
+import 'support/process_fakes.dart';
 
 void main() {
   group('FileTaskCoordinator', () {
@@ -186,7 +96,7 @@ void main() {
       'rename, metadata, lyrics, and delimiter updates sync across providers',
       () async {
         final coordinator = FileTaskCoordinator();
-        final io = _StubLyricsIoService({
+        final io = FakeLyricsIoService({
           'C:/Music/01.flac': const LyricTaskItem(
             filePath: 'C:/Music/01.flac',
             fileName: '01.flac',
@@ -204,7 +114,7 @@ void main() {
         );
         final transcodeProvider = TranscodeProvider(
           coordinator: coordinator,
-          binaryService: const _StubBinaryService(),
+          binaryService: const FakeBinaryService.found(),
           probeRunner: (_, args) async =>
               '{"format":{"format_name":"flac","duration":"120.0"},'
               '"streams":[{"codec_type":"audio","codec_name":"flac",'
@@ -258,7 +168,7 @@ void main() {
           saveTarget: LyricSaveTarget.embedded,
         );
         expect(saved, isTrue);
-        expect(io.writtenPaths, ['C:/Music/New Title.flac']);
+        expect(io.writeLog.map((e) => e.path), ['C:/Music/New Title.flac']);
       },
     );
 
@@ -315,7 +225,7 @@ void main() {
       () async {
         final coordinator = FileTaskCoordinator();
         final gate = Completer<void>();
-        final io = _StubLyricsIoService({
+        final io = FakeLyricsIoService({
           'C:/Music/old.flac': const LyricTaskItem(
             filePath: 'C:/Music/old.flac',
             fileName: 'old.flac',
@@ -324,7 +234,25 @@ void main() {
         });
         final lyricsProvider = LyricsProvider(
           coordinator: coordinator,
-          repository: LyricsRepository(sources: [_GatedLyricsSource(gate)]),
+          repository: LyricsRepository(
+            sources: [
+              StubLyricsSource(
+                onSearch: (query, _) async {
+                  await gate.future;
+                  return [
+                    LyricCandidate(
+                      sourceId: LyricSourceId.netease,
+                      id: '1',
+                      title: query.title,
+                    ),
+                  ];
+                },
+                onFetch: (_, _) async => const LyricDocument(
+                  lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
+                ),
+              ),
+            ],
+          ),
           ioService: io,
         );
         addTearDown(lyricsProvider.dispose);
@@ -338,7 +266,7 @@ void main() {
 
         final summary = await batchFuture;
         expect(summary.saved, 1);
-        expect(io.writtenPaths, ['C:/Music/new.flac']);
+        expect(io.writeLog.map((e) => e.path), ['C:/Music/new.flac']);
       },
     );
 
@@ -347,7 +275,7 @@ void main() {
       () async {
         final coordinator = FileTaskCoordinator();
         final gate = Completer<void>();
-        final io = _StubLyricsIoService({
+        final io = FakeLyricsIoService({
           'C:/Music/old.flac': const LyricTaskItem(
             filePath: 'C:/Music/old.flac',
             fileName: 'old.flac',
@@ -357,7 +285,14 @@ void main() {
         final lyricsProvider = LyricsProvider(
           coordinator: coordinator,
           repository: LyricsRepository(
-            sources: [_GatedLyricsSource(gate, returnEmpty: true)],
+            sources: [
+              StubLyricsSource(
+                onSearch: (_, _) async {
+                  await gate.future;
+                  return const [];
+                },
+              ),
+            ],
           ),
           ioService: io,
         );

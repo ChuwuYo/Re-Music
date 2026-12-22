@@ -13,7 +13,6 @@ import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/l10n/app_localizations_en.dart';
 import 'package:bragimint/l10n/app_localizations_zh.dart';
 import 'package:bragimint/models/audio_probe_info.dart';
-import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/models/lyric_task_item.dart';
 import 'package:bragimint/models/transcode_item.dart';
 import 'package:bragimint/providers/audio_provider.dart';
@@ -23,11 +22,8 @@ import 'package:bragimint/providers/navigation_provider.dart';
 import 'package:bragimint/providers/theme_provider.dart';
 import 'package:bragimint/providers/transcode_provider.dart';
 import 'package:bragimint/services/error_message_mapper.dart';
-import 'package:bragimint/services/ffmpeg_binary_service.dart';
 import 'package:bragimint/services/file_service.dart';
-import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
-import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/widgets/common/app_dropdown_menu.dart';
 import 'package:bragimint/widgets/common/left_sidebar.dart';
 import 'package:bragimint/widgets/common/list_state.dart';
@@ -36,6 +32,9 @@ import 'package:bragimint/widgets/home/file_list_item.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_bottom_panel.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_search_dialog.dart';
 import 'package:bragimint/widgets/transcode/transcode_item_card.dart';
+
+import 'support/lyrics_fakes.dart';
+import 'support/process_fakes.dart';
 
 Widget _wrapApp(
   Widget child, {
@@ -60,57 +59,6 @@ Widget _wrapApp(
     );
   }
   return app;
-}
-
-class _FakeBinaryService extends FfmpegBinaryService {
-  const _FakeBinaryService();
-
-  @override
-  FfmpegBinaryResolution resolveDetailed({
-    String? customFfmpegPath,
-    String? customFfprobePath,
-  }) => const FfmpegBinaryResolution.found(
-    FfmpegBinaryPaths(ffmpegPath: 'ffmpeg.exe', ffprobePath: 'ffprobe.exe'),
-  );
-}
-
-class _SpyLyricsSource extends LyricsSource {
-  int searchCalls = 0;
-
-  @override
-  LyricSourceId get id => LyricSourceId.netease;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = 10,
-  }) async {
-    searchCalls++;
-    return const [];
-  }
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async => null;
-
-  @override
-  void close() {}
-}
-
-class _StubLyricsIoService extends LyricsIoService {
-  @override
-  Future<LyricTaskItem> loadTrackItem(
-    String filePath, {
-    List<String> artistSplitDelimiters =
-        AppConstants.defaultArtistSplitDelimiters,
-    String? sidecarDirectory,
-  }) async {
-    return LyricTaskItem(
-      filePath: filePath,
-      fileName: p.basename(filePath),
-      title: p.basenameWithoutExtension(filePath),
-      status: LyricItemStatus.idle,
-    );
-  }
 }
 
 void main() {
@@ -159,7 +107,7 @@ void main() {
         final nav = NavigationController()..setSidebarExpanded(true);
         final audio = AudioProvider();
         final transcode = TranscodeProvider(
-          binaryService: const _FakeBinaryService(),
+          binaryService: const FakeBinaryService.found(),
         );
         final lyrics = LyricsProvider();
         final locale = LocaleController()..setLocale(const Locale('en'));
@@ -490,7 +438,7 @@ void main() {
         var dirExists = true;
         final existingFiles = <String>{'C:/music/a.flac', 'C:/music/b.flac'};
         final provider = TranscodeProvider(
-          binaryService: const _FakeBinaryService(),
+          binaryService: const FakeBinaryService.found(),
           directoryExists: (_) => dirExists,
           fileExists: existingFiles.contains,
           probeRunner: (executable, arguments) async {
@@ -603,7 +551,7 @@ duration=120.0
       'TranscodeItemCard hides output for skipped, shows spinner for probing, and removes item',
       (WidgetTester tester) async {
         final provider = TranscodeProvider(
-          binaryService: const _FakeBinaryService(),
+          binaryService: const FakeBinaryService.found(),
         );
         final skippedItem = TranscodeItem(
           inputPath: 'C:/music/a.mp3',
@@ -647,7 +595,7 @@ duration=120.0
       'LyricsProvider preserves list on empty replace and LyricsBottomPanel shows filtered count summary',
       (WidgetTester tester) async {
         final provider = LyricsProvider(
-          ioService: _StubLyricsIoService(),
+          ioService: FakeLyricsIoService(),
           repository: LyricsRepository(sources: const []),
         );
         await provider.addFiles(const ['C:/music/song1.flac']);
@@ -671,9 +619,9 @@ duration=120.0
     testWidgets(
       'LyricsSearchDialog blocks empty manual search instead of silently falling back',
       (WidgetTester tester) async {
-        final spySource = _SpyLyricsSource();
+        final spySource = StubLyricsSource();
         final provider = LyricsProvider(
-          ioService: _StubLyricsIoService(),
+          ioService: FakeLyricsIoService(),
           repository: LyricsRepository(sources: [spySource]),
         );
         const item = LyricTaskItem(
@@ -690,7 +638,7 @@ duration=120.0
           ),
         );
         await tester.pumpAndSettle();
-        final callsAfterOpen = spySource.searchCalls;
+        final callsAfterOpen = spySource.searchAttempts;
         expect(callsAfterOpen, greaterThanOrEqualTo(1));
 
         // Clear keyword: search button disables, Enter shows validation hint and does not search.
@@ -705,7 +653,7 @@ duration=120.0
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pump();
         expect(find.text('Enter a search keyword'), findsOneWidget);
-        expect(spySource.searchCalls, callsAfterOpen);
+        expect(spySource.searchAttempts, callsAfterOpen);
       },
     );
   });

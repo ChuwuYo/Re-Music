@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:bragimint/services/ffmpeg_binary_service.dart';
+
+import 'support/process_fakes.dart';
 
 void main() {
   late Directory tempDir;
@@ -88,7 +89,7 @@ void main() {
       final ok = await service.validateBinary(
         fakeFfmpeg.path,
         expectedTool: 'ffmpeg',
-        startProcess: (_, _) async => _FakeProcess(
+        startProcess: (_, _) async => FakeProcess(
           exitCode: 0,
           stdoutBytes: [0xff, 0xfe, ...utf8.encode('ffmpeg version 7.1')],
         ),
@@ -100,7 +101,7 @@ void main() {
       final wrongTool = await service.validateBinary(
         fakeFfmpeg.path,
         expectedTool: 'ffmpeg',
-        startProcess: (_, _) async => _FakeProcess(
+        startProcess: (_, _) async => FakeProcess(
           exitCode: 0,
           stdoutBytes: utf8.encode('ffprobe version 7.1'),
         ),
@@ -108,7 +109,7 @@ void main() {
       final nonZero = await service.validateBinary(
         fakeFfmpeg.path,
         expectedTool: 'ffmpeg',
-        startProcess: (_, _) async => _FakeProcess(
+        startProcess: (_, _) async => FakeProcess(
           exitCode: 1,
           stdoutBytes: utf8.encode('ffmpeg version 7.1'),
         ),
@@ -118,11 +119,7 @@ void main() {
     });
 
     test('returns false and escalates kill on timeout', () async {
-      final process = _FakeProcess(
-        exitCode: 0,
-        stdoutBytes: const [],
-        hang: true,
-      );
+      final process = FakeProcess(hang: true);
       final ok = await service.validateBinary(
         fakeFfmpeg.path,
         expectedTool: 'ffmpeg',
@@ -136,46 +133,4 @@ void main() {
       ]);
     });
   });
-}
-
-class _FakeProcess implements Process {
-  _FakeProcess({
-    required int exitCode,
-    required List<int> stdoutBytes,
-    bool hang = false,
-  }) : _exitCode = hang ? Completer<int>().future : Future.value(exitCode),
-       _stdout = hang
-           ? StreamController<List<int>>().stream
-           : Stream.fromIterable([stdoutBytes]),
-       _stderr = hang
-           ? StreamController<List<int>>().stream
-           : const Stream.empty(),
-       _stdin = IOSink(StreamController<List<int>>().sink);
-
-  final Future<int> _exitCode;
-  final Stream<List<int>> _stdout;
-  final Stream<List<int>> _stderr;
-  final IOSink _stdin;
-  final List<ProcessSignal> killSignals = [];
-
-  @override
-  Future<int> get exitCode => _exitCode;
-
-  @override
-  Stream<List<int>> get stdout => _stdout;
-
-  @override
-  Stream<List<int>> get stderr => _stderr;
-
-  @override
-  IOSink get stdin => _stdin;
-
-  @override
-  int get pid => 0;
-
-  @override
-  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
-    killSignals.add(signal);
-    return true;
-  }
 }

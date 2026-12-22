@@ -7,7 +7,6 @@ import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/models/lyric_task_item.dart';
 import 'package:bragimint/providers/audio_provider.dart';
 import 'package:bragimint/providers/lyrics_provider.dart';
-import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -20,106 +19,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-class _ControlledIoService extends LyricsIoService {
-  _ControlledIoService({required this.items, required this.onInspect});
-
-  final Map<String, LyricTaskItem> items;
-  final Future<LocalLyricInspection> Function(
-    String path,
-    String? sidecarDirectory,
-  )
-  onInspect;
-
-  @override
-  Future<LyricTaskItem> loadTrackItem(
-    String audioFilePath, {
-    List<String> artistSplitDelimiters =
-        AppConstants.defaultArtistSplitDelimiters,
-    String? sidecarDirectory,
-  }) async {
-    return items[audioFilePath]!;
-  }
-
-  @override
-  Future<LocalLyricInspection> inspectLocalLyrics(
-    String audioFilePath, {
-    bool hasPreloadedEmbeddedLyrics = false,
-    String? preloadedEmbeddedLyrics,
-    String? sidecarDirectory,
-  }) {
-    return onInspect(audioFilePath, sidecarDirectory);
-  }
-
-  @override
-  Future<String?> writeLyrics({
-    required String audioFilePath,
-    required String formattedText,
-    required LyricSaveTarget saveTarget,
-    required LyricOutputFormat outputFormat,
-    String? sidecarDirectory,
-  }) async {
-    return saveTarget == LyricSaveTarget.embedded ? null : '/written/track.lrc';
-  }
-}
-
-class _FakeAudioProvider extends AudioProvider {
-  _FakeAudioProvider({this.completer});
-
-  final Completer<void>? completer;
-
-  @override
-  Future<void> updateMetadata(
-    AudioFile file, {
-    required String title,
-    required String trackArtist,
-    required String albumArtist,
-    required String album,
-    required String trackNumber,
-    required String trackTotal,
-    required String year,
-    required String genre,
-    required String comment,
-    int? discNumber,
-    int? discTotal,
-    double? bpm,
-    String? composer,
-    String? lyricist,
-    String? publisher,
-    String? language,
-    String? lyrics,
-    Map<String, String>? customTags,
-    bool updateCover = false,
-    CoverImageData? cover,
-  }) async {
-    if (completer != null) {
-      await completer!.future;
-    }
-  }
-}
-
-class _StaticSource extends LyricsSource {
-  @override
-  LyricSourceId get id => LyricSourceId.netease;
-
-  @override
-  Future<List<LyricCandidate>> search(
-    LyricSearchQuery query, {
-    int limit = AppConstants.lyricSearchLimit,
-  }) async => const [
-    LyricCandidate(
-      sourceId: LyricSourceId.netease,
-      id: '1',
-      title: 'Song A',
-      artists: ['Artist A'],
-    ),
-  ];
-
-  @override
-  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async =>
-      const LyricDocument(
-        lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
-      );
-}
+import 'support/audio_fakes.dart';
+import 'support/lyrics_fakes.dart';
 
 void main() {
   tearDown(BragiMintSnackBar.dismissCurrent);
@@ -182,24 +83,23 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final io = _ControlledIoService(
-        items: {
-          '/music/a.flac': const LyricTaskItem(
-            filePath: '/music/a.flac',
-            fileName: 'a.flac',
-            title: 'Song A',
-            artists: ['Artist A'],
-            localSyncType: LyricSyncType.line,
-            hasEmbeddedLyric: true,
-          ),
-        },
-        onInspect: (_, _) async => const LocalLyricInspection(
-          syncType: LyricSyncType.line,
-          hasEmbeddedLyric: true,
-          rawText: '[00:01.00]Initial line',
-          embeddedText: '[00:01.00]Initial line',
-        ),
-      );
+      final io =
+          FakeLyricsIoService({
+              '/music/a.flac': const LyricTaskItem(
+                filePath: '/music/a.flac',
+                fileName: 'a.flac',
+                title: 'Song A',
+                artists: ['Artist A'],
+                localSyncType: LyricSyncType.line,
+                hasEmbeddedLyric: true,
+              ),
+            })
+            ..onInspect = (_, _) async => const LocalLyricInspection(
+              syncType: LyricSyncType.line,
+              hasEmbeddedLyric: true,
+              rawText: '[00:01.00]Initial line',
+              embeddedText: '[00:01.00]Initial line',
+            );
       final provider = LyricsProvider(
         repository: LyricsRepository(sources: const []),
         ioService: io,
@@ -269,21 +169,38 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final provider = LyricsProvider(
-        repository: LyricsRepository(sources: [_StaticSource()]),
-        ioService: _ControlledIoService(
-          items: {
-            '/music/a.flac': const LyricTaskItem(
-              filePath: '/music/a.flac',
-              fileName: 'a.flac',
-              title: 'Song A',
-              artists: ['Artist A'],
+        repository: LyricsRepository(
+          sources: [
+            StubLyricsSource(
+              candidates: const [
+                LyricCandidate(
+                  sourceId: LyricSourceId.netease,
+                  id: '1',
+                  title: 'Song A',
+                  artists: ['Artist A'],
+                ),
+              ],
+              documents: const {
+                '1': LyricDocument(
+                  lines: [LyricLine(startMs: 1000, originalText: 'Hello')],
+                ),
+              },
             ),
-          },
-          onInspect: (_, _) async => const LocalLyricInspection(
-            syncType: LyricSyncType.none,
-            hasEmbeddedLyric: false,
-          ),
+          ],
         ),
+        ioService:
+            FakeLyricsIoService({
+                '/music/a.flac': const LyricTaskItem(
+                  filePath: '/music/a.flac',
+                  fileName: 'a.flac',
+                  title: 'Song A',
+                  artists: ['Artist A'],
+                ),
+              })
+              ..onInspect = (_, _) async => const LocalLyricInspection(
+                syncType: LyricSyncType.none,
+                hasEmbeddedLyric: false,
+              ),
       );
       addTearDown(provider.dispose);
       await provider.addFiles(['/music/a.flac']);
@@ -334,31 +251,30 @@ void main() {
     () async {
       final slowInspect = Completer<LocalLyricInspection>();
       var inspectCalls = 0;
-      final io = _ControlledIoService(
-        items: {
-          '/music/a.flac': const LyricTaskItem(
-            filePath: '/music/a.flac',
-            fileName: 'a.flac',
-            title: 'Song A',
-            localSyncType: LyricSyncType.none,
-          ),
-        },
-        onInspect: (_, sidecarDir) {
-          inspectCalls++;
-          if (sidecarDir == '/custom/dir') {
-            return Future.value(
-              const LocalLyricInspection(
-                syncType: LyricSyncType.line,
-                hasEmbeddedLyric: false,
-                sidecarPath: '/custom/dir/a.lrc',
-                rawText: '[00:01.00]From custom dir',
-                hasDecodingWarning: true,
+      final io =
+          FakeLyricsIoService({
+              '/music/a.flac': const LyricTaskItem(
+                filePath: '/music/a.flac',
+                fileName: 'a.flac',
+                title: 'Song A',
+                localSyncType: LyricSyncType.none,
               ),
-            );
-          }
-          return slowInspect.future;
-        },
-      );
+            })
+            ..onInspect = (_, sidecarDir) {
+              inspectCalls++;
+              if (sidecarDir == '/custom/dir') {
+                return Future.value(
+                  const LocalLyricInspection(
+                    syncType: LyricSyncType.line,
+                    hasEmbeddedLyric: false,
+                    sidecarPath: '/custom/dir/a.lrc',
+                    rawText: '[00:01.00]From custom dir',
+                    hasDecodingWarning: true,
+                  ),
+                );
+              }
+              return slowInspect.future;
+            };
       final provider = LyricsProvider(
         repository: LyricsRepository(sources: const []),
         ioService: io,
@@ -406,7 +322,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final completer = Completer<void>();
-      final audioProvider = _FakeAudioProvider(completer: completer);
+      final audioProvider = RecordingAudioProvider()
+        ..onUpdateMetadata = (_) => completer.future;
       addTearDown(audioProvider.dispose);
       final file = AudioFile(
         path: '/music/test.flac',

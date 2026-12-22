@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/providers/theme_provider.dart';
 import 'package:bragimint/services/system_font_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/process_fakes.dart';
 
 class _FakeFontService extends SystemFontService {
   _FakeFontService(this.results);
@@ -15,36 +16,6 @@ class _FakeFontService extends SystemFontService {
 
   @override
   Future<List<String>> loadFamilies() async => results[calls++];
-}
-
-class _FakeProcess implements Process {
-  _FakeProcess({required this.stdoutStream, required this.exitCodeCompleter});
-
-  final Stream<List<int>> stdoutStream;
-  final Completer<int> exitCodeCompleter;
-  final StreamController<List<int>> _stdinController =
-      StreamController<List<int>>()..stream.listen((_) {});
-  @override
-  late final IOSink stdin = IOSink(_stdinController.sink);
-  bool killed = false;
-
-  @override
-  Stream<List<int>> get stdout => stdoutStream;
-
-  @override
-  Stream<List<int>> get stderr => const Stream<List<int>>.empty();
-
-  @override
-  Future<int> get exitCode => exitCodeCompleter.future;
-
-  @override
-  int get pid => 12345;
-
-  @override
-  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
-    killed = true;
-    return true;
-  }
 }
 
 void main() {
@@ -97,7 +68,7 @@ void main() {
     test('parses sorted unique families on zero exit code', () async {
       final stdoutController = StreamController<List<int>>();
       final exitCompleter = Completer<int>();
-      final fakeProcess = _FakeProcess(
+      final fakeProcess = FakeProcess(
         stdoutStream: stdoutController.stream,
         exitCodeCompleter: exitCompleter,
       );
@@ -120,7 +91,7 @@ void main() {
       () async {
         final stdoutController = StreamController<List<int>>();
         final exitCompleter = Completer<int>();
-        final fakeProcess = _FakeProcess(
+        final fakeProcess = FakeProcess(
           stdoutStream: stdoutController.stream,
           exitCodeCompleter: exitCompleter,
         );
@@ -144,7 +115,7 @@ void main() {
       () async {
         final stdoutController = StreamController<List<int>>();
         final exitCompleter = Completer<int>();
-        final fakeProcess = _FakeProcess(
+        final fakeProcess = FakeProcess(
           stdoutStream: stdoutController.stream,
           exitCodeCompleter: exitCompleter,
         );

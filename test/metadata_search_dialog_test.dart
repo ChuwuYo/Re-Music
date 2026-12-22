@@ -19,124 +19,10 @@ import 'package:bragimint/services/metadata/metadata_source.dart';
 import 'package:bragimint/widgets/common/bragimint_snack_bar.dart';
 import 'package:bragimint/widgets/metadata/metadata_search_dialog.dart';
 
-// Valid 1x1 RGB PNG fixture.
-final Uint8List _samplePng = Uint8List.fromList([
-  0x89,
-  0x50,
-  0x4E,
-  0x47,
-  0x0D,
-  0x0A,
-  0x1A,
-  0x0A,
-  0x00,
-  0x00,
-  0x00,
-  0x0D,
-  0x49,
-  0x48,
-  0x44,
-  0x52,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x08,
-  0x02,
-  0x00,
-  0x00,
-  0x00,
-  0x90,
-  0x77,
-  0x53,
-  0xDE,
-  0x00,
-  0x00,
-  0x00,
-  0x0C,
-  0x49,
-  0x44,
-  0x41,
-  0x54,
-  0x78,
-  0x9C,
-  0x63,
-  0xF8,
-  0xCF,
-  0xC0,
-  0x00,
-  0x00,
-  0x03,
-  0x01,
-  0x01,
-  0x00,
-  0x18,
-  0xDD,
-  0x8D,
-  0xB0,
-  0x00,
-  0x00,
-  0x00,
-  0x00,
-  0x49,
-  0x45,
-  0x4E,
-  0x44,
-  0xAE,
-  0x42,
-  0x60,
-  0x82,
-]);
+import 'support/audio_fakes.dart';
+import 'support/image_fixtures.dart';
 
-class _CapturedUpdate {
-  const _CapturedUpdate({
-    required this.title,
-    required this.trackArtist,
-    required this.albumArtist,
-    required this.album,
-    required this.trackNumber,
-    required this.trackTotal,
-    required this.year,
-    required this.genre,
-    required this.comment,
-    required this.discNumber,
-    required this.discTotal,
-    required this.bpm,
-    required this.lyrics,
-    required this.composer,
-    required this.lyricist,
-    required this.publisher,
-    required this.customTags,
-    required this.updateCover,
-    required this.cover,
-  });
-
-  final String title;
-  final String trackArtist;
-  final String albumArtist;
-  final String album;
-  final String trackNumber;
-  final String trackTotal;
-  final String year;
-  final String genre;
-  final String comment;
-  final int? discNumber;
-  final int? discTotal;
-  final double? bpm;
-  final String? lyrics;
-  final String? composer;
-  final String? lyricist;
-  final String? publisher;
-  final Map<String, String>? customTags;
-  final bool updateCover;
-  final CoverImageData? cover;
-}
-
-class _FakeOnlineAudioProvider extends AudioProvider {
+class _FakeOnlineAudioProvider extends RecordingAudioProvider {
   _FakeOnlineAudioProvider({
     super.readExistingTag,
     this.onSearch,
@@ -171,8 +57,6 @@ class _FakeOnlineAudioProvider extends AudioProvider {
   onApply;
 
   final List<Set<MetadataSourceId>> searchCalls = [];
-  _CapturedUpdate? lastCapturedUpdate;
-  int updateCallCount = 0;
   SidecarCoverInfo? existingSidecar;
   int sidecarSaveCount = 0;
   CoverImageData? lastSavedSidecarCover;
@@ -235,7 +119,7 @@ class _FakeOnlineAudioProvider extends AudioProvider {
     }
     final cover = onFetchCover != null
         ? await onFetchCover!(candidate)
-        : CoverImageService.inspectBytes(_samplePng);
+        : CoverImageService.inspectBytes(samplePngBytes);
     return cover != null
         ? CoverFetchResult.loaded(cover)
         : const CoverFetchResult.failed();
@@ -270,54 +154,6 @@ class _FakeOnlineAudioProvider extends AudioProvider {
       cover: cover,
       updateCover: updateCover,
       coverSaveTarget: coverSaveTarget,
-    );
-  }
-
-  @override
-  Future<void> updateMetadata(
-    AudioFile file, {
-    required String title,
-    required String trackArtist,
-    required String albumArtist,
-    required String album,
-    required String trackNumber,
-    required String trackTotal,
-    required String year,
-    required String genre,
-    required String comment,
-    String? language,
-    int? discNumber,
-    int? discTotal,
-    double? bpm,
-    String? lyrics,
-    String? composer,
-    String? lyricist,
-    String? publisher,
-    Map<String, String>? customTags,
-    bool updateCover = false,
-    CoverImageData? cover,
-  }) async {
-    updateCallCount++;
-    lastCapturedUpdate = _CapturedUpdate(
-      title: title,
-      trackArtist: trackArtist,
-      albumArtist: albumArtist,
-      album: album,
-      trackNumber: trackNumber,
-      trackTotal: trackTotal,
-      year: year,
-      genre: genre,
-      comment: comment,
-      discNumber: discNumber,
-      discTotal: discTotal,
-      bpm: bpm,
-      lyrics: lyrics,
-      composer: composer,
-      lyricist: lyricist,
-      publisher: publisher,
-      customTags: customTags,
-      updateCover: updateCover,
-      cover: cover,
     );
   }
 }
@@ -539,7 +375,7 @@ void main() {
           updateCover: false,
         );
         expect(applied, isTrue);
-        final captured = okProvider.lastCapturedUpdate!;
+        final captured = okProvider.lastUpdate!;
         expect(captured.title, 'Matched Title');
         expect(captured.trackArtist, 'Multi Artist 1; Multi Artist 2');
         expect(captured.album, 'Disk Album');
@@ -581,7 +417,7 @@ void main() {
         slowRead.complete(existingDiskTag);
         expect(await firstCall, isTrue);
         expect(slowProvider.updateCallCount, 1);
-        expect(slowProvider.lastCapturedUpdate!.title, 'First');
+        expect(slowProvider.lastUpdate!.title, 'First');
       },
     );
   });
@@ -658,7 +494,7 @@ void main() {
           },
           onFetchCover: (candidate) {
             if (candidate.id == 'n1') return coverCompleter.future;
-            return Future.value(CoverImageService.inspectBytes(_samplePng));
+            return Future.value(CoverImageService.inspectBytes(samplePngBytes));
           },
           onApply:
               (
@@ -722,7 +558,7 @@ void main() {
         expect(applyButtonAfterUncheck.onPressed, isNotNull);
 
         // Now complete cover download — user's uncheck MUST remain respected!
-        coverCompleter.complete(CoverImageService.inspectBytes(_samplePng));
+        coverCompleter.complete(CoverImageService.inspectBytes(samplePngBytes));
         await tester.pumpAndSettle();
 
         final coverCheckbox = tester.widget<CheckboxListTile>(
@@ -941,7 +777,7 @@ void main() {
               return const CoverFetchResult.notFound();
             }
             return CoverFetchResult.loaded(
-              CoverImageService.inspectBytes(_samplePng)!,
+              CoverImageService.inspectBytes(samplePngBytes)!,
             );
           },
         );
@@ -1127,7 +963,7 @@ void main() {
                 path: 'C:/music/cover.png',
                 fileName: 'cover.png',
                 scope: SidecarCoverScope.folderShared,
-                cover: CoverImageService.inspectBytes(_samplePng)!,
+                cover: CoverImageService.inspectBytes(samplePngBytes)!,
               );
         addTearDown(provider.dispose);
 
@@ -1176,7 +1012,7 @@ void main() {
         addTearDown(provider.dispose);
         await provider.addFiles([audioPath]);
         final managedFile = provider.files.single;
-        final cover = CoverImageService.inspectBytes(_samplePng)!;
+        final cover = CoverImageService.inspectBytes(samplePngBytes)!;
 
         final applied = await provider.applyOnlineMetadata(
           managedFile,
@@ -1187,7 +1023,7 @@ void main() {
         expect(applied, isTrue);
         final written = File(p.join(tempDir.path, 'cover.png'));
         expect(await written.exists(), isTrue);
-        expect(await written.readAsBytes(), orderedEquals(_samplePng));
+        expect(await written.readAsBytes(), orderedEquals(samplePngBytes));
         expect(
           await File(audioPath).readAsBytes(),
           orderedEquals(const [0, 1, 2, 3]),
@@ -1517,7 +1353,7 @@ void main() {
             path: 'C:/music/cover.png',
             fileName: 'cover.png',
             scope: SidecarCoverScope.folderShared,
-            cover: CoverImageService.inspectBytes(_samplePng)!,
+            cover: CoverImageService.inspectBytes(samplePngBytes)!,
           ),
         );
         await tester.pumpAndSettle();

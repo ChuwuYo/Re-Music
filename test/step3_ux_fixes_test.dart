@@ -24,34 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
-class _CancellableFakeProcess implements TranscodeProcessHandle {
-  _CancellableFakeProcess() : _stderrController = StreamController<List<int>>();
-
-  final StreamController<List<int>> _stderrController;
-  final Completer<int> _exitCompleter = Completer<int>();
-  bool killed = false;
-
-  @override
-  Stream<List<int>> get stdout => const Stream<List<int>>.empty();
-
-  @override
-  Stream<List<int>> get stderr => _stderrController.stream;
-
-  @override
-  Future<int> get exitCode => _exitCompleter.future;
-
-  @override
-  bool kill() {
-    killed = true;
-    if (!_stderrController.isClosed) {
-      _stderrController.close();
-    }
-    if (!_exitCompleter.isCompleted) {
-      _exitCompleter.complete(-1);
-    }
-    return true;
-  }
-}
+import 'support/process_fakes.dart';
 
 class _StubProbeService extends ProbeService {
   _StubProbeService() : super(ffprobeExecutablePath: 'ffprobe');
@@ -329,7 +302,7 @@ void main() {
 
       final startedPaths = <String>[];
       final firstProcessStarted = Completer<void>();
-      late _CancellableFakeProcess activeProcess;
+      late FakeProcessHandle activeProcess;
       late String createdTempOutput;
 
       final queue = TranscodeTaskQueue(
@@ -340,7 +313,16 @@ void main() {
           createdTempOutput = args.last;
           startedPaths.add(createdTempOutput);
           await File(createdTempOutput).writeAsBytes(const [9, 9, 9]);
-          activeProcess = _CancellableFakeProcess();
+          final stderrController = StreamController<List<int>>();
+          final exitCompleter = Completer<int>();
+          activeProcess = FakeProcessHandle(
+            stderr: stderrController.stream,
+            exitCodeFuture: exitCompleter.future,
+            onKill: () {
+              if (!stderrController.isClosed) stderrController.close();
+              if (!exitCompleter.isCompleted) exitCompleter.complete(-1);
+            },
+          );
           if (!firstProcessStarted.isCompleted) firstProcessStarted.complete();
           return activeProcess;
         },

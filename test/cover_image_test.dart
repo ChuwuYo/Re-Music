@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
+import 'support/audio_fakes.dart';
+
 /// Builds a valid uncompressed 24-bit BMP image in memory (no external tools).
 Uint8List _buildTestBmp(int width, int height) {
   final rowStride = ((width * 3) + 3) & ~3;
@@ -48,7 +50,7 @@ Uint8List _buildTestBmp(int width, int height) {
   return bytes;
 }
 
-class _CoverTestAudioProvider extends AudioProvider {
+class _CoverTestAudioProvider extends RecordingAudioProvider {
   CoverImageData? initialCover;
   SidecarCoverInfo? initialSidecar;
   CoverImageData? pickedCover;
@@ -57,13 +59,13 @@ class _CoverTestAudioProvider extends AudioProvider {
 
   int? lastCompressQuality;
   int? lastCompressMaxDimension;
-  bool? lastUpdateCover;
-  CoverImageData? lastWrittenCover;
-  int updateCallCount = 0;
   int sidecarSaveCount = 0;
   int sidecarRemoveCount = 0;
   CoverImageData? lastSavedSidecarCover;
   String? lastRemovedSidecarPath;
+
+  bool? get lastUpdateCover => lastUpdate?.updateCover;
+  CoverImageData? get lastWrittenCover => lastUpdate?.cover;
 
   @override
   Future<CoverImageData?> loadEmbeddedCover(AudioFile file) async =>
@@ -124,35 +126,6 @@ class _CoverTestAudioProvider extends AudioProvider {
     CoverImageData cover, {
     String? dialogTitle,
   }) async => exportedPath;
-
-  @override
-  Future<void> updateMetadata(
-    AudioFile file, {
-    required String title,
-    required String trackArtist,
-    required String albumArtist,
-    required String album,
-    required String trackNumber,
-    required String trackTotal,
-    required String year,
-    required String genre,
-    required String comment,
-    String? language,
-    int? discNumber,
-    int? discTotal,
-    double? bpm,
-    String? lyrics,
-    String? composer,
-    String? lyricist,
-    String? publisher,
-    Map<String, String>? customTags,
-    bool updateCover = false,
-    CoverImageData? cover,
-  }) async {
-    updateCallCount++;
-    lastUpdateCover = updateCover;
-    lastWrittenCover = cover;
-  }
 }
 
 void main() {

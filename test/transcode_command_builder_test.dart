@@ -8,6 +8,8 @@ import 'package:bragimint/models/transcode_decision.dart';
 import 'package:bragimint/models/transcode_request.dart';
 import 'package:bragimint/services/transcode_command_builder.dart';
 
+import 'support/transcode_fixtures.dart';
+
 void main() {
   const builder = TranscodeCommandBuilder();
 
@@ -279,41 +281,15 @@ void main() {
   });
 }
 
-AudioProbeInfo _probe(String path, AudioEncodingKind kind) {
-  return AudioProbeInfo(
-    path: path,
-    extension: p.extension(path).replaceFirst('.', ''),
-    codecName: switch (kind) {
-      AudioEncodingKind.flac => 'flac',
-      AudioEncodingKind.wav => 'pcm_s16le',
-      AudioEncodingKind.alac => 'alac',
-      AudioEncodingKind.mp3 => 'mp3',
-      AudioEncodingKind.aac => 'aac',
-      AudioEncodingKind.ogg => 'vorbis',
-      AudioEncodingKind.opus => 'opus',
-      AudioEncodingKind.wma => 'wmav2',
-      AudioEncodingKind.unknown => 'unknown',
-    },
-    kind: kind,
-    sampleRate: 96000,
-    bitDepth: 24,
-    durationSeconds: 60,
-  );
-}
+AudioProbeInfo _probe(String path, AudioEncodingKind kind) =>
+    makeAudioProbeInfo(path: path, kind: kind);
 
 TranscodeRequest _request({
   required TranscodeOutputFormat outputFormat,
   TranscodeLosslessPreset losslessPreset = TranscodeLosslessPreset.cd16,
   TranscodeOutputMode outputMode = TranscodeOutputMode.keepOriginal,
-}) {
-  return TranscodeRequest(
-    outputFormat: outputFormat,
-    losslessPreset: losslessPreset,
-    mp3BitRateKbps: 320,
-    allowFormatOnlyConversion: false,
-    enableDither: false,
-    outputMode: outputMode,
-    outputDirectory: null,
-    concurrency: 2,
-  );
-}
+}) => makeTranscodeRequest(
+  outputFormat: outputFormat,
+  losslessPreset: losslessPreset,
+  outputMode: outputMode,
+);
