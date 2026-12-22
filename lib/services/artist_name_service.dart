@@ -122,6 +122,24 @@ class ArtistNameService {
     return merged;
   }
 
+  static Map<String, List<String>> buildArtistMap({
+    Iterable<String> rawTrackArtists = const [],
+    Iterable<String> rawAlbumArtists = const [],
+    Iterable<Iterable<String>> trackCollections = const [],
+    Iterable<Iterable<String>> albumCollections = const [],
+  }) => {
+    AppConstants.tagArtistTrackKey: mergeArtistSources(
+      rawValues: rawTrackArtists,
+      collections: trackCollections,
+      delimiters: const [],
+    ),
+    AppConstants.tagArtistAlbumKey: mergeArtistSources(
+      rawValues: rawAlbumArtists,
+      collections: albumCollections,
+      delimiters: const [],
+    ),
+  };
+
   static String joinArtists(
     Iterable<String> artists, {
     String separator = AppConstants.internalArtistDisplaySeparator,

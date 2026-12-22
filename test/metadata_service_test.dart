@@ -969,6 +969,33 @@ void main() {
           await MetadataService.repairFlacLastMetadataBlockFlag(mp3File.path),
           isFalse,
         );
+
+        for (final invalidPrefix in [
+          // Version byte 0xFF is invalid per ID3v2 spec.
+          [0x49, 0x44, 0x33, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+          // Synchsafe size byte with MSB set (0x80) is invalid.
+          [0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80],
+        ]) {
+          final badId3File = File(
+            '${tempDir.path}/bad_${invalidPrefix[3]}_${invalidPrefix[9]}.flac',
+          );
+          await badId3File.writeAsBytes(
+            buildFlac(
+              prefix: invalidPrefix,
+              blocks: [
+                (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+                (type: 1, isLast: false, payload: List<int>.filled(8, 0)),
+              ],
+            ),
+            flush: true,
+          );
+          expect(
+            await MetadataService.repairFlacLastMetadataBlockFlag(
+              badId3File.path,
+            ),
+            isFalse,
+          );
+        }
       },
     );
 
@@ -1293,5 +1320,122 @@ void main() {
         );
       },
     );
+
+    test('leadingId3v2Offset validates header, version, MSB, and footer', () {
+      expect(
+        Mp3ArtistTagParser.leadingId3v2Offset([
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x00,
+        ]),
+        10 + 128,
+      );
+      expect(
+        Mp3ArtistTagParser.leadingId3v2Offset([
+          0x49,
+          0x44,
+          0x33,
+          0x04,
+          0x00,
+          0x10,
+          0x00,
+          0x00,
+          0x00,
+          0x05,
+        ]),
+        10 + 5 + 10,
+      );
+      expect(
+        Mp3ArtistTagParser.leadingId3v2Offset([0x49, 0x44, 0x33, 0x03]),
+        isNull,
+      );
+      expect(
+        Mp3ArtistTagParser.leadingId3v2Offset([
+          0x66,
+          0x4C,
+          0x61,
+          0x43,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        ]),
+        isNull,
+      );
+      expect(
+        Mp3ArtistTagParser.leadingId3v2Offset([
+          0x49,
+          0x44,
+          0x33,
+          0xFF,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        ]),
+        isNull,
+      );
+      expect(
+        Mp3ArtistTagParser.leadingId3v2Offset([
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0xFF,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        ]),
+        isNull,
+      );
+      expect(
+        Mp3ArtistTagParser.leadingId3v2Offset([
+          0x49,
+          0x44,
+          0x33,
+          0x03,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x80,
+        ]),
+        isNull,
+      );
+    });
+
+    test('ArtistNameService.buildArtistMap separates collections and raw', () {
+      final fromCollections = ArtistNameService.buildArtistMap(
+        trackCollections: [
+          [' A\nB ', 'A\nB', 'C'],
+        ],
+        albumCollections: [
+          [' Album ', ' '],
+        ],
+      );
+      expect(fromCollections[AppConstants.tagArtistTrackKey], ['A\nB', 'C']);
+      expect(fromCollections[AppConstants.tagArtistAlbumKey], ['Album']);
+
+      final fromRaw = ArtistNameService.buildArtistMap(
+        rawTrackArtists: ['A\u200B\u0000B\r\nC', 'A'],
+        rawAlbumArtists: ['X\nY'],
+      );
+      expect(fromRaw[AppConstants.tagArtistTrackKey], ['A', 'B', 'C']);
+      expect(fromRaw[AppConstants.tagArtistAlbumKey], ['X', 'Y']);
+    });
   });
 }

@@ -1,8 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/audio_probe_info.dart';
 import 'package:bragimint/services/probe_service.dart';
+import 'package:bragimint/services/transcode_task_queue.dart';
 
 String _ffprobeJson({
   required String codec,
@@ -218,4 +222,132 @@ void main() {
       );
     },
   );
+
+  group('ProbeService diagnostic log helpers', () {
+    test('appends ordered fields, truncates output, and resets safely', () {
+      final previousCwd = Directory.current;
+      final tempDir = Directory.systemTemp.createTempSync('bragimint-log-');
+      Directory.current = tempDir;
+      addTearDown(() {
+        Directory.current = previousCwd;
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      final logFile = File(
+        p.join(
+          tempDir.path,
+          AppConstants.logsDirectoryName,
+          AppConstants.probeErrorLogFileName,
+        ),
+      );
+      expect(logFile.existsSync(), isFalse);
+      // Resetting a missing file is a silent no-op.
+      ProbeService.resetDiagnosticLog(AppConstants.probeErrorLogFileName);
+
+      final longOutput = 'x' * 4010;
+      ProbeService.appendDiagnosticLog(
+        fileName: AppConstants.probeErrorLogFileName,
+        stage: 'json_parse',
+        fields: {'file': 'song.flac', 'message': 'bad json'},
+        rawOutput: longOutput,
+        maxPreviewChars: 4000,
+      );
+      final first = logFile.readAsStringSync();
+      expect(first, matches(RegExp(r'^\[[^\]]+\] stage=json_parse\r?\n')));
+      expect(
+        first,
+        contains(
+          'file=song.flac\nmessage=bad json\noutput=\n${'x' * 4000}\n...[truncated]\n---\n',
+        ),
+      );
+
+      // Appends subsequent entries without overwriting existing ones.
+      ProbeService.appendDiagnosticLog(
+        fileName: AppConstants.probeErrorLogFileName,
+        stage: 'second_stage',
+        fields: {'file': 'song2.flac'},
+        rawOutput: 'ok',
+        maxPreviewChars: 4000,
+      );
+      final appended = logFile.readAsStringSync();
+      expect(appended, contains('stage=json_parse'));
+      expect(
+        appended,
+        contains('stage=second_stage\nfile=song2.flac\noutput=\nok\n---\n'),
+      );
+
+      // Appends without overwriting and honors larger transcode cap.
+      ProbeService.appendDiagnosticLog(
+        fileName: AppConstants.transcodeErrorLogFileName,
+        stage: 'ffmpeg_exit',
+        fields: {
+          'input': 'in.wav',
+          'planned': 'out.flac',
+          'temp': 'tmp.flac',
+          'message': 'exit 1',
+        },
+        rawOutput: 'y' * 6005,
+        maxPreviewChars: 6000,
+      );
+      final transcodeLog = File(
+        p.join(
+          tempDir.path,
+          AppConstants.logsDirectoryName,
+          AppConstants.transcodeErrorLogFileName,
+        ),
+      );
+      final transcodeContent = transcodeLog.readAsStringSync();
+      expect(
+        transcodeContent,
+        contains(
+          'input=in.wav\nplanned=out.flac\ntemp=tmp.flac\nmessage=exit 1\noutput=\n${'y' * 6000}\n...[truncated]\n---\n',
+        ),
+      );
+
+      TranscodeTaskQueue.resetTranscodeErrorLog();
+      expect(transcodeLog.readAsStringSync(), isEmpty);
+
+      ProbeService.resetDiagnosticLog(AppConstants.probeErrorLogFileName);
+      expect(logFile.readAsStringSync(), isEmpty);
+    });
+
+    test('rejects invalid and traversal log filenames', () {
+      final previousCwd = Directory.current;
+      final tempDir = Directory.systemTemp.createTempSync('bragimint-log-sec-');
+      Directory.current = tempDir;
+      addTearDown(() {
+        Directory.current = previousCwd;
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      for (final badName in [
+        '',
+        '   ',
+        '.',
+        '..',
+        '../escape.log',
+        r'a\b.log',
+      ]) {
+        ProbeService.appendDiagnosticLog(
+          fileName: badName,
+          stage: 'test',
+          fields: const {},
+          rawOutput: 'secret',
+          maxPreviewChars: 100,
+        );
+        ProbeService.resetDiagnosticLog(badName);
+      }
+
+      expect(
+        Directory(
+          p.join(tempDir.path, AppConstants.logsDirectoryName),
+        ).existsSync(),
+        isFalse,
+      );
+    });
+  });
 }

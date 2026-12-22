@@ -227,55 +227,81 @@ class ProbeService {
         .replaceAll(RegExp(r'([\[{])\s*,'), r'$1');
   }
 
-  static void _appendProbeErrorLog({
-    required String filePath,
+  static File? _diagnosticLogFile(String fileName, {bool ensureDir = false}) {
+    final trimmed = fileName.trim();
+    if (trimmed.isEmpty ||
+        trimmed == '.' ||
+        trimmed == '..' ||
+        p.basename(trimmed) != trimmed) {
+      return null;
+    }
+    final logDir = Directory(
+      p.join(Directory.current.path, AppConstants.logsDirectoryName),
+    );
+    if (ensureDir && !logDir.existsSync()) {
+      logDir.createSync(recursive: true);
+    }
+    return File(p.join(logDir.path, trimmed));
+  }
+
+  /// Appends a diagnostic entry under `logs/<fileName>` when [fileName] is a
+  /// plain filename (path separators and `.`/`..` are ignored).
+  static void appendDiagnosticLog({
+    required String fileName,
     required String stage,
-    required String message,
+    required Map<String, String> fields,
     required String rawOutput,
+    required int maxPreviewChars,
   }) {
     try {
-      final logDir = Directory(
-        p.join(Directory.current.path, AppConstants.logsDirectoryName),
-      );
-      if (!logDir.existsSync()) {
-        logDir.createSync(recursive: true);
-      }
-      final logFile = File(
-        p.join(logDir.path, AppConstants.probeErrorLogFileName),
-      );
+      final logFile = _diagnosticLogFile(fileName, ensureDir: true);
+      if (logFile == null) return;
       final timestamp = DateTime.now().toIso8601String();
-      final preview = rawOutput.length > 4000
-          ? '${rawOutput.substring(0, 4000)}\n...[truncated]'
+      final preview = rawOutput.length > maxPreviewChars
+          ? '${rawOutput.substring(0, maxPreviewChars)}\n...[truncated]'
           : rawOutput;
-      final content = StringBuffer()
-        ..writeln('[$timestamp] stage=$stage')
-        ..writeln('file=$filePath')
-        ..writeln('message=$message')
+      final content = StringBuffer()..writeln('[$timestamp] stage=$stage');
+      for (final entry in fields.entries) {
+        content.writeln('${entry.key}=${entry.value}');
+      }
+      content
         ..writeln('output=')
         ..writeln(preview)
         ..writeln('---');
       logFile.writeAsStringSync(content.toString(), mode: FileMode.append);
     } catch (_) {
-      // Keep probe flow resilient; logging must never break user flow.
+      // Keep caller resilient; logging must never break user flow.
     }
   }
 
-  static void resetProbeErrorLog() {
+  /// Truncates `logs/<fileName>` when [fileName] is a plain filename and the
+  /// file exists.
+  static void resetDiagnosticLog(String fileName) {
     try {
-      final logFile = File(
-        p.join(
-          Directory.current.path,
-          AppConstants.logsDirectoryName,
-          AppConstants.probeErrorLogFileName,
-        ),
-      );
-      if (logFile.existsSync()) {
+      final logFile = _diagnosticLogFile(fileName);
+      if (logFile != null && logFile.existsSync()) {
         logFile.writeAsStringSync('');
       }
     } catch (_) {
       // Best effort only.
     }
   }
+
+  static void _appendProbeErrorLog({
+    required String filePath,
+    required String stage,
+    required String message,
+    required String rawOutput,
+  }) => appendDiagnosticLog(
+    fileName: AppConstants.probeErrorLogFileName,
+    stage: stage,
+    fields: {'file': filePath, 'message': message},
+    rawOutput: rawOutput,
+    maxPreviewChars: 4000,
+  );
+
+  static void resetProbeErrorLog() =>
+      resetDiagnosticLog(AppConstants.probeErrorLogFileName);
 
   static int? _parseIntField(Object? raw) {
     return switch (raw) {
