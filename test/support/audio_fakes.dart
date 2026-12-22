@@ -55,6 +55,9 @@ class RecordingAudioProvider extends AudioProvider {
 
   CapturedMetadataUpdate? lastUpdate;
   int updateCallCount = 0;
+
+  /// Error thrown by [updateMetadata] after recording the call.
+  /// Persists across subsequent calls until cleared.
   Object? updateError;
   Future<void> Function(CapturedMetadataUpdate update)? onUpdateMetadata;
 
@@ -82,9 +85,6 @@ class RecordingAudioProvider extends AudioProvider {
     bool updateCover = false,
     CoverImageData? cover,
   }) async {
-    if (updateError != null) {
-      throw updateError!;
-    }
     final captured = CapturedMetadataUpdate(
       file: file,
       title: title,
@@ -110,6 +110,9 @@ class RecordingAudioProvider extends AudioProvider {
     );
     updateCallCount++;
     lastUpdate = captured;
+    if (updateError != null) {
+      throw updateError!;
+    }
     await onUpdateMetadata?.call(captured);
   }
 }

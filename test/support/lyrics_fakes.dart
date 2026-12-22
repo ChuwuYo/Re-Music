@@ -162,6 +162,22 @@ class FakeLyricsIoService extends LyricsIoService {
     required LyricOutputFormat outputFormat,
     String? sidecarDirectory,
   }) async {
+    String? result;
+    if (onWrite != null) {
+      result = await onWrite!(
+        audioFilePath: audioFilePath,
+        formattedText: formattedText,
+        saveTarget: saveTarget,
+        outputFormat: outputFormat,
+        sidecarDirectory: sidecarDirectory,
+      );
+    } else if (saveTarget != LyricSaveTarget.embedded) {
+      result = resolveSidecarPath(
+        audioFilePath,
+        outputFormat,
+        sidecarDirectory: sidecarDirectory,
+      );
+    }
     writtenTexts[audioFilePath] = formattedText;
     writeLog.add((
       path: audioFilePath,
@@ -169,22 +185,6 @@ class FakeLyricsIoService extends LyricsIoService {
       format: outputFormat,
       sidecarDirectory: sidecarDirectory,
     ));
-    if (onWrite != null) {
-      return onWrite!(
-        audioFilePath: audioFilePath,
-        formattedText: formattedText,
-        saveTarget: saveTarget,
-        outputFormat: outputFormat,
-        sidecarDirectory: sidecarDirectory,
-      );
-    }
-    if (saveTarget == LyricSaveTarget.embedded) {
-      return null;
-    }
-    return resolveSidecarPath(
-      audioFilePath,
-      outputFormat,
-      sidecarDirectory: sidecarDirectory,
-    );
+    return result;
   }
 }

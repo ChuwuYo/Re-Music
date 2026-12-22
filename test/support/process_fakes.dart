@@ -84,23 +84,43 @@ class FakeProcess implements Process {
     Completer<int>? exitCodeCompleter,
     bool hang = false,
     this.pid = 0,
-  }) : _exitCode =
-           exitCodeCompleter?.future ??
-           (hang ? Completer<int>().future : Future.value(exitCode)),
-       _stdout =
-           stdoutStream ??
-           (hang
-               ? Completer<List<int>>().future.asStream()
-               : Stream.fromIterable([stdoutBytes])),
-       _stderr =
-           stderrStream ??
-           (hang
-               ? Completer<List<int>>().future.asStream()
-               : const Stream.empty());
+  }) : assert(
+         !hang || exitCodeCompleter == null,
+         'Do not combine hang: true with exitCodeCompleter',
+       ) {
+    if (hang) {
+      final exitCompleter = Completer<int>();
+      _hungExitCode = exitCompleter;
+      _exitCode = exitCompleter.future;
+    } else {
+      _exitCode = exitCodeCompleter?.future ?? Future.value(exitCode);
+    }
+    if (stdoutStream != null) {
+      _stdout = stdoutStream;
+    } else if (hang) {
+      final controller = StreamController<List<int>>();
+      _hungStdout = controller;
+      _stdout = controller.stream;
+    } else {
+      _stdout = Stream.fromIterable([stdoutBytes]);
+    }
+    if (stderrStream != null) {
+      _stderr = stderrStream;
+    } else if (hang) {
+      final controller = StreamController<List<int>>();
+      _hungStderr = controller;
+      _stderr = controller.stream;
+    } else {
+      _stderr = const Stream.empty();
+    }
+  }
 
-  final Future<int> _exitCode;
-  final Stream<List<int>> _stdout;
-  final Stream<List<int>> _stderr;
+  late final Future<int> _exitCode;
+  late final Stream<List<int>> _stdout;
+  late final Stream<List<int>> _stderr;
+  Completer<int>? _hungExitCode;
+  StreamController<List<int>>? _hungStdout;
+  StreamController<List<int>>? _hungStderr;
   StreamController<List<int>>? _stdinController;
   IOSink? _stdin;
 
@@ -133,9 +153,26 @@ class FakeProcess implements Process {
   @override
   Stream<List<int>> get stderr => _stderr;
 
+  /// Records [signal]. When `hang` is true, `SIGTERM` is ignored so timeout
+  /// escalation tests observe `SIGKILL`, which completes [exitCode] with `-9`
+  /// and closes hung stdio streams.
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
     killSignals.add(signal);
+    if (signal == ProcessSignal.sigkill) {
+      final exitCompleter = _hungExitCode;
+      if (exitCompleter != null && !exitCompleter.isCompleted) {
+        exitCompleter.complete(-9);
+      }
+      final stdoutController = _hungStdout;
+      if (stdoutController != null && !stdoutController.isClosed) {
+        stdoutController.close();
+      }
+      final stderrController = _hungStderr;
+      if (stderrController != null && !stderrController.isClosed) {
+        stderrController.close();
+      }
+    }
     return true;
   }
 }

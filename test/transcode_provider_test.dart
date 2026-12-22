@@ -164,9 +164,11 @@ void main() {
     });
 
     test('rejects folder containing only one executable', () async {
+      final expectedTools = <String>[];
       final provider = TranscodeProvider(
         binaryService: _validatingBinaryService(
           folderMatch: (ffmpegPath: 'C:/ff/ffmpeg.exe', ffprobePath: null),
+          expectedTools: expectedTools,
         ),
         pickDirectory: () async => 'C:/ff',
       );
@@ -176,6 +178,7 @@ void main() {
       expect(result, CustomBinaryPickResult.incompleteFolder);
       expect(provider.customFfmpegPath, isNull);
       expect(provider.customFfprobePath, isNull);
+      expect(expectedTools, isEmpty);
     });
 
     test('sets custom ffprobe path and handles empty folder', () async {
@@ -194,9 +197,11 @@ void main() {
       expect(ffprobeProvider.customFfprobePath, 'C:/ff/ffprobe.exe');
       expect(expectedTools, [AppConstants.ffprobeBaseName]);
 
+      final emptyFolderTools = <String>[];
       final emptyFolderProvider = TranscodeProvider(
         binaryService: _validatingBinaryService(
           folderMatch: (ffmpegPath: null, ffprobePath: null),
+          expectedTools: emptyFolderTools,
         ),
         pickDirectory: () async => 'C:/empty',
       );
@@ -205,15 +210,20 @@ void main() {
       final folderResult = await emptyFolderProvider
           .pickAndSetCustomBinaryFolder();
       expect(folderResult, CustomBinaryPickResult.notFoundInFolder);
+      expect(emptyFolderTools, isEmpty);
     });
 
     test(
       'syncs customFfmpegPathNotifier across set, pick, and reset',
       () async {
+        final expectedTools = <String>[];
         final notifier = ValueNotifier<String?>(null);
         addTearDown(notifier.dispose);
         final provider = TranscodeProvider(
-          binaryService: _validatingBinaryService(valid: true),
+          binaryService: _validatingBinaryService(
+            valid: true,
+            expectedTools: expectedTools,
+          ),
           customFfmpegPathNotifier: notifier,
           pickExecutableFile: () async => 'C:/picked/ffmpeg.exe',
         );
@@ -225,6 +235,7 @@ void main() {
         final picked = await provider.pickAndSetCustomFfmpeg();
         expect(picked, CustomBinaryPickResult.applied);
         expect(notifier.value, 'C:/picked/ffmpeg.exe');
+        expect(expectedTools, [AppConstants.ffmpegBaseName]);
 
         provider.resetCustomBinaryPaths();
         expect(notifier.value, isNull);

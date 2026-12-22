@@ -694,6 +694,31 @@ void main() {
           'Custom Album',
         ]);
 
+        final albumOnlyFile = File('${dir.path}/only_tpe2.mp3');
+        final albumOnlyFrames = textFrame('TPE2', 'Only ID3 Album');
+        albumOnlyFile.writeAsBytesSync([
+          0x49,
+          0x44,
+          0x33,
+          3,
+          0,
+          0,
+          (albumOnlyFrames.length >> 21) & 0x7F,
+          (albumOnlyFrames.length >> 14) & 0x7F,
+          (albumOnlyFrames.length >> 7) & 0x7F,
+          albumOnlyFrames.length & 0x7F,
+          ...albumOnlyFrames,
+        ]);
+
+        final albumOnly = Mp3ArtistTagParser.readStructuredArtists(
+          albumOnlyFile.path,
+          leadPerformer: 'Fallback Track',
+          bandOrOrchestra: 'Fallback Band',
+          customMetadata: const {'ALBUM ARTIST': 'Custom Album'},
+        );
+        expect(albumOnly[AppConstants.tagArtistTrackKey], ['Fallback Track']);
+        expect(albumOnly[AppConstants.tagArtistAlbumKey], ['Only ID3 Album']);
+
         final fallback = Mp3ArtistTagParser.readStructuredArtists(
           '${dir.path}/missing.mp3',
           leadPerformer: 'Fallback Track',

@@ -15,17 +15,18 @@ String _extensionForAudioKind(AudioEncodingKind kind) => switch (kind) {
   AudioEncodingKind.unknown => 'bin',
 };
 
-String _codecForAudioKind(AudioEncodingKind kind) => switch (kind) {
-  AudioEncodingKind.flac => 'flac',
-  AudioEncodingKind.wav => 'pcm_s16le',
-  AudioEncodingKind.alac => 'alac',
-  AudioEncodingKind.mp3 => 'mp3',
-  AudioEncodingKind.aac => 'aac',
-  AudioEncodingKind.ogg => 'vorbis',
-  AudioEncodingKind.opus => 'opus',
-  AudioEncodingKind.wma => 'wmav2',
-  AudioEncodingKind.unknown => 'unknown',
-};
+String _codecForAudioKind(AudioEncodingKind kind, int? bitDepth) =>
+    switch (kind) {
+      AudioEncodingKind.flac => 'flac',
+      AudioEncodingKind.wav => bitDepth == 24 ? 'pcm_s24le' : 'pcm_s16le',
+      AudioEncodingKind.alac => 'alac',
+      AudioEncodingKind.mp3 => 'mp3',
+      AudioEncodingKind.aac => 'aac',
+      AudioEncodingKind.ogg => 'vorbis',
+      AudioEncodingKind.opus => 'opus',
+      AudioEncodingKind.wma => 'wmav2',
+      AudioEncodingKind.unknown => 'unknown',
+    };
 
 AudioProbeInfo makeAudioProbeInfo({
   String? path,
@@ -40,7 +41,7 @@ AudioProbeInfo makeAudioProbeInfo({
   return AudioProbeInfo(
     path: resolvedPath,
     extension: ext.isEmpty ? _extensionForAudioKind(kind) : ext,
-    codecName: _codecForAudioKind(kind),
+    codecName: _codecForAudioKind(kind, bitDepth),
     kind: kind,
     sampleRate: sampleRate,
     bitDepth: bitDepth,
