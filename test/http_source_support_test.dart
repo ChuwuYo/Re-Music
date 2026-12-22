@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
@@ -18,9 +19,7 @@ class _TrackingClient extends http.BaseClient {
       http.StreamedResponse(const Stream.empty(), 200);
 
   @override
-  void close() {
-    closed = true;
-  }
+  void close() => closed = true;
 }
 
 class _TestLyricsSource extends HttpLyricsSource {
@@ -36,11 +35,8 @@ class _TestLyricsSource extends HttpLyricsSource {
   }) async => const [];
 
   @override
-  Future<NothingLyricDocument?> fetchLyrics(LyricCandidate candidate) async =>
-      null;
+  Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async => null;
 }
-
-typedef NothingLyricDocument = Never;
 
 class _TestMetadataSource extends HttpMetadataSource {
   _TestMetadataSource({super.client});
@@ -56,22 +52,50 @@ class _TestMetadataSource extends HttpMetadataSource {
 }
 
 void main() {
-  group('HttpSourceSupport', () {
-    test(
-      'decodeJsonObject propagates FormatException while tryDecode returns null',
-      () {
-        final invalid = utf8.encode('{bad');
-        expect(
-          () => HttpSourceSupport.decodeJsonObject(invalid),
-          throwsA(isA<FormatException>()),
-        );
-        expect(HttpSourceSupport.tryDecodeJsonObject(invalid), isNull);
-        expect(HttpSourceSupport.decodeJsonObject(utf8.encode('[]')), isNull);
-        expect(HttpSourceSupport.decodeJsonObject(utf8.encode('{"ok":1}')), {
-          'ok': 1,
-        });
-      },
+  Future<BoundedFetchResult> fetch(
+    http.Client client, {
+    String url = 'https://example.test/start',
+    int maxBytes = 1024,
+    Duration timeout = const Duration(seconds: 5),
+    int maxRedirects = AppConstants.metadataCoverMaxRedirects,
+    DateTime Function()? clock,
+    bool returnRedirectWithoutLocationAsHttpError = false,
+    bool swallowStreamErrors = false,
+  }) {
+    addTearDown(client.close);
+    return HttpSourceSupport.fetchBoundedHttps(
+      client,
+      Uri.parse(url),
+      maxBytes: maxBytes,
+      timeout: timeout,
+      maxRedirects: maxRedirects,
+      clock: clock,
+      returnRedirectWithoutLocationAsHttpError:
+          returnRedirectWithoutLocationAsHttpError,
+      swallowStreamErrors: swallowStreamErrors,
     );
+  }
+
+  void expectRejected(BoundedFetchResult result, BoundedFetchFailure reason) {
+    expect(
+      result,
+      isA<BoundedFetchRejected>().having((r) => r.reason, 'reason', reason),
+    );
+  }
+
+  group('HttpSourceSupport', () {
+    test('JSON helpers preserve FormatException semantics', () {
+      final invalid = utf8.encode('{bad');
+      expect(
+        () => HttpSourceSupport.decodeJsonObject(invalid),
+        throwsA(isA<FormatException>()),
+      );
+      expect(HttpSourceSupport.tryDecodeJsonObject(invalid), isNull);
+      expect(HttpSourceSupport.decodeJsonObject(utf8.encode('[]')), isNull);
+      expect(HttpSourceSupport.decodeJsonObject(utf8.encode('{"ok":1}')), {
+        'ok': 1,
+      });
+    });
 
     test('ensureOk throws SourceHttpException with retry-after header', () {
       final uri = Uri.parse('https://example.test/api');
@@ -93,7 +117,7 @@ void main() {
 
     test('fetchBoundedHttps enforces maxRedirects', () async {
       var hops = 0;
-      final client = MockClient((request) async {
+      final client = MockClient((_) async {
         hops++;
         return http.Response(
           '',
@@ -101,141 +125,82 @@ void main() {
           headers: {'location': 'https://example.test/hop/$hops'},
         );
       });
-      addTearDown(client.close);
-
-      final result = await HttpSourceSupport.fetchBoundedHttps(
-        client,
-        Uri.parse('https://example.test/start'),
-        maxBytes: 1024,
-        timeout: const Duration(seconds: 5),
-        maxRedirects: 2,
-      );
-      expect(result, isA<BoundedFetchRejected>());
-      expect(
-        (result as BoundedFetchRejected).reason,
+      expectRejected(
+        await fetch(client, maxRedirects: 2),
         BoundedFetchFailure.tooManyRedirects,
       );
       expect(hops, 3);
     });
 
     test(
-      'fetchBoundedHttps handles missing/whitespace Location per flag',
+      'fetchBoundedHttps handles blank and malformed Location headers',
       () async {
-        final client = MockClient(
-          (_) async => http.Response(
-            '',
-            302,
-            headers: {'location': '   ', 'retry-after': '2'},
-          ),
+        http.Response blankRedirect() => http.Response(
+          '',
+          302,
+          headers: const {'location': '   ', 'retry-after': '2'},
         );
-        addTearDown(client.close);
-
-        final rejected = await HttpSourceSupport.fetchBoundedHttps(
-          client,
-          Uri.parse('https://example.test/start'),
-          maxBytes: 1024,
-          timeout: const Duration(seconds: 5),
-        );
-        expect(
-          (rejected as BoundedFetchRejected).reason,
+        expectRejected(
+          await fetch(MockClient((_) async => blankRedirect())),
           BoundedFetchFailure.redirectFailed,
         );
-
-        final asHttpError = await HttpSourceSupport.fetchBoundedHttps(
-          client,
-          Uri.parse('https://example.test/start'),
-          maxBytes: 1024,
-          timeout: const Duration(seconds: 5),
-          returnRedirectWithoutLocationAsHttpError: true,
-        );
         expect(
-          asHttpError,
+          await fetch(
+            MockClient((_) async => blankRedirect()),
+            returnRedirectWithoutLocationAsHttpError: true,
+          ),
           isA<BoundedFetchHttpError>()
               .having((e) => e.statusCode, 'statusCode', 302)
               .having((e) => e.retryAfterHeader, 'retryAfterHeader', '2'),
         );
+        expectRejected(
+          await fetch(
+            MockClient(
+              (_) async =>
+                  http.Response('', 302, headers: {'location': 'http://[::1'}),
+            ),
+          ),
+          BoundedFetchFailure.redirectFailed,
+        );
       },
     );
 
-    test('fetchBoundedHttps rejects malformed redirect Location', () async {
-      final client = MockClient(
-        (_) async =>
-            http.Response('', 302, headers: {'location': 'http://[::1'}),
+    test('fetchBoundedHttps cancels oversized and stalled streams', () async {
+      var oversizedCancelled = false;
+      final oversized = MockClient.streaming((_, _) async {
+        final controller =
+            StreamController<List<int>>(
+                onCancel: () => oversizedCancelled = true,
+              )
+              ..add([1, 2, 3, 4])
+              ..add([5, 6, 7, 8]);
+        return http.StreamedResponse(controller.stream, 200);
+      });
+      expectRejected(
+        await fetch(oversized, maxBytes: 5),
+        BoundedFetchFailure.tooLarge,
       );
-      addTearDown(client.close);
+      expect(oversizedCancelled, isTrue);
 
-      final result = await HttpSourceSupport.fetchBoundedHttps(
-        client,
-        Uri.parse('https://example.test/start'),
-        maxBytes: 1024,
-        timeout: const Duration(seconds: 5),
-      );
-      expect(
-        (result as BoundedFetchRejected).reason,
-        BoundedFetchFailure.redirectFailed,
-      );
-    });
-
-    test(
-      'fetchBoundedHttps rejects oversized streamed body and cancels',
-      () async {
-        var cancelled = false;
-        final client = MockClient.streaming((request, _) async {
-          final controller = StreamController<List<int>>(
-            onCancel: () {
-              cancelled = true;
-            },
-          );
-          controller.add([1, 2, 3, 4]);
-          controller.add([5, 6, 7, 8]);
-          return http.StreamedResponse(controller.stream, 200);
-        });
-        addTearDown(client.close);
-
-        final result = await HttpSourceSupport.fetchBoundedHttps(
-          client,
-          Uri.parse('https://example.test/big'),
-          maxBytes: 5,
-          timeout: const Duration(seconds: 5),
-        );
-        expect(
-          (result as BoundedFetchRejected).reason,
-          BoundedFetchFailure.tooLarge,
-        );
-        expect(cancelled, isTrue);
-      },
-    );
-
-    test('fetchBoundedHttps returns timeout on stalled body read', () async {
-      var cancelled = false;
-      final client = MockClient.streaming((request, _) async {
+      var stalledCancelled = false;
+      final stalled = MockClient.streaming((_, _) async {
         final controller = StreamController<List<int>>(
-          onCancel: () {
-            cancelled = true;
-          },
+          onCancel: () => stalledCancelled = true,
         );
         return http.StreamedResponse(controller.stream, 200);
       });
-      addTearDown(client.close);
-
-      final result = await HttpSourceSupport.fetchBoundedHttps(
-        client,
-        Uri.parse('https://example.test/slow'),
-        maxBytes: 1024,
-        timeout: const Duration(milliseconds: 30),
-      );
-      expect(
-        (result as BoundedFetchRejected).reason,
+      expectRejected(
+        await fetch(stalled, timeout: const Duration(milliseconds: 30)),
         BoundedFetchFailure.timeout,
       );
-      expect(cancelled, isTrue);
+      expect(stalledCancelled, isTrue);
     });
 
     test(
       'fetchBoundedHttps honors fake clock deadline during streaming',
       () async {
         var now = DateTime(2026, 1, 1);
-        final client = MockClient.streaming((request, _) async {
+        final client = MockClient.streaming((_, _) async {
           Stream<List<int>> body() async* {
             yield [1, 2];
             now = now.add(const Duration(seconds: 10));
@@ -244,50 +209,23 @@ void main() {
 
           return http.StreamedResponse(body(), 200);
         });
-        addTearDown(client.close);
-
-        final result = await HttpSourceSupport.fetchBoundedHttps(
-          client,
-          Uri.parse('https://example.test/clock'),
-          maxBytes: 1024,
-          timeout: const Duration(seconds: 5),
-          clock: () => now,
-        );
-        expect(
-          (result as BoundedFetchRejected).reason,
+        expectRejected(
+          await fetch(client, clock: () => now),
           BoundedFetchFailure.timeout,
         );
       },
     );
 
     test('fetchBoundedHttps respects swallowStreamErrors flag', () async {
-      final client = MockClient.streaming((request, _) async {
-        return http.StreamedResponse(
+      http.Client errorClient() => MockClient.streaming(
+        (_, _) async => http.StreamedResponse(
           Stream<List<int>>.error(const SocketException('reset')),
           200,
-        );
-      });
-      addTearDown(client.close);
-
-      await expectLater(
-        HttpSourceSupport.fetchBoundedHttps(
-          client,
-          Uri.parse('https://example.test/err'),
-          maxBytes: 1024,
-          timeout: const Duration(seconds: 5),
         ),
-        throwsA(isA<SocketException>()),
       );
-
-      final swallowed = await HttpSourceSupport.fetchBoundedHttps(
-        client,
-        Uri.parse('https://example.test/err'),
-        maxBytes: 1024,
-        timeout: const Duration(seconds: 5),
-        swallowStreamErrors: true,
-      );
-      expect(
-        (swallowed as BoundedFetchRejected).reason,
+      await expectLater(fetch(errorClient()), throwsA(isA<SocketException>()));
+      expectRejected(
+        await fetch(errorClient(), swallowStreamErrors: true),
         BoundedFetchFailure.streamError,
       );
     });
@@ -295,45 +233,34 @@ void main() {
     test('cancelStream swallows stream errors and onCancel failures', () async {
       final controller = StreamController<List<int>>(
         onCancel: () => Future<void>.error(StateError('cancel failed')),
-      );
-      controller.addError(const SocketException('broken'));
+      )..addError(const SocketException('broken'));
       await HttpSourceSupport.cancelStream(http.ByteStream(controller.stream));
     });
 
     test(
       'fetchBoundedHttps rethrows sync listen error without leaking timer',
       () async {
-        final raw = StreamController<List<int>>().stream;
-        raw.listen((_) {});
+        final raw = StreamController<List<int>>().stream..listen((_) {});
         final client = MockClient.streaming(
           (_, _) async => http.StreamedResponse(raw, 200),
         );
-        addTearDown(client.close);
-
         await expectLater(
-          HttpSourceSupport.fetchBoundedHttps(
-            client,
-            Uri.parse('https://example.test/reused-stream'),
-            maxBytes: 1024,
-            timeout: const Duration(milliseconds: 20),
-          ),
+          fetch(client, timeout: const Duration(milliseconds: 20)),
           throwsA(isA<StateError>()),
         );
       },
     );
   });
 
-  group('HTTP source client ownership', () {
-    test(
-      'HttpLyricsSource and HttpMetadataSource do not close injected clients',
-      () {
-        final lyricsClient = _TrackingClient();
-        final metadataClient = _TrackingClient();
-        _TestLyricsSource(client: lyricsClient).close();
-        _TestMetadataSource(client: metadataClient).close();
-        expect(lyricsClient.closed, isFalse);
-        expect(metadataClient.closed, isFalse);
-      },
-    );
-  });
+  test(
+    'HttpLyricsSource and HttpMetadataSource keep injected clients open',
+    () {
+      final lyricsClient = _TrackingClient();
+      final metadataClient = _TrackingClient();
+      _TestLyricsSource(client: lyricsClient).close();
+      _TestMetadataSource(client: metadataClient).close();
+      expect(lyricsClient.closed, isFalse);
+      expect(metadataClient.closed, isFalse);
+    },
+  );
 }

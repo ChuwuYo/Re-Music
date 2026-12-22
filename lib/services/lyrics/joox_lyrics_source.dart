@@ -55,12 +55,9 @@ class JooxLyricsSource extends HttpLyricsSource {
       response,
       sourceLabel: 'JOOX',
     );
-    if (parsed.issue != null) {
-      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
-    }
     final decoded = parsed.json;
     if (decoded == null) {
-      return (candidates: const <LyricCandidate>[], issue: null);
+      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
     final tracks = decoded['tracks'];
     if (tracks is! List) {

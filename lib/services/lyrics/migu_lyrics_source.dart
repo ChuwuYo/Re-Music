@@ -65,12 +65,9 @@ class MiguLyricsSource extends HttpLyricsSource {
       response,
       sourceLabel: 'Migu',
     );
-    if (parsed.issue != null) {
-      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
-    }
     final decoded = parsed.json;
     if (decoded == null) {
-      return (candidates: const <LyricCandidate>[], issue: null);
+      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
     final songResultData = decoded['songResultData'];
     final results = songResultData is Map<String, dynamic>

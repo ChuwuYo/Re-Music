@@ -225,12 +225,9 @@ class KugouLyricsSource extends HttpLyricsSource {
       response,
       sourceLabel: 'Kugou',
     );
-    if (parsed.issue != null) {
-      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
-    }
     final decoded = parsed.json;
     if (decoded == null) {
-      return (candidates: const <LyricCandidate>[], issue: null);
+      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
     final candidates = decoded['candidates'];
     if (candidates is! List) {

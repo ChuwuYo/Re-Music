@@ -64,11 +64,11 @@ class KuwoLyricsSource extends HttpLyricsSource {
       response,
       sourceLabel: 'Kuwo',
     );
-    if (parsed.issue != null) {
+    final decoded = parsed.json;
+    if (decoded == null) {
       return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
-    final decoded = parsed.json;
-    if (decoded == null || decoded['abslist'] is! List) {
+    if (decoded['abslist'] is! List) {
       return (candidates: const <LyricCandidate>[], issue: null);
     }
     final results = <LyricCandidate>[];
