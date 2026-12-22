@@ -593,6 +593,7 @@ class LyricParser {
     bool textBeforeTiming = false,
     bool unescapeXml = false,
     LyricLine? Function(String line)? handleSpecialLine,
+    void Function(List<LyricLine> lines)? beforeSort,
   }) {
     final metadata = _MetadataBuilder();
     final lines = <LyricLine>[];
@@ -664,6 +665,7 @@ class LyricParser {
         ),
       );
     }
+    beforeSort?.call(lines);
     _stableSort(lines);
     return LyricDocument(
       metadata: metadata.build(source: source, rawFormat: format),
@@ -721,7 +723,7 @@ class LyricParser {
 
   static LyricDocument _parseKrc(String raw, {String? source}) {
     String? language;
-    final doc = _parseTimedFormat(
+    return _parseTimedFormat(
       raw,
       format: LyricFormat.krc,
       timingPattern: _krcTiming,
@@ -733,11 +735,8 @@ class LyricParser {
         if (match != null) language = match.group(1);
         return null;
       },
+      beforeSort: (lines) => _applyKrcLanguage(lines, language),
     );
-    if (language == null || language!.trim().isEmpty) return doc;
-    final mutable = List<LyricLine>.from(doc.lines);
-    _applyKrcLanguage(mutable, language);
-    return doc.copyWith(lines: List<LyricLine>.unmodifiable(mutable));
   }
 
   static void _applyKrcLanguage(List<LyricLine> lines, String? encoded) {
