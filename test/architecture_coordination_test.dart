@@ -343,5 +343,113 @@ void main() {
         expect(embeddedCalled, isFalse);
       },
     );
+
+    test(
+      'LyricsProvider.batchTransferLyrics remaps path moved mid-transfer and records error on failure',
+      () async {
+        final coordinator = FileTaskCoordinator();
+        final gate = Completer<void>();
+        final io = FakeLyricsIoService({
+          'C:/Music/old.flac': const LyricTaskItem(
+            filePath: 'C:/Music/old.flac',
+            fileName: 'old.flac',
+            title: 'Song',
+          ),
+        });
+        io.onInspect = (path, _) async {
+          await gate.future;
+          return const LocalLyricInspection(
+            syncType: LyricSyncType.line,
+            hasEmbeddedLyric: true,
+            embeddedText: '[00:01.00]Hello',
+          );
+        };
+        final lyricsProvider = LyricsProvider(
+          coordinator: coordinator,
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+        addTearDown(lyricsProvider.dispose);
+
+        await lyricsProvider.addFiles(['C:/Music/old.flac']);
+        final transferFuture = lyricsProvider.batchTransferLyrics(
+          LyricTransferDirection.embeddedToSidecar,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        coordinator.notifyFileRenamed('C:/Music/old.flac', 'C:/Music/new.flac');
+        gate.complete();
+
+        final summary = await transferFuture;
+        expect(summary.transferred, 1);
+        expect(io.writeLog.map((e) => e.path), ['C:/Music/new.flac']);
+        expect(lyricsProvider.items.single.filePath, 'C:/Music/new.flac');
+        expect(lyricsProvider.items.single.status, LyricItemStatus.saved);
+
+        // Also confirm error updates follow mid-transfer rename.
+        final failGate = Completer<void>();
+        io.onInspect = (_, _) async {
+          await failGate.future;
+          throw StateError('inspect failed');
+        };
+        final failFuture = lyricsProvider.batchTransferLyrics(
+          LyricTransferDirection.embeddedToSidecar,
+        );
+        await Future<void>.delayed(Duration.zero);
+        coordinator.notifyFileRenamed(
+          'C:/Music/new.flac',
+          'C:/Music/final.flac',
+        );
+        failGate.complete();
+
+        final failSummary = await failFuture;
+        expect(failSummary.failed, 1);
+        expect(lyricsProvider.items.single.filePath, 'C:/Music/final.flac');
+        expect(lyricsProvider.items.single.status, LyricItemStatus.error);
+      },
+    );
+
+    test(
+      'LyricsProvider.batchTransferLyrics reports cancelled when cancelled and disposed mid-transfer',
+      () async {
+        final coordinator = FileTaskCoordinator();
+        final gate = Completer<void>();
+        final io = FakeLyricsIoService({
+          'C:/Music/track.flac': const LyricTaskItem(
+            filePath: 'C:/Music/track.flac',
+            fileName: 'track.flac',
+            title: 'Song',
+          ),
+        });
+        io.onInspect = (_, _) async {
+          await gate.future;
+          return const LocalLyricInspection(
+            syncType: LyricSyncType.line,
+            hasEmbeddedLyric: true,
+            embeddedText: '[00:01.00]Hello',
+          );
+        };
+        final lyricsProvider = LyricsProvider(
+          coordinator: coordinator,
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+
+        await lyricsProvider.addFiles(['C:/Music/track.flac']);
+        final transferFuture = lyricsProvider.batchTransferLyrics(
+          LyricTransferDirection.embeddedToSidecar,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        lyricsProvider.cancelBatch();
+        lyricsProvider.dispose();
+        gate.complete();
+
+        final summary = await transferFuture;
+        expect(summary.cancelled, isTrue);
+        expect(summary.transferred, 0);
+        expect(io.writeLog, isEmpty);
+      },
+    );
   });
 }

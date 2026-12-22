@@ -601,6 +601,7 @@ class LyricsProvider with ChangeNotifier {
     required Future<LyricItemStatus> Function(String filePath) processItem,
     required void Function(LyricItemStatus outcome) onOutcome,
   }) async {
+    assert(concurrency >= 1);
     _rescanGeneration++;
     _isBusy = true;
     _isCancellableTask = true;
@@ -631,7 +632,7 @@ class LyricsProvider with ChangeNotifier {
           wasCancelled = _cancelRequested;
           break;
         }
-        if (concurrency <= 1) {
+        if (concurrency == 1) {
           await runOne(targetPaths[offset]);
         } else {
           final end = (offset + concurrency).clamp(0, total);
@@ -686,11 +687,11 @@ class LyricsProvider with ChangeNotifier {
       : LyricOutputFormat.verbatimLrc;
 
   void _recordTransferSaved(
-    String currentPath,
+    String filePath,
     String lyricsText, {
     String? sidecarPath,
   }) {
-    final afterIndex = _indexOfPath(_resolveTrackedPath(currentPath));
+    final afterIndex = _indexOfPath(_resolveTrackedPath(filePath));
     if (afterIndex < 0) return;
     final latest = _items[afterIndex];
     final classified = LyricParser.classifySyncType(lyricsText);
@@ -1224,11 +1225,7 @@ class LyricsProvider with ChangeNotifier {
           ),
         );
         if (_disposed) return LyricItemStatus.idle;
-        _recordTransferSaved(
-          currentPath,
-          embedded,
-          sidecarPath: writtenSidecar,
-        );
+        _recordTransferSaved(filePath, embedded, sidecarPath: writtenSidecar);
         return LyricItemStatus.saved;
       } else {
         final sidecar = inspection.sidecarText;
@@ -1260,7 +1257,7 @@ class LyricsProvider with ChangeNotifier {
           embeddedLyrics: sidecar,
         );
         if (_disposed) return LyricItemStatus.idle;
-        _recordTransferSaved(currentPath, sidecar);
+        _recordTransferSaved(filePath, sidecar);
         return LyricItemStatus.saved;
       }
     } catch (error) {

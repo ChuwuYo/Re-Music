@@ -641,5 +641,19 @@ void main() {
       expect(doc.syncType, LyricSyncType.line);
       expect(doc.lines, hasLength(2));
     });
+
+    test('normalizeText removes first BOM and normalizes line endings', () {
+      expect(LyricParser.normalizeText('\uFEFFa\r\nb\rc'), 'a\nb\nc');
+      expect(LyricParser.normalizeText('a\uFEFFb\uFEFFc'), 'ab\uFEFFc');
+    });
+
+    test('parseLrcTimestamp scales 0/1/2/3+ fractional digits to ms', () {
+      expect(LyricParser.parseLrcTimestamp(1, 2), 62000);
+      expect(LyricParser.parseLrcTimestamp(0, 3, ''), 3000);
+      expect(LyricParser.parseLrcTimestamp(0, 3, '4'), 3400);
+      expect(LyricParser.parseLrcTimestamp(0, 3, '45'), 3450);
+      expect(LyricParser.parseLrcTimestamp(0, 3, '456'), 3456);
+      expect(LyricParser.parseLrcTimestamp(0, 3, '4567'), 3456);
+    });
   });
 }

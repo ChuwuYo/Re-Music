@@ -350,7 +350,7 @@ class LyricParser {
     final leadingMatches = _lrcTimestamp
         .allMatches(line.substring(0, leadingEnd))
         .toList();
-    final leadingTimes = leadingMatches.map(parseLrcTimestampMatch).toList();
+    final leadingTimes = leadingMatches.map(_parseLrcMatch).toList();
     final body = line.substring(leadingEnd);
 
     final baseStartMs = leadingTimes.first;
@@ -440,7 +440,7 @@ class LyricParser {
     if (prefix.trim().isNotEmpty) {
       final firstMs = math.max(
         0,
-        parseLrcTimestampMatch(matches.first) + timestampDeltaMs,
+        _parseLrcMatch(matches.first) + timestampDeltaMs,
       );
       final clampedEnd = math.max(lineStartMs, firstMs);
       syllables.add(
@@ -450,10 +450,7 @@ class LyricParser {
     }
 
     for (var i = 0; i < matches.length; i++) {
-      final rawTs = math.max(
-        0,
-        parseLrcTimestampMatch(matches[i]) + timestampDeltaMs,
-      );
+      final rawTs = math.max(0, _parseLrcMatch(matches[i]) + timestampDeltaMs);
       final segEnd = i + 1 < matches.length
           ? matches[i + 1].start
           : body.length;
@@ -1231,19 +1228,23 @@ class LyricParser {
     return _safeRoundNonNegativeMs(seconds == null ? null : seconds * 1000);
   }
 
-  /// Parses an LRC timestamp regex match `(minutes, seconds, optional frac)` to ms.
-  static int parseLrcTimestampMatch(RegExpMatch match) {
-    final minutes = int.parse(match.group(1)!);
-    final seconds = int.parse(match.group(2)!);
-    final fraction = match.group(3);
+  /// Converts LRC timestamp components to milliseconds.
+  static int parseLrcTimestamp(int minutes, int seconds, [String? fraction]) {
     final millis = switch (fraction) {
       null || '' => 0,
       final f when f.length == 1 => int.parse(f) * 100,
       final f when f.length == 2 => int.parse(f) * 10,
-      final f => int.parse(f),
+      final f when f.length == 3 => int.parse(f),
+      final f => int.parse(f.substring(0, 3)),
     };
     return minutes * 60000 + seconds * 1000 + millis;
   }
+
+  static int _parseLrcMatch(RegExpMatch match) => parseLrcTimestamp(
+    int.parse(match.group(1)!),
+    int.parse(match.group(2)!),
+    match.group(3),
+  );
 
   static void _stableSort(List<LyricLine> lines) {
     final indexed = lines.indexed.toList();

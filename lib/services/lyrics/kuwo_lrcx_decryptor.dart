@@ -222,7 +222,11 @@ class KuwoLrcxDecryptor {
       final match = _timestamp.firstMatch(line);
       if (match == null) continue;
       rawLines.add((
-        startMs: LyricParser.parseLrcTimestampMatch(match),
+        startMs: LyricParser.parseLrcTimestamp(
+          int.parse(match.group(1)!),
+          int.parse(match.group(2)!),
+          match.group(3),
+        ),
         body: line.substring(match.end),
       ));
     }
