@@ -388,6 +388,50 @@ void main() {
     );
 
     test(
+      'LyricSyllable, LyricLine, and LyricMetadata copyWith support clearing nullable fields',
+      () {
+        const syl = LyricSyllable(startMs: 100, endMs: 500, text: 'A');
+        expect(syl.copyWith(clearEndMs: true).endMs, isNull);
+
+        const line = LyricLine(
+          startMs: 100,
+          endMs: 500,
+          originalText: 'A',
+          translationText: 'T',
+          romanizationText: 'R',
+        );
+        final clearedLine = line.copyWith(
+          clearEndMs: true,
+          clearTranslationText: true,
+          clearRomanizationText: true,
+        );
+        expect(clearedLine.endMs, isNull);
+        expect(clearedLine.translationText, isNull);
+        expect(clearedLine.romanizationText, isNull);
+
+        const meta = LyricMetadata(
+          title: 'T',
+          artist: 'A',
+          album: 'Al',
+          by: 'By',
+          source: 'netease',
+        );
+        final clearedMeta = meta.copyWith(
+          clearTitle: true,
+          clearArtist: true,
+          clearAlbum: true,
+          clearBy: true,
+          clearSource: true,
+        );
+        expect(clearedMeta.title, isNull);
+        expect(clearedMeta.artist, isNull);
+        expect(clearedMeta.album, isNull);
+        expect(clearedMeta.by, isNull);
+        expect(clearedMeta.source, isNull);
+      },
+    );
+
+    test(
       'LyricTaskItem.effectiveSyncType reflects localSyncType even with stale fetchedDocument',
       () {
         const verbatimDoc = LyricDocument(

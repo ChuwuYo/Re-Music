@@ -444,6 +444,9 @@ void main() {
       await tester.tap(find.text('Open Meta'));
       await tester.pumpAndSettle();
 
+      // Comment field displays session-only hint.
+      expect(find.textContaining('仅在本次会话内存中保留'), findsOneWidget);
+
       // Modify a field so Apply becomes enabled, then verify in-flight lock.
       await tester.enterText(find.byType(TextFormField).first, 'Updated Song');
       await tester.pump();

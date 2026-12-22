@@ -273,17 +273,18 @@ class _OptionGroup<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final labels = {for (final entry in options) entry.key: entry.value};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         SettingItemHeader(title: title, helpText: helpText),
         const SizedBox(height: AppConstants.spacingMediumSmall),
-        SelectableOptionChips<MapEntry<T, String>>(
-          values: options,
-          selected: options.where((e) => e.key == selectedValue).firstOrNull,
-          labelBuilder: (entry) => entry.value,
-          onSelected: (entry) => onChanged(entry.key),
+        SelectableOptionChips<T>(
+          values: options.map((entry) => entry.key),
+          selected: selectedValue,
+          labelBuilder: (value) => labels[value] ?? '',
+          onSelected: onChanged,
         ),
       ],
     );

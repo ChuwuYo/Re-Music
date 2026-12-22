@@ -1034,7 +1034,7 @@ class LyricsProvider with ChangeNotifier {
     _isBusy = true;
     _safeNotifyListeners();
     try {
-      await _persistAndUpdateItem(
+      return await _persistAndUpdateItem(
         filePath: resolvedPath,
         formattedText: text,
         saveTarget: target,
@@ -1043,7 +1043,6 @@ class LyricsProvider with ChangeNotifier {
         fallbackSyncType: LyricSyncType.plain,
         clearMatchFields: true,
       );
-      return true;
     } finally {
       _finishBusy();
       _safeNotifyListeners();
