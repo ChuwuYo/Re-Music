@@ -238,7 +238,6 @@ class AppConstants {
     MetadataSourceId.qq,
     MetadataSourceId.kugou,
     MetadataSourceId.itunes,
-    MetadataSourceId.musicbrainz,
   ];
 
   /// 过滤并返回合法的在线元数据匹配源列表，保证至少包含一个可用源。
