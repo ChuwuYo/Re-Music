@@ -111,29 +111,22 @@ class SelectableOptionChips<T> extends StatelessWidget {
     return Wrap(
       spacing: AppConstants.spacingSmall,
       runSpacing: runSpacing,
-      children: [
-        for (final value in values)
-          Builder(
-            builder: (_) {
-              final isSelected = value == selected;
-              return SelectableCard(
-                isSelected: isSelected,
-                isActive: isSelected,
-                padding: padding,
-                onTap: enabled ? () => onSelected(value) : null,
-                child: Text(
-                  labelBuilder(value),
-                  style: baseStyle.copyWith(
-                    color: isSelected ? scheme.primary : scheme.onSurface,
-                    fontWeight: isSelected
-                        ? selectedFontWeight
-                        : FontWeight.normal,
-                  ),
-                ),
-              );
-            },
+      children: values.map((value) {
+        final isSelected = value == selected;
+        return SelectableCard(
+          isSelected: isSelected,
+          isActive: isSelected,
+          padding: padding,
+          onTap: enabled ? () => onSelected(value) : null,
+          child: Text(
+            labelBuilder(value),
+            style: baseStyle.copyWith(
+              color: isSelected ? scheme.primary : scheme.onSurface,
+              fontWeight: isSelected ? selectedFontWeight : FontWeight.normal,
+            ),
           ),
-      ],
+        );
+      }).toList(),
     );
   }
 }

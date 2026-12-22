@@ -212,7 +212,11 @@ class AppConstants {
   static List<LyricTrackType> sanitizeLyricTrackOrder(
     Iterable<LyricTrackType>? tracks,
   ) {
-    final ordered = _sanitizeList(tracks, defaultLyricTrackOrder);
+    final ordered = _sanitizeList(
+      tracks,
+      defaultLyricTrackOrder,
+      fallbackWhenEmpty: false,
+    );
     if (!ordered.contains(LyricTrackType.original)) {
       ordered.insert(0, LyricTrackType.original);
     }

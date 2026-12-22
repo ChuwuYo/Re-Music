@@ -741,6 +741,41 @@ void main() {
     );
 
     test(
+      'saveRawLyricsToItem returns false when disposed during pending write',
+      () async {
+        final gate = Completer<void>();
+        const track = LyricTaskItem(
+          filePath: '/music/song.flac',
+          fileName: 'song.flac',
+          title: 'Song',
+          artists: ['Artist'],
+          album: 'Album',
+        );
+        final io = _DeferredRescanIoService(
+          tracks: {'/music/song.flac': track},
+          writeGate: gate,
+        );
+        final provider = LyricsProvider(
+          repository: LyricsRepository(sources: const []),
+          ioService: io,
+        );
+
+        await provider.addFiles(const ['/music/song.flac']);
+        final saveFuture = provider.saveRawLyricsToItem(
+          '/music/song.flac',
+          '[00:01.00]Disposed',
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(provider.isBusy, isTrue);
+
+        provider.dispose();
+        gate.complete();
+
+        expect(await saveFuture, isFalse);
+      },
+    );
+
+    test(
       'batchTransferLyrics converts embedded YRC into standard LRC instead of writing raw YRC',
       () async {
         final track = const LyricTaskItem(

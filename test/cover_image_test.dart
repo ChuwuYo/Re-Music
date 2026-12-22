@@ -626,6 +626,42 @@ void main() {
     );
 
     testWidgets(
+      'Apply button starts disabled when unchanged and Confirm closes without disk write',
+      (tester) async {
+        final origBytes = _buildTestBmp(64, 64);
+        final provider = _CoverTestAudioProvider()
+          ..initialCover = CoverImageData(
+            bytes: origBytes,
+            mimeType: at.MimeType.bmp,
+            width: 64,
+            height: 64,
+          );
+        addTearDown(provider.dispose);
+        final file = AudioFile(
+          path: 'C:/music/clean.flac',
+          extension: '.flac',
+          size: 1024,
+          modified: DateTime(2026),
+          status: ProcessingStatus.success,
+        );
+
+        await pumpDialog(tester, provider: provider, file: file);
+
+        final applyBtn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, '应用'),
+        );
+        expect(applyBtn.onPressed, isNull);
+
+        await tester.tap(find.widgetWithText(FilledButton, '确认'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MetadataEditDialog), findsNothing);
+        expect(provider.updateCallCount, 0);
+        expect(provider.sidecarSaveCount, 0);
+      },
+    );
+
+    testWidgets(
       'supports sidecar cover switching, folder-shared confirmation, and sidecar-only save without rewriting audio file',
       (tester) async {
         final sidecarBytes = _buildTestBmp(64, 64);
