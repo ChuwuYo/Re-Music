@@ -1,22 +1,17 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/md5_digest.dart';
 
 /// Qianqian's public music search and track-link lyric endpoints.
-class QianqianLyricsSource extends LyricsSource {
+class QianqianLyricsSource extends HttpLyricsSource {
   QianqianLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
+    super.client,
+    super.timeout,
     DateTime Function()? clock,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout,
-       _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now;
 
   static final Uri _searchUri = Uri.parse(AppConstants.qianqianSearchEndpoint);
   static final Uri _trackLinkUri = Uri.parse(
@@ -29,9 +24,6 @@ class QianqianLyricsSource extends LyricsSource {
     'from': 'web',
   };
 
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
   final DateTime Function() _clock;
 
   @override
@@ -74,19 +66,14 @@ class QianqianLyricsSource extends LyricsSource {
         'word': query.keyword,
       }, timestampSec: _clock().millisecondsSinceEpoch ~/ 1000),
     );
-    final response = await _client
-        .get(uri, headers: _headers)
-        .timeout(_timeout);
+    final response = await client.get(uri, headers: _headers).timeout(timeout);
     final parsed = LyricSourceHelpers.decodeSearchJsonResponse(
       response,
       sourceLabel: 'Qianqian',
     );
-    if (parsed.issue != null) {
-      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
-    }
     final decoded = parsed.json;
     if (decoded == null) {
-      return (candidates: const <LyricCandidate>[], issue: null);
+      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
     final data = decoded['data'];
     final tracks = data is Map<String, dynamic> ? data['typeTrack'] : null;
@@ -159,29 +146,21 @@ class QianqianLyricsSource extends LyricsSource {
           'TSID': tsid,
         }, timestampSec: _clock().millisecondsSinceEpoch ~/ 1000),
       );
-      final response = await _client
+      final response = await client
           .get(uri, headers: _headers)
-          .timeout(_timeout);
+          .timeout(timeout);
       if (response.statusCode != 200) {
         if (response.statusCode == 404 || response.statusCode == 410) {
           return null;
         }
-        throw LyricSourceHttpException(
-          response.statusCode,
+        HttpSourceSupport.ensureOk(
+          response,
           'Qianqian tracklink HTTP ${response.statusCode}',
           uri,
-          response.headers['retry-after'],
         );
       }
-      final Object? decoded;
-      try {
-        decoded = jsonDecode(
-          utf8.decode(response.bodyBytes, allowMalformed: true),
-        );
-      } on FormatException {
-        return null;
-      }
-      if (decoded is! Map<String, dynamic>) return null;
+      final decoded = HttpSourceSupport.tryDecodeJsonObject(response.bodyBytes);
+      if (decoded == null) return null;
       final data = decoded['data'];
       if (data is! Map<String, dynamic>) return null;
       lyricUrl = LyricSourceHelpers.resolveHttpsUrl(
@@ -194,11 +173,11 @@ class QianqianLyricsSource extends LyricsSource {
     );
     if (uri == null) return null;
     final rawLyrics = await LyricSourceHelpers.fetchTrustedText(
-      _client,
+      client,
       uri,
       allowedHostSuffixes: AppConstants.qianqianLyricHostSuffixes,
       headers: _headers,
-      timeout: _timeout,
+      timeout: timeout,
       sourceLabel: 'Qianqian',
     );
     if (rawLyrics == null) return null;
@@ -210,10 +189,5 @@ class QianqianLyricsSource extends LyricsSource {
     return document.isEmpty
         ? null
         : LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }

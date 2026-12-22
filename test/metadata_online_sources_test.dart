@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:audiotags/audiotags.dart' as at;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -233,7 +234,7 @@ void main() {
       await expectLater(
         source.search(_lyricQuery),
         throwsA(
-          isA<LyricSourceHttpException>().having(
+          isA<SourceHttpException>().having(
             (error) => error.statusCode,
             'statusCode',
             500,
@@ -283,7 +284,7 @@ void main() {
       await expectLater(
         source.search(_searchQuery),
         throwsA(
-          isA<MetadataSourceHttpException>()
+          isA<SourceHttpException>()
               .having((error) => error.statusCode, 'statusCode', 503)
               .having(
                 (error) => error.message,
@@ -462,7 +463,7 @@ void main() {
         await expectLater(
           source.search(_searchQuery),
           throwsA(
-            isA<MetadataSourceHttpException>()
+            isA<SourceHttpException>()
                 .having((error) => error.statusCode, 'statusCode', 429)
                 .having(
                   (error) => error.message,
@@ -483,7 +484,7 @@ void main() {
         await expectLater(
           nonQuotaSource.search(_searchQuery),
           throwsA(
-            isA<MetadataSourceHttpException>().having(
+            isA<SourceHttpException>().having(
               (error) => error.statusCode,
               'statusCode',
               200,
@@ -585,7 +586,7 @@ void main() {
         await expectLater(
           source.search(_searchQuery),
           throwsA(
-            isA<MetadataSourceHttpException>()
+            isA<SourceHttpException>()
                 .having((e) => e.statusCode, 'statusCode', 503)
                 .having((e) => e.retryAfterHeader, 'retryAfterHeader', '1'),
           ),

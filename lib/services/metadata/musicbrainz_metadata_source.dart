@@ -1,28 +1,21 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
 
 /// Single-track metadata search backed by the MusicBrainz recording API.
-class MusicBrainzMetadataSource extends MetadataSource {
+class MusicBrainzMetadataSource extends HttpMetadataSource {
   MusicBrainzMetadataSource({
-    http.Client? client,
-    Duration timeout = AppConstants.metadataRequestTimeout,
+    super.client,
+    super.timeout,
     Duration minRequestInterval = AppConstants.musicBrainzMinRequestInterval,
     DateTime Function()? now,
     Future<void> Function(Duration duration)? delay,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout,
-       _minRequestInterval = minRequestInterval,
+  }) : _minRequestInterval = minRequestInterval,
        _now = now ?? DateTime.now,
        _delay = delay ?? Future<void>.delayed;
 
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
   final Duration _minRequestInterval;
   final DateTime Function() _now;
   final Future<void> Function(Duration duration) _delay;
@@ -64,22 +57,15 @@ class MusicBrainzMetadataSource extends MetadataSource {
     if (_closed) {
       throw http.ClientException('MusicBrainz client is closed', uri);
     }
-    final response = await _client
-        .get(uri, headers: _headers)
-        .timeout(_timeout);
-    if (response.statusCode != 200) {
-      throw MetadataSourceHttpException(
-        response.statusCode,
-        'MusicBrainz search failed with status ${response.statusCode}',
-        uri,
-        response.headers['retry-after'],
-      );
-    }
-
-    final decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
+    final response = await client.get(uri, headers: _headers).timeout(timeout);
+    HttpSourceSupport.ensureOk(
+      response,
+      'MusicBrainz search failed with status ${response.statusCode}',
+      uri,
     );
-    if (decoded is! Map<String, dynamic>) return const [];
+
+    final decoded = HttpSourceSupport.decodeJsonObject(response.bodyBytes);
+    if (decoded == null) return const [];
     final recordings = decoded['recordings'];
     if (recordings is! List) return const [];
 
@@ -193,6 +179,6 @@ class MusicBrainzMetadataSource extends MetadataSource {
   void close() {
     if (_closed) return;
     _closed = true;
-    if (_ownsClient) _client.close();
+    super.close();
   }
 }

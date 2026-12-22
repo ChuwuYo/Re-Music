@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show immutable, listEquals, mapEquals;
+import 'package:flutter/foundation.dart'
+    show immutable, listEquals, mapEquals, protected;
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/cover_image_service.dart';
@@ -230,18 +231,6 @@ class CoverFetchResult {
   final CoverImageData? cover;
 }
 
-class MetadataSourceHttpException extends http.ClientException {
-  MetadataSourceHttpException(
-    this.statusCode,
-    super.message, [
-    super.uri,
-    this.retryAfterHeader,
-  ]);
-
-  final int statusCode;
-  final String? retryAfterHeader;
-}
-
 /// Online metadata provider interface.
 abstract class MetadataSource {
   MetadataSourceId get id;
@@ -252,4 +241,29 @@ abstract class MetadataSource {
   });
 
   void close() {}
+}
+
+/// Base class for HTTP-backed [MetadataSource] implementations.
+abstract class HttpMetadataSource extends MetadataSource {
+  HttpMetadataSource({
+    http.Client? client,
+    Duration timeout = AppConstants.metadataRequestTimeout,
+  }) : _client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _timeout = timeout;
+
+  final http.Client _client;
+  final bool _ownsClient;
+  final Duration _timeout;
+
+  @protected
+  http.Client get client => _client;
+
+  @protected
+  Duration get timeout => _timeout;
+
+  @override
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }

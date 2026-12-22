@@ -1,24 +1,15 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/kuwo_lrcx_decryptor.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
-class KuwoLyricsSource extends LyricsSource {
-  KuwoLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
-
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
+class KuwoLyricsSource extends HttpLyricsSource {
+  KuwoLyricsSource({super.client, super.timeout});
 
   static final Uri _searchUri = Uri.parse(AppConstants.kuwoSearchEndpoint);
   static final RegExp _artistSplit = RegExp(r'\s*(?:&|、|/)\s*');
@@ -43,7 +34,7 @@ class KuwoLyricsSource extends LyricsSource {
     if (query.keyword.isEmpty || limit <= 0) {
       return (candidates: const <LyricCandidate>[], issue: null);
     }
-    final response = await _client
+    final response = await client
         .get(
           _searchUri.replace(
             queryParameters: {
@@ -68,33 +59,16 @@ class KuwoLyricsSource extends LyricsSource {
           ),
           headers: {'User-Agent': AppConstants.kuwoUserAgent},
         )
-        .timeout(_timeout);
-    if (response.statusCode != 200) {
-      return (
-        candidates: const <LyricCandidate>[],
-        issue: LyricSourceIssue(
-          state: LyricSourceHealthState.httpError,
-          statusCode: response.statusCode,
-          message: 'Kuwo search HTTP ${response.statusCode}',
-          retryAfterHeader: response.headers['retry-after'],
-        ),
-      );
+        .timeout(timeout);
+    final parsed = LyricSourceHelpers.decodeSearchJsonResponse(
+      response,
+      sourceLabel: 'Kuwo',
+    );
+    final decoded = parsed.json;
+    if (decoded == null) {
+      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
-      );
-    } on FormatException {
-      return (
-        candidates: const <LyricCandidate>[],
-        issue: const LyricSourceIssue(
-          state: LyricSourceHealthState.parseError,
-          message: 'Kuwo search returned invalid JSON',
-        ),
-      );
-    }
-    if (decoded is! Map<String, dynamic> || decoded['abslist'] is! List) {
+    if (decoded['abslist'] is! List) {
       return (candidates: const <LyricCandidate>[], issue: null);
     }
     final results = <LyricCandidate>[];
@@ -176,14 +150,12 @@ class KuwoLyricsSource extends LyricsSource {
         '${KuwoLrcxDecryptor.buildNewLyricParams(rid, isLrcx: isLrcx)}',
       );
       try {
-        final response = await _client
+        final response = await client
             .get(uri, headers: {'User-Agent': AppConstants.kuwoUserAgent})
-            .timeout(_timeout);
+            .timeout(timeout);
         if (response.statusCode != 200) {
-          if (response.statusCode == 408 ||
-              response.statusCode == 429 ||
-              response.statusCode >= 500) {
-            retryableError = LyricSourceHttpException(
+          if (HttpSourceSupport.isRetryableHttpStatus(response.statusCode)) {
+            retryableError = SourceHttpException(
               response.statusCode,
               'Kuwo lyric fetch HTTP ${response.statusCode}',
               uri,
@@ -242,9 +214,4 @@ class KuwoLyricsSource extends LyricsSource {
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&amp;', '&');
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
-  }
 }

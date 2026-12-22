@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/cover_image_service.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
@@ -479,93 +480,54 @@ class MetadataRepository {
     DateTime deadline,
     DateTime Function() clock,
   ) async {
-    var currentUri = uri;
-    for (
-      var redirects = 0;
-      redirects <= AppConstants.metadataCoverMaxRedirects;
-      redirects++
-    ) {
-      final remaining = deadline.difference(clock());
-      if (remaining <= Duration.zero) return const CoverFetchResult.failed();
-      if (!await _isSafeCoverDestination(currentUri, deadline, clock)) {
-        return const CoverFetchResult.failed();
-      }
-      final sendRemaining = deadline.difference(clock());
-      if (sendRemaining <= Duration.zero) {
-        return const CoverFetchResult.failed();
-      }
-      final request = http.Request('GET', currentUri)
-        ..followRedirects = false
-        ..headers['Accept'] = 'image/jpeg, image/png;q=0.9, image/*;q=0.5'
-        ..headers['User-Agent'] = AppConstants.musicBrainzUserAgent;
-      final response = await _httpClient.send(request).timeout(sendRemaining);
-      if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
-        final location = response.headers['location'];
-        await _cancel(response);
-        if (location == null ||
-            redirects == AppConstants.metadataCoverMaxRedirects) {
-          return const CoverFetchResult.failed();
-        }
-        Uri nextUri;
-        try {
-          nextUri = currentUri.resolve(location);
-        } on FormatException {
-          return const CoverFetchResult.failed();
-        }
-        if (!isSafeCoverUri(nextUri)) {
-          return const CoverFetchResult.failed();
-        }
-        currentUri = nextUri;
-        continue;
-      }
-      if (response.statusCode == 404 || response.statusCode == 410) {
-        await _cancel(response);
-        return const CoverFetchResult.notFound();
-      }
-      if (_retryPolicy.isRetryableStatusCode(response.statusCode)) {
-        final retryAfter = response.headers['retry-after'];
-        await _cancel(response);
-        throw MetadataSourceHttpException(
-          response.statusCode,
-          'Cover download failed with status ${response.statusCode}',
-          currentUri,
-          retryAfter,
-        );
-      }
-      if (response.statusCode != 200) {
-        await _cancel(response);
-        return const CoverFetchResult.failed();
-      }
-      final contentLength = response.contentLength;
-      if (contentLength != null && contentLength > _maxCoverBytes) {
-        await _cancel(response);
-        return const CoverFetchResult.failed();
-      }
+    final result = await HttpSourceSupport.fetchBoundedHttps(
+      _httpClient,
+      uri,
+      maxBytes: _maxCoverBytes,
+      timeout: _coverTimeout,
+      deadline: deadline,
+      clock: clock,
+      headers: const {
+        'Accept': 'image/jpeg, image/png;q=0.9, image/*;q=0.5',
+        'User-Agent': AppConstants.musicBrainzUserAgent,
+      },
+      swallowStreamErrors: true,
+      validateUri: _isSafeCoverDestination,
+    );
+    return switch (result) {
+      BoundedFetchSuccess(:final bytes) => await _decodeLoadedCover(
+        bytes,
+        deadline,
+        clock,
+      ),
+      BoundedFetchHttpError(
+        :final statusCode,
+        :final uri,
+        :final retryAfterHeader,
+      ) =>
+        statusCode == 404 || statusCode == 410
+            ? const CoverFetchResult.notFound()
+            : _retryPolicy.isRetryableStatusCode(statusCode)
+            ? throw SourceHttpException(
+                statusCode,
+                'Cover download failed with status $statusCode',
+                uri,
+                retryAfterHeader,
+              )
+            : const CoverFetchResult.failed(),
+      BoundedFetchRejected() => const CoverFetchResult.failed(),
+    };
+  }
 
-      final builder = BytesBuilder(copy: false);
-      var totalBytes = 0;
-      try {
-        final streamRemaining = deadline.difference(clock());
-        if (streamRemaining <= Duration.zero) {
-          await _cancel(response);
-          return const CoverFetchResult.failed();
-        }
-        await for (final chunk in response.stream.timeout(streamRemaining)) {
-          totalBytes += chunk.length;
-          if (totalBytes > _maxCoverBytes || clock().isAfter(deadline)) {
-            return const CoverFetchResult.failed();
-          }
-          builder.add(chunk);
-        }
-      } on Object {
-        return const CoverFetchResult.failed();
-      }
-      final decoded = await _decodeCover(builder.takeBytes(), deadline, clock);
-      return decoded != null
-          ? CoverFetchResult.loaded(decoded)
-          : const CoverFetchResult.failed();
-    }
-    return const CoverFetchResult.failed();
+  Future<CoverFetchResult> _decodeLoadedCover(
+    Uint8List bytes,
+    DateTime deadline,
+    DateTime Function() clock,
+  ) async {
+    final decoded = await _decodeCover(bytes, deadline, clock);
+    return decoded != null
+        ? CoverFetchResult.loaded(decoded)
+        : const CoverFetchResult.failed();
   }
 
   Future<CoverImageData?> _decodeCover(
@@ -591,14 +553,6 @@ class MetadataRepository {
       }
     }
     return CoverImageService.inspectBytes(bytes);
-  }
-
-  Future<void> _cancel(http.StreamedResponse response) async {
-    try {
-      await response.stream.listen(null).cancel();
-    } on Object {
-      // The stream may already be closed after a timeout or cancellation.
-    }
   }
 
   void _cacheCover(String key, CoverImageData cover) {

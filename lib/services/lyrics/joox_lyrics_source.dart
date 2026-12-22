@@ -1,19 +1,14 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// JOOX's public search and JSONP lyric endpoints.
-class JooxLyricsSource extends LyricsSource {
-  JooxLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
+class JooxLyricsSource extends HttpLyricsSource {
+  JooxLyricsSource({super.client, super.timeout});
 
   static final Uri _searchUri = Uri.parse(AppConstants.jooxSearchEndpoint);
   static final Uri _lyricUri = Uri.parse(AppConstants.jooxLyricEndpoint);
@@ -28,10 +23,6 @@ class JooxLyricsSource extends LyricsSource {
     'Referer': AppConstants.jooxReferer,
     'X-Forwarded-For': AppConstants.jooxForwardedForIp,
   };
-
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
 
   @override
   LyricSourceId get id => LyricSourceId.joox;
@@ -59,19 +50,14 @@ class JooxLyricsSource extends LyricsSource {
         'type': '0',
       },
     );
-    final response = await _client
-        .get(uri, headers: _headers)
-        .timeout(_timeout);
+    final response = await client.get(uri, headers: _headers).timeout(timeout);
     final parsed = LyricSourceHelpers.decodeSearchJsonResponse(
       response,
       sourceLabel: 'JOOX',
     );
-    if (parsed.issue != null) {
-      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
-    }
     final decoded = parsed.json;
     if (decoded == null) {
-      return (candidates: const <LyricCandidate>[], issue: null);
+      return (candidates: const <LyricCandidate>[], issue: parsed.issue);
     }
     final tracks = decoded['tracks'];
     if (tracks is! List) {
@@ -177,18 +163,15 @@ class JooxLyricsSource extends LyricsSource {
         'lang': AppConstants.jooxLanguage,
       },
     );
-    final response = await _client
-        .get(uri, headers: _headers)
-        .timeout(_timeout);
+    final response = await client.get(uri, headers: _headers).timeout(timeout);
     if (response.statusCode != 200) {
       if (response.statusCode == 404 || response.statusCode == 410) {
         return null;
       }
-      throw LyricSourceHttpException(
-        response.statusCode,
+      HttpSourceSupport.ensureOk(
+        response,
         'JOOX lyric fetch failed with status ${response.statusCode}',
         uri,
-        response.headers['retry-after'],
       );
     }
     final text = utf8.decode(response.bodyBytes, allowMalformed: true);
@@ -241,10 +224,5 @@ class JooxLyricsSource extends LyricsSource {
     } on FormatException {
       return null;
     }
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
 
@@ -34,7 +35,7 @@ class LyricBackedMetadataSource extends MetadataSource {
     if (result.candidates.isEmpty && result.issue != null) {
       final issue = result.issue!;
       if (issue.statusCode != null) {
-        throw MetadataSourceHttpException(
+        throw SourceHttpException(
           issue.statusCode!,
           issue.message ?? 'HTTP ${issue.statusCode}',
           null,

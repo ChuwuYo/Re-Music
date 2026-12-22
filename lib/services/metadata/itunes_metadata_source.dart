@@ -1,23 +1,12 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/metadata/metadata_source.dart';
 
 /// Single-track metadata search backed by the iTunes Search API.
-class ItunesMetadataSource extends MetadataSource {
-  ItunesMetadataSource({
-    http.Client? client,
-    Duration timeout = AppConstants.metadataRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
+class ItunesMetadataSource extends HttpMetadataSource {
+  ItunesMetadataSource({super.client, super.timeout});
 
   static final RegExp _artworkSize = RegExp(r'\d+x\d+(?=bb[.-])');
-
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
 
   @override
   MetadataSourceId get id => MetadataSourceId.itunes;
@@ -38,20 +27,15 @@ class ItunesMetadataSource extends MetadataSource {
         'limit': '$limit',
       },
     );
-    final response = await _client.get(uri).timeout(_timeout);
-    if (response.statusCode != 200) {
-      throw MetadataSourceHttpException(
-        response.statusCode,
-        'iTunes search failed with status ${response.statusCode}',
-        uri,
-        response.headers['retry-after'],
-      );
-    }
-
-    final decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
+    final response = await client.get(uri).timeout(timeout);
+    HttpSourceSupport.ensureOk(
+      response,
+      'iTunes search failed with status ${response.statusCode}',
+      uri,
     );
-    if (decoded is! Map<String, dynamic>) return const [];
+
+    final decoded = HttpSourceSupport.decodeJsonObject(response.bodyBytes);
+    if (decoded == null) return const [];
     final results = decoded['results'];
     if (results is! List) return const [];
 
@@ -103,10 +87,5 @@ class ItunesMetadataSource extends MetadataSource {
       return 'https://${value.substring(7)}';
     }
     return value.startsWith('https://') ? value : null;
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }

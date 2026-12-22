@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_source_registry.dart';
 import 'package:bragimint/services/lyrics/lyrics_matcher.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -122,7 +123,7 @@ class LyricsRepository {
       return results;
     } on Object catch (error) {
       final (state, statusCode, message) = switch (error) {
-        LyricSourceHttpException e => (
+        SourceHttpException e => (
           LyricSourceHealthState.httpError,
           e.statusCode,
           e.message,

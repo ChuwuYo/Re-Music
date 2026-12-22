@@ -8,24 +8,15 @@
 
 > 第一轮精简已由 PR #13（`refactor/slim-codebase`）完成，以下为审计后剩余的高收益、低风险瘦身项，建议按优先级分 PR 推进。
 
-### 1. 测试公共支撑抽离（预计减 ~3,000–3,800 行，零 `lib/` 改动）
-- [ ] **建立 `test/support/` 共享 fakes 与 fixtures**：收口重复定义的 `LyricsSource`、`LyricsIoService`、`AudioProvider`、`FfmpegBinaryService`、`Process` / `TranscodeProcessHandle` stubs、转码 `_probe` / `_request` 辅助函数与 PNG/WebP 测试字节夹具。
-- [ ] **精简大体积测试文件**（按当前行数排序）：
-  - `test/metadata_search_dialog_test.dart`（1,756 行）
-  - `test/metadata_online_sources_test.dart`（1,276 行）
-  - `test/supplemental_lyrics_and_metadata_sources_test.dart`（1,071 行）
-  - `test/lyrics_sources_test.dart`（1,046 行）
-  - `test/kuwo_lyrics_source_test.dart`（952 行）
-  - `test/lyrics_provider_test.dart`（934 行）
-  - `test/transcode_task_queue_test.dart`（855 行）
-  - `test/step2_ux_fixes_test.dart`（472 行）、`test/step3_ux_fixes_test.dart`（377 行）、`test/step4_ux_fixes_test.dart`（712 行）
-- [ ] **同步整理测试目录**：按 `models/`、`services/`、`providers/`、`widgets/` 分组，并将 `step2/3/4_ux_fixes_test.dart` 中保留下来的回归用例归并到对应功能测试；补齐 `test/transcode_provider_test.dart`（断言 `expectedTool`）、`test/theme_color_selector_test.dart`（原色相值与本地化错误文案）及 `Mp3ArtistTagParser.readStructuredArtists` 优先级单测。
+### 1. 测试公共支撑抽离（已完成 — PR #14，净减 349 行测试代码，零 `lib/` 改动）
+- [x] **建立 `test/support/` 共享 fakes 与 fixtures**：收口重复定义的 `LyricsSource`、`LyricsIoService`、`AudioProvider`、`FfmpegBinaryService`、`Process` / `TranscodeProcessHandle` stubs、转码辅助函数与 PNG/WebP/HTTP 测试夹具。
+- [x] **精简大体积测试文件**：22 个测试文件迁移复用 `test/support/`，补齐 `test/transcode_provider_test.dart`（断言 `expectedTool`）、`test/theme_color_selector_test.dart`（原色相值与本地化错误文案）及 `Mp3ArtistTagParser.readStructuredArtists` 优先级单测（测试目录重组与 `step2/3/4` 合并留作后续）。
 - **保留红线**：不删除/削弱 `test/file_service_test.dart`、`test/metadata_service_test.dart`、`test/app_configs_test.dart`，以及 Windows 保留名/路径穿越、侧车封面删除穿越保护、SSRF/DNS-rebinding/重定向/字节上限、`both` 模式回滚等核心安全与契约测试。
 
-### 2. 统一 HTTP 源基类与受限重定向抓取（预计减 ~400–530 行）
-- [ ] **抽象共享 HTTP 源生命周期与 JSON 解码辅助**：收口 9 个歌词源与 4 个元数据源中重复的 `_client` / `_ownsClient` / `_timeout` / `close()` 及响应状态校验逻辑。
-- [ ] **抽取共享受限 HTTPS 重定向抓取辅助**：统一 `lib/services/lyrics/lyrics_source.dart`（`fetchTrustedText`）、`lib/services/lyrics/amll_ttml_db_source.dart`（`_fetchIndexBytes`）与 `lib/services/metadata/metadata_repository.dart`（`_downloadAndDecodeCoverOnce`）的手动重定向、字节上限流与 deadline 控制，严格保留 SSRF、DNS-rebinding、`userInfo` 与端口校验。
-- [ ] **统一 `LyricSourceHttpException` 与 `MetadataSourceHttpException`**：合并为共享异常类型并同步更新 `RetryPolicy` / 仓储层异常分类。
+### 2. 统一 HTTP 源基类与受限重定向抓取（已完成）
+- [x] **抽象共享 HTTP 源生命周期与 JSON 解码辅助**：通过 `HttpLyricsSource` / `HttpMetadataSource` 与 `HttpSourceSupport` 收口 9 个歌词源与 3 个 HTTP 元数据源中重复的 `_client` / `_ownsClient` / `_timeout` / `close()` 及状态/JSON 校验逻辑。
+- [x] **抽取共享受限 HTTPS 重定向抓取辅助**：统一 `lib/services/lyrics/lyrics_source.dart`（`fetchTrustedText`）、`lib/services/lyrics/amll_ttml_db_source.dart`（`_fetchIndexBytes`）与 `lib/services/metadata/metadata_repository.dart`（`_downloadAndDecodeCoverOnce`）至 `HttpSourceSupport.fetchBoundedHttps`，严格保留 SSRF、DNS-rebinding、`userInfo` 与端口校验。
+- [x] **统一 `LyricSourceHttpException` 与 `MetadataSourceHttpException`**：合并为 `SourceHttpException` 并同步更新 `RetryPolicy` / 仓储层异常分类。
 
 ### 3. 其余 `lib/` 重复逻辑收口（预计减 ~750–1,000 行，建议按模块拆 PR）
 - [ ] **`lib/services/cover_image_service.dart`（1,146 行）**：合并 3 处 `switch (mimeType)` getter、重复的 WebP→JPEG 转换块、临时目录清理与 GDI+ FFI lookup/alloc 样板。

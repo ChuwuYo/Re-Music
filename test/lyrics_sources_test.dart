@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lrclib_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -850,7 +851,7 @@ void main() {
     );
 
     test(
-      'NeteaseLyricsSource throws LyricSourceHttpException on non-200 JSON code',
+      'NeteaseLyricsSource throws SourceHttpException on non-200 JSON code',
       () async {
         final source = NeteaseLyricsSource(
           client: MockClient(
@@ -865,7 +866,7 @@ void main() {
         await expectLater(
           source.search(const LyricSearchQuery(title: 'Test')),
           throwsA(
-            isA<LyricSourceHttpException>()
+            isA<SourceHttpException>()
                 .having((e) => e.statusCode, 'statusCode', -460)
                 .having((e) => e.message, 'message', contains('Cheating')),
           ),
@@ -900,7 +901,7 @@ void main() {
         await expectLater(
           source.search(const LyricSearchQuery(title: 'Test')),
           throwsA(
-            isA<LyricSourceHttpException>()
+            isA<SourceHttpException>()
                 .having((e) => e.statusCode, 'statusCode', 429)
                 .having((e) => e.retryAfterHeader, 'retryAfterHeader', '4'),
           ),

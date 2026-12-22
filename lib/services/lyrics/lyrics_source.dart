@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show immutable, listEquals, mapEquals;
+import 'package:flutter/foundation.dart'
+    show immutable, listEquals, mapEquals, protected;
 import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 
 /// Metadata used to search for lyrics.
 @immutable
@@ -241,18 +242,6 @@ class LyricSourceDiagnostic {
   final DateTime checkedAt;
 }
 
-class LyricSourceHttpException extends http.ClientException {
-  LyricSourceHttpException(
-    this.statusCode,
-    super.message, [
-    super.uri,
-    this.retryAfterHeader,
-  ]);
-
-  final int statusCode;
-  final String? retryAfterHeader;
-}
-
 /// Online lyric provider interface.
 abstract class LyricsSource {
   LyricSourceId get id;
@@ -276,6 +265,31 @@ abstract class LyricsSource {
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate);
 
   void close() {}
+}
+
+/// Base class for HTTP-backed [LyricsSource] implementations.
+abstract class HttpLyricsSource extends LyricsSource {
+  HttpLyricsSource({
+    http.Client? client,
+    Duration timeout = AppConstants.lyricRequestTimeout,
+  }) : _client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _timeout = timeout;
+
+  final http.Client _client;
+  final bool _ownsClient;
+  final Duration _timeout;
+
+  @protected
+  http.Client get client => _client;
+
+  @protected
+  Duration get timeout => _timeout;
+
+  @override
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }
 
 /// Shared parsing and URL utilities for online lyric providers.
@@ -302,11 +316,9 @@ class LyricSourceHelpers {
         ),
       );
     }
-    final Object? decoded;
+    final Map<String, dynamic>? decoded;
     try {
-      decoded = jsonDecode(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
-      );
+      decoded = HttpSourceSupport.decodeJsonObject(response.bodyBytes);
     } on FormatException {
       return (
         json: null,
@@ -316,7 +328,7 @@ class LyricSourceHelpers {
         ),
       );
     }
-    if (decoded is! Map<String, dynamic>) {
+    if (decoded == null) {
       return (
         json: null,
         issue: LyricSourceIssue(
@@ -361,136 +373,46 @@ class LyricSourceHelpers {
     int maxRedirects = AppConstants.metadataCoverMaxRedirects,
     int maxBytes = AppConstants.lyricTextMaxBytes,
   }) async {
-    final initial = trustedHttpUri(
-      initialUri.toString(),
-      allowedHostSuffixes: allowedHostSuffixes,
+    final result = await HttpSourceSupport.fetchBoundedHttps(
+      client,
+      initialUri,
+      maxBytes: maxBytes,
+      timeout: timeout,
+      headers: headers,
+      maxRedirects: maxRedirects,
+      validateUri: (uri, _, _) =>
+          trustedHttpUri(
+            uri.toString(),
+            allowedHostSuffixes: allowedHostSuffixes,
+          ) !=
+          null,
     );
-    if (initial == null) return null;
-    var currentUri = initial;
-    final deadline = DateTime.now().add(timeout);
-
-    for (var redirects = 0; redirects <= maxRedirects; redirects++) {
-      final sendRemaining = deadline.difference(DateTime.now());
-      if (sendRemaining <= Duration.zero) {
-        throw TimeoutException('$sourceLabel lyric fetch timed out', timeout);
-      }
-      final request = http.Request('GET', currentUri)
-        ..followRedirects = false
-        ..headers.addAll(headers);
-      final response = await client.send(request).timeout(sendRemaining);
-      if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
-        final location = response.headers['location'];
-        await _cancelStream(response.stream);
-        if (location == null || redirects == maxRedirects) return null;
-        final Uri nextUri;
-        try {
-          nextUri = currentUri.resolve(location);
-        } on FormatException {
-          return null;
-        }
-        final validated = trustedHttpUri(
-          nextUri.toString(),
-          allowedHostSuffixes: allowedHostSuffixes,
-        );
-        if (validated == null) return null;
-        currentUri = validated;
-        continue;
-      }
-      if (response.statusCode == 404 || response.statusCode == 410) {
-        await _cancelStream(response.stream);
-        return null;
-      }
-      if (response.statusCode != 200) {
-        final retryAfter = response.headers['retry-after'];
-        await _cancelStream(response.stream);
-        throw LyricSourceHttpException(
-          response.statusCode,
-          '$sourceLabel lyric fetch failed with status ${response.statusCode}',
-          currentUri,
-          retryAfter,
-        );
-      }
-      if (response.contentLength != null &&
-          response.contentLength! > maxBytes) {
-        await _cancelStream(response.stream);
-        return null;
-      }
-      final bodyRemaining = deadline.difference(DateTime.now());
-      if (bodyRemaining <= Duration.zero) {
-        await _cancelStream(response.stream);
-        throw TimeoutException('$sourceLabel lyric read timed out', timeout);
-      }
-      final bytes = await _collectBytes(
-        response.stream,
-        maxBytes: maxBytes,
-        timeout: bodyRemaining,
-        timeoutMessage: '$sourceLabel lyric read timed out',
-      );
-      if (bytes == null) return null;
-      return utf8.decode(bytes, allowMalformed: true);
-    }
-    return null;
-  }
-
-  static Future<void> _cancelStream(http.ByteStream stream) async {
-    try {
-      await stream.listen((_) {}).cancel();
-    } on Object {
-      // Best-effort cancellation of aborted HTTP response streams.
-    }
-  }
-
-  static Future<Uint8List?> _collectBytes(
-    http.ByteStream stream, {
-    required int maxBytes,
-    required Duration timeout,
-    required String timeoutMessage,
-  }) async {
-    final completer = Completer<Uint8List?>();
-    final builder = BytesBuilder(copy: false);
-    var total = 0;
-    StreamSubscription<List<int>>? sub;
-    Timer? timer;
-
-    void finishValue(Uint8List? value) {
-      if (completer.isCompleted) return;
-      timer?.cancel();
-      completer.complete(value);
-    }
-
-    void finishError(Object error, StackTrace stack) {
-      if (completer.isCompleted) return;
-      timer?.cancel();
-      completer.completeError(error, stack);
-    }
-
-    timer = Timer(timeout, () {
-      unawaited(sub?.cancel());
-      finishError(
-        TimeoutException(timeoutMessage, timeout),
-        StackTrace.current,
-      );
-    });
-
-    sub = stream.listen(
-      (chunk) {
-        total += chunk.length;
-        if (total > maxBytes) {
-          unawaited(sub?.cancel());
-          finishValue(null);
-          return;
-        }
-        builder.add(chunk);
-      },
-      onError: finishError,
-      onDone: () => finishValue(builder.takeBytes()),
-      cancelOnError: true,
-    );
-    if (completer.isCompleted) {
-      unawaited(sub.cancel());
-    }
-
-    return completer.future;
+    return switch (result) {
+      BoundedFetchSuccess(:final bytes) => utf8.decode(
+        bytes,
+        allowMalformed: true,
+      ),
+      BoundedFetchHttpError(
+        :final statusCode,
+        :final uri,
+        :final retryAfterHeader,
+      ) =>
+        statusCode == 404 || statusCode == 410
+            ? null
+            : throw SourceHttpException(
+                statusCode,
+                '$sourceLabel lyric fetch failed with status $statusCode',
+                uri,
+                retryAfterHeader,
+              ),
+      BoundedFetchRejected(:final reason) =>
+        reason == BoundedFetchFailure.timeout
+            ? throw TimeoutException(
+                '$sourceLabel lyric fetch timed out',
+                timeout,
+              )
+            : null,
+    };
   }
 
   static String resolveHttpsUrl(String raw, {Uri? baseUri}) {

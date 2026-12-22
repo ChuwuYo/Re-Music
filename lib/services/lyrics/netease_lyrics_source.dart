@@ -1,19 +1,12 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 
 /// 网易云音乐在线歌词源（支持逐字 YRC、行级 LRC、翻译与罗马音）。
-class NeteaseLyricsSource extends LyricsSource {
-  NeteaseLyricsSource({
-    http.Client? client,
-    Duration timeout = AppConstants.lyricRequestTimeout,
-  }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _timeout = timeout;
+class NeteaseLyricsSource extends HttpLyricsSource {
+  NeteaseLyricsSource({super.client, super.timeout});
 
   static final Uri _searchUri = Uri.parse(
     'https://music.163.com/api/cloudsearch/pc',
@@ -26,10 +19,6 @@ class NeteaseLyricsSource extends LyricsSource {
     'Accept': 'application/json',
   };
 
-  final http.Client _client;
-  final bool _ownsClient;
-  final Duration _timeout;
-
   @override
   LyricSourceId get id => LyricSourceId.netease;
 
@@ -41,31 +30,26 @@ class NeteaseLyricsSource extends LyricsSource {
     final keyword = query.keyword;
     if (keyword.isEmpty || limit <= 0) return const [];
 
-    final response = await _client
+    final response = await client
         .post(
           _searchUri,
           headers: _headers,
           body: {'s': keyword, 'type': '1', 'limit': '$limit', 'offset': '0'},
         )
-        .timeout(_timeout);
+        .timeout(timeout);
 
-    if (response.statusCode != 200) {
-      throw LyricSourceHttpException(
-        response.statusCode,
-        'NetEase search failed with status ${response.statusCode}',
-        _searchUri,
-        response.headers['retry-after'],
-      );
-    }
-
-    final decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
+    HttpSourceSupport.ensureOk(
+      response,
+      'NetEase search failed with status ${response.statusCode}',
+      _searchUri,
     );
-    if (decoded is! Map<String, dynamic>) return const [];
+
+    final decoded = HttpSourceSupport.decodeJsonObject(response.bodyBytes);
+    if (decoded == null) return const [];
     final code = decoded['code'];
     if (code is num && code != 200) {
       final msg = decoded['msg'] ?? decoded['message'];
-      throw LyricSourceHttpException(
+      throw SourceHttpException(
         code.toInt(),
         msg is String && msg.trim().isNotEmpty
             ? 'NetEase search API error $code: ${msg.trim()}'
@@ -147,7 +131,7 @@ class NeteaseLyricsSource extends LyricsSource {
 
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    final response = await _client
+    final response = await client
         .post(
           _lyricUri,
           headers: _headers,
@@ -163,21 +147,16 @@ class NeteaseLyricsSource extends LyricsSource {
             'yrv': '0',
           },
         )
-        .timeout(_timeout);
+        .timeout(timeout);
 
-    if (response.statusCode != 200) {
-      throw LyricSourceHttpException(
-        response.statusCode,
-        'NetEase lyric fetch failed with status ${response.statusCode}',
-        _lyricUri,
-        response.headers['retry-after'],
-      );
-    }
-
-    final decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
+    HttpSourceSupport.ensureOk(
+      response,
+      'NetEase lyric fetch failed with status ${response.statusCode}',
+      _lyricUri,
     );
-    if (decoded is! Map<String, dynamic>) return null;
+
+    final decoded = HttpSourceSupport.decodeJsonObject(response.bodyBytes);
+    if (decoded == null) return null;
 
     final yrcText = _extractLyricField(decoded, 'yrc');
     final lrcText = _extractLyricField(decoded, 'lrc');
@@ -234,10 +213,5 @@ class NeteaseLyricsSource extends LyricsSource {
     final lyric = container['lyric'];
     if (lyric is! String || lyric.trim().isEmpty) return null;
     return lyric;
-  }
-
-  @override
-  void close() {
-    if (_ownsClient) _client.close();
   }
 }
