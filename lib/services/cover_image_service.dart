@@ -27,29 +27,19 @@ class CoverImageData {
 
   int get sizeBytes => bytes.length;
 
-  String get formatLabel => switch (mimeType) {
-    at.MimeType.jpeg => 'JPEG',
-    at.MimeType.png => 'PNG',
-    at.MimeType.bmp => 'BMP',
-    at.MimeType.gif => 'GIF',
-    at.MimeType.tiff => 'TIFF',
+  ({String label, String ext, String mime}) get _mimeInfo => switch (mimeType) {
+    at.MimeType.jpeg => (label: 'JPEG', ext: 'jpg', mime: 'image/jpeg'),
+    at.MimeType.png => (label: 'PNG', ext: 'png', mime: 'image/png'),
+    at.MimeType.bmp => (label: 'BMP', ext: 'bmp', mime: 'image/bmp'),
+    at.MimeType.gif => (label: 'GIF', ext: 'gif', mime: 'image/gif'),
+    at.MimeType.tiff => (label: 'TIFF', ext: 'tiff', mime: 'image/tiff'),
   };
 
-  String get fileExtension => switch (mimeType) {
-    at.MimeType.jpeg => 'jpg',
-    at.MimeType.png => 'png',
-    at.MimeType.bmp => 'bmp',
-    at.MimeType.gif => 'gif',
-    at.MimeType.tiff => 'tiff',
-  };
+  String get formatLabel => _mimeInfo.label;
 
-  String get mimeString => switch (mimeType) {
-    at.MimeType.jpeg => 'image/jpeg',
-    at.MimeType.png => 'image/png',
-    at.MimeType.bmp => 'image/bmp',
-    at.MimeType.gif => 'image/gif',
-    at.MimeType.tiff => 'image/tiff',
-  };
+  String get fileExtension => _mimeInfo.ext;
+
+  String get mimeString => _mimeInfo.mime;
 
   String? get dimensionsLabel =>
       width != null && height != null ? '$width × $height' : null;
@@ -462,22 +452,29 @@ class CoverImageService {
     }
   }
 
-  static bool _isInsideDirectory(String filePath, String directoryPath) {
-    final normalizedDir = p.normalize(p.absolute(directoryPath));
-    final normalizedParent = p.normalize(p.dirname(p.absolute(filePath)));
-    if (Platform.isWindows) {
-      return normalizedDir.toLowerCase() == normalizedParent.toLowerCase();
-    }
-    return normalizedDir == normalizedParent;
+  static String _normalizePath(String path) {
+    final normalized = p.normalize(p.absolute(path));
+    return Platform.isWindows ? normalized.toLowerCase() : normalized;
   }
 
-  static bool _sameFilePath(String a, String b) {
-    final normA = p.normalize(p.absolute(a));
-    final normB = p.normalize(p.absolute(b));
-    if (Platform.isWindows) {
-      return normA.toLowerCase() == normB.toLowerCase();
-    }
-    return normA == normB;
+  static bool _isInsideDirectory(String filePath, String directoryPath) =>
+      _normalizePath(p.dirname(p.absolute(filePath))) ==
+      _normalizePath(directoryPath);
+
+  static bool _sameFilePath(String a, String b) =>
+      _normalizePath(a) == _normalizePath(b);
+
+  static Future<CoverImageData> _convertWebpToJpeg(
+    Uint8List bytes, {
+    String? customFfmpegPath,
+  }) async {
+    final converted = await compressToJpeg(
+      bytes,
+      quality: 95,
+      maxDimension: 0,
+      customFfmpegPath: customFfmpegPath,
+    );
+    return converted.cover;
   }
 
   static Future<CoverImageData?> _inspectOrConvertBytes(
@@ -488,13 +485,10 @@ class CoverImageService {
     if (bytes.isEmpty) return null;
     if (isWebpBytes(bytes)) {
       try {
-        final converted = await compressToJpeg(
+        return await _convertWebpToJpeg(
           bytes,
-          quality: 95,
-          maxDimension: 0,
           customFfmpegPath: customFfmpegPath,
         );
-        return converted.cover;
       } on Object {
         return null;
       }
@@ -562,13 +556,7 @@ class CoverImageService {
     }
     final bytes = await file.readAsBytes();
     if (isWebpBytes(bytes)) {
-      final result = await compressToJpeg(
-        bytes,
-        quality: 95,
-        maxDimension: 0,
-        customFfmpegPath: customFfmpegPath,
-      );
-      return result.cover;
+      return _convertWebpToJpeg(bytes, customFfmpegPath: customFfmpegPath);
     }
     final cover = inspectBytes(bytes);
     if (cover == null) {
@@ -736,6 +724,13 @@ class CoverImageService {
   }
 }
 
+void _deleteTempDirQuietly(Directory dir) {
+  if (!dir.existsSync()) return;
+  try {
+    dir.deleteSync(recursive: true);
+  } catch (_) {}
+}
+
 Uint8List _encodeJpeg(
   Uint8List source,
   int quality,
@@ -794,11 +789,7 @@ Uint8List _encodeJpeg(
     }
     return bytes;
   } finally {
-    if (dir.existsSync()) {
-      try {
-        dir.deleteSync(recursive: true);
-      } catch (_) {}
-    }
+    _deleteTempDirQuietly(dir);
   }
 }
 
@@ -1012,16 +1003,18 @@ Uint8List? _encodeGdiplus(Uint8List source, int quality, int maxDim) {
     final gfxOutPtr = heapAllocZero(sizeOf<Pointer<Void>>());
     final widthPtr = heapAllocZero(sizeOf<Uint32>());
     final heightPtr = heapAllocZero(sizeOf<Uint32>());
-    if (startupInput == nullptr ||
-        tokenPtr == nullptr ||
-        jpegClsidPtr == nullptr ||
-        encoderParamsPtr == nullptr ||
-        qualityValuePtr == nullptr ||
-        srcOutPtr == nullptr ||
-        dstOutPtr == nullptr ||
-        gfxOutPtr == nullptr ||
-        widthPtr == nullptr ||
-        heightPtr == nullptr) {
+    if ([
+      startupInput,
+      tokenPtr,
+      jpegClsidPtr,
+      encoderParamsPtr,
+      qualityValuePtr,
+      srcOutPtr,
+      dstOutPtr,
+      gfxOutPtr,
+      widthPtr,
+      heightPtr,
+    ].contains(nullptr)) {
       return null;
     }
 
@@ -1137,10 +1130,6 @@ Uint8List? _encodeGdiplus(Uint8List source, int quality, int maxDim) {
     for (final ptr in allocated) {
       free(heap, 0, ptr);
     }
-    if (dir.existsSync()) {
-      try {
-        dir.deleteSync(recursive: true);
-      } catch (_) {}
-    }
+    _deleteTempDirQuietly(dir);
   }
 }

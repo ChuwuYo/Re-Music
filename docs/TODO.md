@@ -19,10 +19,10 @@
 - [x] **统一 `LyricSourceHttpException` 与 `MetadataSourceHttpException`**：合并为 `SourceHttpException` 并同步更新 `RetryPolicy` / 仓储层异常分类。
 
 ### 3. 其余 `lib/` 重复逻辑收口（预计减 ~750–1,000 行，建议按模块拆 PR）
-- [ ] **`lib/services/cover_image_service.dart`（1,146 行）**：合并 3 处 `switch (mimeType)` getter、重复的 WebP→JPEG 转换块、临时目录清理与 GDI+ FFI lookup/alloc 样板。
+- [x] **`lib/services/cover_image_service.dart`**：合并 3 处 `switch (mimeType)` getter、重复的 WebP→JPEG 转换块、路径规范化、临时目录清理与 GDI+ 分配空指针检查。
 - [ ] **`lib/providers/lyrics_provider.dart`（1,651 行）**：抽取 `startBatchFetch()` 与 `batchTransferLyrics()` 共用的批量任务 runner、`_transferSingleItem()` 状态迁移与格式解析。
 - [ ] **`lib/services/lyrics/lyric_parser.dart`（1,299 行）与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`（368 行）**：合并 TTML span 事件扫描（`_extractBackgroundSpans` / `_scanTopLevelTtmlTokens`）、缓存 `_parseTtmlTime` 结果；复用 `_normalize` / `_metadataTag` / `_timestampMs`。
-- [ ] **`lib/services/mp3_artist_tag_parser.dart`（373 行）/ `lib/services/vorbis_artist_tag_parser.dart`（283 行）/ `lib/services/metadata_service.dart`（778 行）**：共用 sync-safe int 解码、前导 ID3 头尾跳过与 `_buildArtistMap`，并将 `windowsReserved` `RegExp` 提升为 `static final`。
+- [x] **`lib/services/mp3_artist_tag_parser.dart` / `lib/services/vorbis_artist_tag_parser.dart` / `lib/services/metadata_service.dart`**：共用 sync-safe int 解码、前导 ID3v2 头尾跳过（含严格校验）、`_normalizeId3FrameData` 分支与 `buildArtistMap`，并将 `_windowsReserved` `RegExp` 提升为 `static final`。
 - [ ] **`lib/widgets/metadata/metadata_edit_dialog.dart`（874 行）**：用 `_CoverDraft` 折叠内嵌封面与侧车封面的重复草稿逻辑。
 - [ ] **`lib/widgets/metadata/metadata_search_dialog.dart`（1,056 行）与 `lib/widgets/lyrics/lyrics_search_dialog.dart`（596 行）**：抽取公共搜索弹窗骨架、搜索栏与分栏布局。
 - [ ] **零散小项收口**：
@@ -30,7 +30,7 @@
   - `lib/widgets/common/list_state.dart`（155 行）：合并 `ListState.empty` / `ListState.noMatch` 分支。
   - `lib/main.dart`（323 行）：提取亮暗 `ThemeData` 共享构建函数。
   - `lib/constants.dart`（869 行）：合并或别名化重复常量。
-- [ ] **确认静默磁盘错误日志取舍**：评估 `lib/services/probe_service.dart`（349 行）与 `lib/services/transcode_task_queue.dart`（589 行）写入的 `probe_errors.log` / `transcode_errors.log`（当前被 `transcode_provider.dart` 的 `resetProbeErrorLog` / `resetTranscodeErrorLog` 调用），决定抽取共享日志辅助还是移除。
+- [x] **静默磁盘错误日志收口（保留并抽共享 helper）**：在 `ProbeService` 抽取 `appendDiagnosticLog` / `resetDiagnosticLog`，供 `probe_errors.log` 与 `transcode_errors.log` 共用。
 
 > 注：若后续仍希望向更大缩减幅度（如 -50%）推进，需由产品侧明确裁剪哪些功能模块或在线源，否则不破坏功能与测试前提下空间有限。
 

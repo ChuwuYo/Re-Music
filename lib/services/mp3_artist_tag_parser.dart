@@ -142,18 +142,32 @@ class Mp3ArtistTagParser {
   static Map<String, List<String>> _buildArtistMap(
     List<String> trackArtists,
     List<String> albumArtists,
-  ) {
-    return {
-      AppConstants.tagArtistTrackKey: ArtistNameService.mergeArtistSources(
-        collections: [trackArtists],
-        delimiters: const [],
-      ),
-      AppConstants.tagArtistAlbumKey: ArtistNameService.mergeArtistSources(
-        collections: [albumArtists],
-        delimiters: const [],
-      ),
-    };
-  }
+  ) => buildArtistMap(trackArtists: trackArtists, albumArtists: albumArtists);
+
+  static Map<String, List<String>> buildArtistMap({
+    Iterable<String> trackArtists = const [],
+    Iterable<String> albumArtists = const [],
+    bool splitRawValues = false,
+  }) => {
+    AppConstants.tagArtistTrackKey: splitRawValues
+        ? ArtistNameService.mergeArtistSources(
+            rawValues: trackArtists,
+            delimiters: const [],
+          )
+        : ArtistNameService.mergeArtistSources(
+            collections: [trackArtists],
+            delimiters: const [],
+          ),
+    AppConstants.tagArtistAlbumKey: splitRawValues
+        ? ArtistNameService.mergeArtistSources(
+            rawValues: albumArtists,
+            delimiters: const [],
+          )
+        : ArtistNameService.mergeArtistSources(
+            collections: [albumArtists],
+            delimiters: const [],
+          ),
+  };
 
   static String? _findCustomAlbumArtist(Map<String, String> customMetadata) {
     for (final entry in customMetadata.entries) {
@@ -173,62 +187,39 @@ class Mp3ArtistTagParser {
   }) {
     if (frameData.isEmpty) return null;
 
-    var bytes = Uint8List.fromList(frameData);
+    final bytes = Uint8List.fromList(frameData);
     var offset = 0;
+    bool compression = false;
+    bool unsynchronization = tagUnsynchronization;
 
     if (majorVersion == 4) {
-      final groupingIdentity = (formatFlags & 0x40) != 0;
-      final compression = (formatFlags & 0x08) != 0;
-      final encryption = (formatFlags & 0x04) != 0;
-      final unsynchronization = (formatFlags & 0x02) != 0;
-      final dataLengthIndicator = (formatFlags & 0x01) != 0;
-
-      if (encryption) return null;
-
-      if (groupingIdentity) offset += 1;
-      if (dataLengthIndicator) offset += 4;
-      if (offset > bytes.length) return null;
-
-      var payload = Uint8List.fromList(bytes.sublist(offset));
-      if (unsynchronization || tagUnsynchronization) {
-        payload = _removeUnsynchronization(payload);
-      }
-      if (compression) {
-        try {
-          payload = Uint8List.fromList(ZLibDecoder().convert(payload));
-        } catch (_) {
-          return null;
-        }
-      }
-      return payload;
-    }
-
-    if (majorVersion == 3) {
-      final compression = (formatFlags & 0x80) != 0;
-      final encryption = (formatFlags & 0x40) != 0;
-      final groupingIdentity = (formatFlags & 0x20) != 0;
-
-      if (encryption) return null;
-
+      if ((formatFlags & 0x04) != 0) return null; // Encrypted
+      compression = (formatFlags & 0x08) != 0;
+      unsynchronization = unsynchronization || (formatFlags & 0x02) != 0;
+      if ((formatFlags & 0x40) != 0) offset += 1; // Grouping identity
+      if ((formatFlags & 0x01) != 0) offset += 4; // Data length indicator
+    } else if (majorVersion == 3) {
+      if ((formatFlags & 0x40) != 0) return null; // Encrypted
+      compression = (formatFlags & 0x80) != 0;
       if (compression) offset += 4;
-      if (groupingIdentity) offset += 1;
-      if (offset > bytes.length) return null;
-
-      var payload = Uint8List.fromList(bytes.sublist(offset));
-      if (tagUnsynchronization) {
-        payload = _removeUnsynchronization(payload);
-      }
-      if (compression) {
-        try {
-          payload = Uint8List.fromList(ZLibDecoder().convert(payload));
-        } catch (_) {
-          return null;
-        }
-      }
-      return payload;
+      if ((formatFlags & 0x20) != 0) offset += 1; // Grouping identity
+    } else {
+      return bytes;
     }
 
-    return bytes;
+    if (offset > bytes.length) return null;
+    var payload = Uint8List.fromList(bytes.sublist(offset));
+    if (unsynchronization) {
+      payload = _removeUnsynchronization(payload);
+    }
+    if (compression) {
+      try {
+        payload = Uint8List.fromList(ZLibDecoder().convert(payload));
+      } catch (_) {
+        return null;
+      }
+    }
+    return payload;
   }
 
   static Uint8List _removeUnsynchronization(Uint8List payload) {
@@ -247,11 +238,30 @@ class Mp3ArtistTagParser {
     return Uint8List.fromList(normalized);
   }
 
-  static int _decodeSyncSafeInt(List<int> bytes) {
-    return (bytes[3] & 0x7F) |
-        ((bytes[2] & 0x7F) << 7) |
-        ((bytes[1] & 0x7F) << 14) |
-        ((bytes[0] & 0x7F) << 21);
+  static int _decodeSyncSafeInt(List<int> bytes) =>
+      (bytes[3] & 0x7F) |
+      ((bytes[2] & 0x7F) << 7) |
+      ((bytes[1] & 0x7F) << 14) |
+      ((bytes[0] & 0x7F) << 21);
+
+  /// Returns the byte offset immediately after a valid leading ID3v2 header
+  /// (including its optional 10-byte footer), or `null` if absent/invalid.
+  static int? leadingId3v2Offset(List<int> header) {
+    if (header.length < 10 ||
+        header[0] != 0x49 ||
+        header[1] != 0x44 ||
+        header[2] != 0x33 ||
+        header[3] >= 0xFF ||
+        header[4] >= 0xFF ||
+        (header[6] & 0x80) != 0 ||
+        (header[7] & 0x80) != 0 ||
+        (header[8] & 0x80) != 0 ||
+        (header[9] & 0x80) != 0) {
+      return null;
+    }
+    final id3Size = _decodeSyncSafeInt(header.sublist(6, 10));
+    final footerSize = (header[5] & 0x10) != 0 ? 10 : 0;
+    return 10 + id3Size + footerSize;
   }
 
   static int _decodeBigEndianInt(List<int> bytes) {

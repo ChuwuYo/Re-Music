@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-
 import '../constants.dart';
 import '../models/audio_probe_info.dart';
 import '../models/transcode_decision.dart';
@@ -534,56 +532,24 @@ class TranscodeTaskQueue {
     return IoTranscodeProcessHandle(process);
   }
 
-  static void resetTranscodeErrorLog() {
-    try {
-      final logFile = File(
-        p.join(
-          Directory.current.path,
-          AppConstants.logsDirectoryName,
-          AppConstants.transcodeErrorLogFileName,
-        ),
-      );
-      if (logFile.existsSync()) {
-        logFile.writeAsStringSync('');
-      }
-    } catch (_) {
-      // Best effort only.
-    }
-  }
+  static void resetTranscodeErrorLog() =>
+      ProbeService.resetDiagnosticLog(AppConstants.transcodeErrorLogFileName);
 
   static void _appendTranscodeErrorLog({
     required TranscodeItem item,
     required String stage,
     required String message,
     required String rawOutput,
-  }) {
-    try {
-      final logDir = Directory(
-        p.join(Directory.current.path, AppConstants.logsDirectoryName),
-      );
-      if (!logDir.existsSync()) {
-        logDir.createSync(recursive: true);
-      }
-
-      final logFile = File(
-        p.join(logDir.path, AppConstants.transcodeErrorLogFileName),
-      );
-      final timestamp = DateTime.now().toIso8601String();
-      final preview = rawOutput.length > 6000
-          ? '${rawOutput.substring(0, 6000)}\n...[truncated]'
-          : rawOutput;
-      final content = StringBuffer()
-        ..writeln('[$timestamp] stage=$stage')
-        ..writeln('input=${item.inputPath}')
-        ..writeln('planned=${item.plannedOutputPath ?? ''}')
-        ..writeln('temp=${item.tempOutputPath ?? ''}')
-        ..writeln('message=$message')
-        ..writeln('output=')
-        ..writeln(preview)
-        ..writeln('---');
-      logFile.writeAsStringSync(content.toString(), mode: FileMode.append);
-    } catch (_) {
-      // Keep queue execution resilient.
-    }
-  }
+  }) => ProbeService.appendDiagnosticLog(
+    fileName: AppConstants.transcodeErrorLogFileName,
+    stage: stage,
+    fields: {
+      'input': item.inputPath,
+      'planned': item.plannedOutputPath ?? '',
+      'temp': item.tempOutputPath ?? '',
+      'message': message,
+    },
+    rawOutput: rawOutput,
+    maxPreviewChars: 6000,
+  );
 }

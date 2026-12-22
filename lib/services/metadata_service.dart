@@ -53,6 +53,10 @@ class ExtendedTagDetails {
 class MetadataService {
   static const int _flacRepairChunkBytes = 65536;
   static const int _flacMaxMetadataBlocks = 256;
+  static final RegExp _windowsReserved = RegExp(
+    r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$',
+    caseSensitive: false,
+  );
   static int _flacRepairTempCounter = 0;
 
   static Future<bool> _tryRepairFlacForRetry(
@@ -269,22 +273,11 @@ class MetadataService {
       final fileLength = await raf.length();
       if (fileLength < 42) return const {};
 
-      var flacOffset = 0;
       final head = await raf.read(10);
       if (head.length < 4) return const {};
-      if (head.length == 10 &&
-          head[0] == 0x49 &&
-          head[1] == 0x44 &&
-          head[2] == 0x33) {
-        final id3Size =
-            ((head[6] & 0x7F) << 21) |
-            ((head[7] & 0x7F) << 14) |
-            ((head[8] & 0x7F) << 7) |
-            (head[9] & 0x7F);
-        final hasFooter = (head[5] & 0x10) != 0;
-        flacOffset = 10 + id3Size + (hasFooter ? 10 : 0);
-        if (flacOffset + 42 > fileLength) return const {};
-      }
+      final id3Offset = Mp3ArtistTagParser.leadingId3v2Offset(head);
+      final flacOffset = id3Offset ?? 0;
+      if (id3Offset != null && flacOffset + 42 > fileLength) return const {};
 
       await raf.setPosition(flacOffset);
       final magic = await raf.read(4);
@@ -731,12 +724,11 @@ class MetadataService {
         }
       }
 
-      final windowsReserved = RegExp(
-        r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$',
-        caseSensitive: false,
-      );
       bool isSafeStem(String s) =>
-          s.isNotEmpty && s != '.' && s != '..' && !windowsReserved.hasMatch(s);
+          s.isNotEmpty &&
+          s != '.' &&
+          s != '..' &&
+          !_windowsReserved.hasMatch(s);
       baseName = cleanValue(baseName);
       if (!isSafeStem(baseName)) {
         baseName = isSafeStem(cleanTitle)
