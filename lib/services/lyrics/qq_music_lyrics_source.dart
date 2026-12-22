@@ -344,17 +344,10 @@ class QqMusicLyricsSource extends LyricsSource {
       romanization: romaDoc,
     );
 
-    return merged.copyWith(
-      metadata: merged.metadata.copyWith(
-        title: merged.metadata.title ?? candidate.title,
-        artist:
-            merged.metadata.artist ??
-            (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
-        album:
-            merged.metadata.album ??
-            (candidate.album.isEmpty ? null : candidate.album),
-        source: 'qq',
-      ),
+    return LyricSourceHelpers.enrichDocumentMetadata(
+      merged,
+      candidate,
+      source: 'qq',
     );
   }
 

@@ -120,84 +120,40 @@ class LyricsRepository {
       stopwatch.stop();
       _lastDiagnostics[source.id] = diagnostic;
       return results;
-    } on LyricSourceHttpException catch (error) {
-      diagnostic = LyricSourceDiagnostic(
-        sourceId: source.id,
-        state: LyricSourceHealthState.httpError,
-        statusCode: error.statusCode,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        candidateCount: 0,
-        errorMessage: error.message,
-        checkedAt: DateTime.now(),
-      );
-    } on TimeoutException catch (error) {
-      diagnostic = LyricSourceDiagnostic(
-        sourceId: source.id,
-        state: LyricSourceHealthState.timeout,
-        statusCode: null,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        candidateCount: 0,
-        errorMessage: error.toString(),
-        checkedAt: DateTime.now(),
-      );
-    } on SocketException catch (error) {
-      diagnostic = LyricSourceDiagnostic(
-        sourceId: source.id,
-        state: LyricSourceHealthState.networkError,
-        statusCode: null,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        candidateCount: 0,
-        errorMessage: error.toString(),
-        checkedAt: DateTime.now(),
-      );
-    } on TlsException catch (error) {
-      diagnostic = LyricSourceDiagnostic(
-        sourceId: source.id,
-        state: LyricSourceHealthState.networkError,
-        statusCode: null,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        candidateCount: 0,
-        errorMessage: error.toString(),
-        checkedAt: DateTime.now(),
-      );
-    } on HttpException catch (error) {
-      diagnostic = LyricSourceDiagnostic(
-        sourceId: source.id,
-        state: LyricSourceHealthState.networkError,
-        statusCode: null,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        candidateCount: 0,
-        errorMessage: error.toString(),
-        checkedAt: DateTime.now(),
-      );
-    } on http.ClientException catch (error) {
-      diagnostic = LyricSourceDiagnostic(
-        sourceId: source.id,
-        state: LyricSourceHealthState.networkError,
-        statusCode: null,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        candidateCount: 0,
-        errorMessage: error.toString(),
-        checkedAt: DateTime.now(),
-      );
-    } on FormatException catch (error) {
-      diagnostic = LyricSourceDiagnostic(
-        sourceId: source.id,
-        state: LyricSourceHealthState.parseError,
-        statusCode: null,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        candidateCount: 0,
-        errorMessage: error.toString(),
-        checkedAt: DateTime.now(),
-      );
     } on Object catch (error) {
+      final (state, statusCode, message) = switch (error) {
+        LyricSourceHttpException e => (
+          LyricSourceHealthState.httpError,
+          e.statusCode,
+          e.message,
+        ),
+        TimeoutException _ => (
+          LyricSourceHealthState.timeout,
+          null,
+          error.toString(),
+        ),
+        SocketException _ ||
+        TlsException _ ||
+        HttpException _ ||
+        http.ClientException _ => (
+          LyricSourceHealthState.networkError,
+          null,
+          error.toString(),
+        ),
+        FormatException _ => (
+          LyricSourceHealthState.parseError,
+          null,
+          error.toString(),
+        ),
+        _ => (LyricSourceHealthState.unknown, null, error.toString()),
+      };
       diagnostic = LyricSourceDiagnostic(
         sourceId: source.id,
-        state: LyricSourceHealthState.unknown,
-        statusCode: null,
+        state: state,
+        statusCode: statusCode,
         latencyMs: stopwatch.elapsedMilliseconds,
         candidateCount: 0,
-        errorMessage: error.toString(),
+        errorMessage: message,
         checkedAt: DateTime.now(),
       );
     }
@@ -339,38 +295,42 @@ class LyricsRepository {
           priorityIndex(current.candidate.sourceId);
     }
 
-    if (!strictPriority) {
-      LyricMatchResult? fallback;
-      final perSourceAttempts = <LyricSourceId, int>{};
-      var attempts = 0;
+    LyricMatchResult? fallback;
+    final perSourceAttempts = <LyricSourceId, int>{};
+    var attempts = 0;
 
+    Future<LyricMatchResult?> tryFetch(LyricMatchResult item) async {
+      final used = perSourceAttempts[item.candidate.sourceId] ?? 0;
+      if (attempts >= maxAttempts ||
+          used >= AppConstants.lyricMaxAutoFetchPerSource) {
+        return null;
+      }
+      attempts++;
+      perSourceAttempts[item.candidate.sourceId] = used + 1;
+      try {
+        final doc = await fetchLyrics(item.candidate);
+        if (doc == null || doc.isEmpty) return null;
+        return item.copyWith(document: doc);
+      } on Object {
+        return null;
+      }
+    }
+
+    bool isIdeal(LyricDocument doc) => preferVerbatim
+        ? doc.syncType == LyricSyncType.verbatim
+        : doc.syncType.index >= LyricSyncType.line.index;
+
+    if (!strictPriority) {
       for (final item in tierItems) {
         if (attempts >= maxAttempts) break;
         if (fallback != null &&
             fallback.document!.syncType.index >= LyricSyncType.line.index &&
             fallback.score - item.score > 0.05) {
-          // Subsequent items are sorted by descending score and are too far
-          // below our best synced fuzzy match to justify overriding it.
           break;
         }
-        final used = perSourceAttempts[item.candidate.sourceId] ?? 0;
-        if (used >= AppConstants.lyricMaxAutoFetchPerSource) continue;
-        attempts++;
-        perSourceAttempts[item.candidate.sourceId] = used + 1;
-
-        LyricDocument? doc;
-        try {
-          doc = await fetchLyrics(item.candidate);
-        } on Object {
-          continue;
-        }
-        if (doc == null || doc.isEmpty) continue;
-
-        final populated = item.copyWith(document: doc);
-        final isIdeal = preferVerbatim
-            ? doc.syncType == LyricSyncType.verbatim
-            : doc.syncType.index >= LyricSyncType.line.index;
-        if (isIdeal &&
+        final populated = await tryFetch(item);
+        if (populated == null) continue;
+        if (isIdeal(populated.document!) &&
             (fallback == null || outranksFallback(populated, fallback))) {
           return (match: populated, attemptsUsed: attempts);
         }
@@ -381,30 +341,19 @@ class LyricsRepository {
       return (match: fallback, attemptsUsed: attempts);
     }
 
-    final buckets = <List<LyricMatchResult>>[];
     final bucketByKey = <(bool, LyricSourceId), List<LyricMatchResult>>{};
     for (final item in tierItems) {
       final key = (
         preferVerbatim ? item.candidate.hasVerbatimHint : false,
         item.candidate.sourceId,
       );
-      final bucket = bucketByKey.putIfAbsent(key, () {
-        final created = <LyricMatchResult>[];
-        buckets.add(created);
-        return created;
-      });
-      bucket.add(item);
+      bucketByKey.putIfAbsent(key, () => []).add(item);
     }
 
-    LyricMatchResult? fallback;
-    final perSourceAttempts = <LyricSourceId, int>{};
-    var attempts = 0;
-
-    for (final bucket in buckets) {
+    for (final bucket in bucketByKey.values) {
       if (attempts >= maxAttempts) break;
       final bucketSource = bucket.first.candidate.sourceId;
       final bucketHasVerbatimHint = bucket.first.candidate.hasVerbatimHint;
-
       if (fallback != null &&
           fallback.document!.syncType.index >= LyricSyncType.line.index &&
           preferVerbatim &&
@@ -413,36 +362,21 @@ class LyricsRepository {
               priorityIndex(fallback.candidate.sourceId)) {
         continue;
       }
-
       for (final item in bucket) {
-        final used = perSourceAttempts[bucketSource] ?? 0;
         if (attempts >= maxAttempts ||
-            used >= AppConstants.lyricMaxAutoFetchPerSource) {
+            (perSourceAttempts[bucketSource] ?? 0) >=
+                AppConstants.lyricMaxAutoFetchPerSource) {
           break;
         }
-        attempts++;
-        perSourceAttempts[bucketSource] = used + 1;
-
-        LyricDocument? doc;
-        try {
-          doc = await fetchLyrics(item.candidate);
-        } on Object {
-          continue;
-        }
-        if (doc == null || doc.isEmpty) continue;
-
-        final populated = item.copyWith(document: doc);
-        final isIdeal = preferVerbatim
-            ? doc.syncType == LyricSyncType.verbatim
-            : doc.syncType.index >= LyricSyncType.line.index;
-        if (isIdeal) {
+        final populated = await tryFetch(item);
+        if (populated == null) continue;
+        if (isIdeal(populated.document!)) {
           return (match: populated, attemptsUsed: attempts);
         }
-
         if (fallback == null || outranksFallback(populated, fallback)) {
           fallback = populated;
         }
-        if (doc.syncType.index >= LyricSyncType.line.index &&
+        if (populated.document!.syncType.index >= LyricSyncType.line.index &&
             (!preferVerbatim || !bucketHasVerbatimHint)) {
           break;
         }

@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../constants.dart';
+import 'transcode_decision.dart';
 
 enum AudioEncodingKind { flac, wav, alac, mp3, aac, ogg, opus, wma, unknown }
 
@@ -68,7 +69,7 @@ class AudioProbeInfo {
   String get summary {
     final parts = <String>[kindLabel];
     if (sampleRate != null) {
-      parts.add(_formatSampleRate(sampleRate!));
+      parts.add(TranscodeDecision.formatSampleRate(sampleRate!));
     }
     if (isLossless && bitDepth != null) {
       parts.add('${bitDepth!}bit');
@@ -77,12 +78,5 @@ class AudioProbeInfo {
       parts.add('${(bitRate! / 1000).round()}k');
     }
     return parts.join(' / ');
-  }
-
-  static String _formatSampleRate(int sampleRate) {
-    if (sampleRate % 1000 == 0) {
-      return '${sampleRate ~/ 1000}kHz';
-    }
-    return '${(sampleRate / 1000).toStringAsFixed(1)}kHz';
   }
 }

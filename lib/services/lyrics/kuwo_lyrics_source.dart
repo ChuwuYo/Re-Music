@@ -202,19 +202,7 @@ class KuwoLyricsSource extends LyricsSource {
           source: id.name,
         );
         if (document.isNotEmpty) {
-          return document.copyWith(
-            metadata: document.metadata.copyWith(
-              title: document.metadata.title ?? candidate.title,
-              artist:
-                  document.metadata.artist ??
-                  (candidate.artists.isEmpty
-                      ? null
-                      : candidate.artists.join(' / ')),
-              album:
-                  document.metadata.album ??
-                  (candidate.album.isEmpty ? null : candidate.album),
-            ),
-          );
+          return LyricSourceHelpers.enrichDocumentMetadata(document, candidate);
         }
       } on TimeoutException catch (error, stack) {
         retryableError = error;

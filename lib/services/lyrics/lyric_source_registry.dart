@@ -18,8 +18,6 @@ class LyricSourceDescriptor {
   const LyricSourceDescriptor({
     required this.id,
     required this.defaultEnabled,
-    required this.supportsVerbatim,
-    required this.supportsTranslation,
     required this.healthCheckQuery,
     required this.create,
     required this.labelBuilder,
@@ -27,8 +25,6 @@ class LyricSourceDescriptor {
 
   final LyricSourceId id;
   final bool defaultEnabled;
-  final bool supportsVerbatim;
-  final bool supportsTranslation;
   final LyricSearchQuery healthCheckQuery;
   final LyricsSource Function({http.Client? client, Duration timeout}) create;
   final String Function(AppLocalizations l10n) labelBuilder;
@@ -47,8 +43,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.netease,
       defaultEnabled: true,
-      supportsVerbatim: true,
-      supportsTranslation: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           NeteaseLyricsSource(client: client, timeout: timeout),
@@ -57,8 +51,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.qq,
       defaultEnabled: true,
-      supportsVerbatim: true,
-      supportsTranslation: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           QqMusicLyricsSource(client: client, timeout: timeout),
@@ -67,8 +59,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.kugou,
       defaultEnabled: true,
-      supportsVerbatim: true,
-      supportsTranslation: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           KugouLyricsSource(client: client, timeout: timeout),
@@ -77,8 +67,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.kuwo,
       defaultEnabled: true,
-      supportsVerbatim: true,
-      supportsTranslation: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           KuwoLyricsSource(client: client, timeout: timeout),
@@ -87,8 +75,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.migu,
       defaultEnabled: false,
-      supportsVerbatim: false,
-      supportsTranslation: false,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           MiguLyricsSource(client: client, timeout: timeout),
@@ -97,8 +83,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.qianqian,
       defaultEnabled: false,
-      supportsVerbatim: false,
-      supportsTranslation: false,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           QianqianLyricsSource(client: client, timeout: timeout),
@@ -107,8 +91,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.joox,
       defaultEnabled: false,
-      supportsVerbatim: false,
-      supportsTranslation: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           JooxLyricsSource(client: client, timeout: timeout),
@@ -117,8 +99,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.amll,
       defaultEnabled: true,
-      supportsVerbatim: true,
-      supportsTranslation: true,
       healthCheckQuery: internationalQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           AmllTtmlDbSource(client: client, timeout: timeout),
@@ -127,8 +107,6 @@ class LyricSourceRegistry {
     LyricSourceDescriptor(
       id: LyricSourceId.lrclib,
       defaultEnabled: true,
-      supportsVerbatim: false,
-      supportsTranslation: false,
       healthCheckQuery: internationalQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           LrclibLyricsSource(client: client, timeout: timeout),

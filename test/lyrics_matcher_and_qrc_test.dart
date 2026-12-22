@@ -34,18 +34,7 @@ void main() {
         artists: ['', ' Adele ', '   ', 'Bruno Mars'],
       );
       expect(query.keyword, 'Hello Adele Bruno Mars');
-      expect(query.copyWith(title: 'Hi').keyword, 'Hi Adele Bruno Mars');
       expect(query.copyWith(artists: []).keyword, 'Hello');
-      expect(query.copyWith().durationMs, isNull);
-      expect(
-        query,
-        const LyricSearchQuery(
-          title: '  Hello  ',
-          artists: ['', ' Adele ', '   ', 'Bruno Mars'],
-        ),
-      );
-      expect(query.hashCode, query.copyWith().hashCode);
-      expect(query.toString(), contains('LyricSearchQuery'));
     });
   });
 

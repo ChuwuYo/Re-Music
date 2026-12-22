@@ -286,39 +286,6 @@ class _CoverCompressionSelector extends StatelessWidget {
     final coverSaveTarget = context.select<AudioProvider, CoverSaveTarget>(
       (provider) => provider.coverSaveTarget,
     );
-    final scheme = Theme.of(context).colorScheme;
-
-    Widget options({
-      required Iterable<int> values,
-      required int selected,
-      required String Function(int) label,
-      required ValueChanged<int> onChanged,
-    }) {
-      return Wrap(
-        spacing: AppConstants.spacingSmall,
-        runSpacing: AppConstants.spacingSmall,
-        children: values.map((value) {
-          final isSelected = value == selected;
-          return SelectableCard(
-            isSelected: isSelected,
-            isActive: isSelected,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMedium,
-              vertical: AppConstants.spacingSmall,
-            ),
-            onTap: () => onChanged(value),
-            child: Text(
-              label(value),
-              style: TextStyle(
-                color: isSelected ? scheme.primary : scheme.onSurface,
-                fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
-              ),
-            ),
-          );
-        }).toList(),
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -335,11 +302,11 @@ class _CoverCompressionSelector extends StatelessWidget {
           ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: AppConstants.spacingSmall),
-        options(
+        SelectableOptionChips<int>(
           values: AppConstants.coverCompressionQualityOptions,
           selected: quality,
-          label: (value) => '$value%',
-          onChanged: provider.setCoverCompressionQuality,
+          labelBuilder: (value) => '$value%',
+          onSelected: provider.setCoverCompressionQuality,
         ),
         const SizedBox(height: AppConstants.spacingMedium),
         Text(
@@ -349,12 +316,12 @@ class _CoverCompressionSelector extends StatelessWidget {
           ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: AppConstants.spacingSmall),
-        options(
+        SelectableOptionChips<int>(
           values: AppConstants.coverCompressionMaxDimensionOptions,
           selected: maxDimension,
-          label: (value) =>
+          labelBuilder: (value) =>
               value == 0 ? l10n.coverCompressionUnlimited : '${value}px',
-          onChanged: provider.setCoverCompressionMaxDimension,
+          onSelected: provider.setCoverCompressionMaxDimension,
         ),
         const SizedBox(height: AppConstants.spacingLarge),
         SettingItemHeader(
@@ -362,33 +329,15 @@ class _CoverCompressionSelector extends StatelessWidget {
           helpText: l10n.coverSidecarNamingHelp,
         ),
         const SizedBox(height: AppConstants.spacingSmall),
-        Wrap(
-          spacing: AppConstants.spacingSmall,
-          runSpacing: AppConstants.spacingSmall,
-          children: CoverSidecarNaming.values.map((value) {
-            final isSelected = sidecarNaming == value;
-            final label = switch (value) {
-              CoverSidecarNaming.cover => l10n.coverSidecarNamingCover,
-              CoverSidecarNaming.folder => l10n.coverSidecarNamingFolder,
-              CoverSidecarNaming.trackName => l10n.coverSidecarNamingTrackName,
-            };
-            return SelectableCard(
-              isSelected: isSelected,
-              isActive: isSelected,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMedium,
-                vertical: AppConstants.spacingSmall,
-              ),
-              onTap: () => provider.setCoverSidecarNaming(value),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? scheme.primary : scheme.onSurface,
-                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
-                ),
-              ),
-            );
-          }).toList(),
+        SelectableOptionChips<CoverSidecarNaming>(
+          values: CoverSidecarNaming.values,
+          selected: sidecarNaming,
+          labelBuilder: (value) => switch (value) {
+            CoverSidecarNaming.cover => l10n.coverSidecarNamingCover,
+            CoverSidecarNaming.folder => l10n.coverSidecarNamingFolder,
+            CoverSidecarNaming.trackName => l10n.coverSidecarNamingTrackName,
+          },
+          onSelected: provider.setCoverSidecarNaming,
         ),
         const SizedBox(height: AppConstants.spacingLarge),
         SettingItemHeader(
@@ -396,33 +345,15 @@ class _CoverCompressionSelector extends StatelessWidget {
           helpText: l10n.coverSaveTargetHelp,
         ),
         const SizedBox(height: AppConstants.spacingSmall),
-        Wrap(
-          spacing: AppConstants.spacingSmall,
-          runSpacing: AppConstants.spacingSmall,
-          children: CoverSaveTarget.values.map((value) {
-            final isSelected = coverSaveTarget == value;
-            final label = switch (value) {
-              CoverSaveTarget.embedded => l10n.coverSaveTargetEmbedded,
-              CoverSaveTarget.sidecar => l10n.coverSaveTargetSidecar,
-              CoverSaveTarget.both => l10n.coverSaveTargetBoth,
-            };
-            return SelectableCard(
-              isSelected: isSelected,
-              isActive: isSelected,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMedium,
-                vertical: AppConstants.spacingSmall,
-              ),
-              onTap: () => provider.setCoverSaveTarget(value),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? scheme.primary : scheme.onSurface,
-                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
-                ),
-              ),
-            );
-          }).toList(),
+        SelectableOptionChips<CoverSaveTarget>(
+          values: CoverSaveTarget.values,
+          selected: coverSaveTarget,
+          labelBuilder: (value) => switch (value) {
+            CoverSaveTarget.embedded => l10n.coverSaveTargetEmbedded,
+            CoverSaveTarget.sidecar => l10n.coverSaveTargetSidecar,
+            CoverSaveTarget.both => l10n.coverSaveTargetBoth,
+          },
+          onSelected: provider.setCoverSaveTarget,
         ),
       ],
     );
@@ -471,28 +402,11 @@ class _MaxArtistsSelector extends StatelessWidget {
           helpText: l10n.maxArtistsInFileNameSubtitle,
         ),
         const SizedBox(height: AppConstants.spacingMediumSmall),
-        Wrap(
-          spacing: AppConstants.spacingSmall,
-          runSpacing: AppConstants.spacingSmall,
-          children: AppConstants.maxArtistsInFileNameOptions.map((count) {
-            final isSelected = maxArtists == count;
-            return SelectableCard(
-              isSelected: isSelected,
-              isActive: isSelected,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMedium,
-                vertical: AppConstants.spacingSmall,
-              ),
-              onTap: () => audioProvider.setMaxArtistsInFileName(count),
-              child: Text(
-                _formatLimitLabel(count, l10n),
-                style: TextStyle(
-                  color: isSelected ? scheme.primary : scheme.onSurface,
-                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
-                ),
-              ),
-            );
-          }).toList(),
+        SelectableOptionChips<int>(
+          values: AppConstants.maxArtistsInFileNameOptions,
+          selected: maxArtists,
+          labelBuilder: (count) => _formatLimitLabel(count, l10n),
+          onSelected: audioProvider.setMaxArtistsInFileName,
         ),
         if (maxArtists > 0) ...[
           const SizedBox(height: AppConstants.spacingMedium),
@@ -503,30 +417,11 @@ class _MaxArtistsSelector extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppConstants.spacingSmall),
-          Wrap(
-            spacing: AppConstants.spacingSmall,
-            runSpacing: AppConstants.spacingSmall,
-            children: AppConstants.artistOverflowSuffixOptions.map((suffix) {
-              final isSelected = overflowSuffix == suffix;
-              return SelectableCard(
-                isSelected: isSelected,
-                isActive: isSelected,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.spacingMedium,
-                  vertical: AppConstants.spacingSmall,
-                ),
-                onTap: () => audioProvider.setArtistOverflowSuffix(suffix),
-                child: Text(
-                  _formatSuffixLabel(suffix, l10n),
-                  style: TextStyle(
-                    color: isSelected ? scheme.primary : scheme.onSurface,
-                    fontWeight: isSelected
-                        ? FontWeight.w500
-                        : FontWeight.normal,
-                  ),
-                ),
-              );
-            }).toList(),
+          SelectableOptionChips<String>(
+            values: AppConstants.artistOverflowSuffixOptions,
+            selected: overflowSuffix,
+            labelBuilder: (suffix) => _formatSuffixLabel(suffix, l10n),
+            onSelected: audioProvider.setArtistOverflowSuffix,
           ),
         ],
         const SizedBox(height: AppConstants.spacingSmall),

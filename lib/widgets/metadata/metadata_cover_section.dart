@@ -526,32 +526,19 @@ class MetadataCoverSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppConstants.spacingExtraSmall),
-                Wrap(
-                  spacing: AppConstants.spacingSmall,
+                SelectableOptionChips<int>(
+                  values: AppConstants.coverCompressionQualityOptions,
+                  selected: compressionQuality,
+                  labelBuilder: (value) => '$value%',
+                  onSelected: onQualityChanged,
                   runSpacing: AppConstants.spacingExtraSmall,
-                  children: AppConstants.coverCompressionQualityOptions.map((
-                    value,
-                  ) {
-                    final isSelected = compressionQuality == value;
-                    return SelectableCard(
-                      isSelected: isSelected,
-                      isActive: isSelected,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppConstants.spacingMediumSmall,
-                        vertical: AppConstants.spacingExtraSmall,
-                      ),
-                      onTap: isBusy ? null : () => onQualityChanged(value),
-                      child: Text(
-                        '$value%',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: isSelected ? scheme.primary : scheme.onSurface,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    );
-                  }).toList(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spacingMediumSmall,
+                    vertical: AppConstants.spacingExtraSmall,
+                  ),
+                  textStyle: theme.textTheme.bodySmall,
+                  selectedFontWeight: FontWeight.w600,
+                  enabled: !isBusy,
                 ),
                 const SizedBox(height: AppConstants.spacingSmall),
                 Text(
@@ -562,39 +549,20 @@ class MetadataCoverSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppConstants.spacingExtraSmall),
-                Wrap(
-                  spacing: AppConstants.spacingSmall,
+                SelectableOptionChips<int>(
+                  values: AppConstants.coverCompressionMaxDimensionOptions,
+                  selected: compressionMaxDimension,
+                  labelBuilder: (d) =>
+                      d == 0 ? l10n.coverCompressionUnlimited : '${d}px',
+                  onSelected: onMaxDimensionChanged,
                   runSpacing: AppConstants.spacingExtraSmall,
-                  children: AppConstants.coverCompressionMaxDimensionOptions
-                      .map((dimension) {
-                        final isSelected = compressionMaxDimension == dimension;
-                        final label = dimension == 0
-                            ? l10n.coverCompressionUnlimited
-                            : '${dimension}px';
-                        return SelectableCard(
-                          isSelected: isSelected,
-                          isActive: isSelected,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppConstants.spacingMediumSmall,
-                            vertical: AppConstants.spacingExtraSmall,
-                          ),
-                          onTap: isBusy
-                              ? null
-                              : () => onMaxDimensionChanged(dimension),
-                          child: Text(
-                            label,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: isSelected
-                                  ? scheme.primary
-                                  : scheme.onSurface,
-                              fontWeight: isSelected
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                        );
-                      })
-                      .toList(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spacingMediumSmall,
+                    vertical: AppConstants.spacingExtraSmall,
+                  ),
+                  textStyle: theme.textTheme.bodySmall,
+                  selectedFontWeight: FontWeight.w600,
+                  enabled: !isBusy,
                 ),
                 const SizedBox(height: AppConstants.spacingMediumSmall),
                 Wrap(

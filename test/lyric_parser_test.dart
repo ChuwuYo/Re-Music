@@ -334,6 +334,41 @@ void main() {
       expect(document.lines.last.translationText, 'trans line 2');
       expect(document.lines.last.romanizationText, 'two');
     });
+
+    test(
+      'aligns KRC language rows by input order before chronological sort',
+      () {
+        final payload = jsonEncode({
+          'content': [
+            {
+              'type': 1,
+              'lyricContent': [
+                ['trans second'],
+                ['trans first'],
+              ],
+            },
+            {
+              'type': 0,
+              'lyricContent': [
+                ['rom', 'second'],
+                ['rom', 'first'],
+              ],
+            },
+          ],
+        });
+        final encoded = base64.encode(utf8.encode(payload));
+        final document = parse(
+          '[language:$encoded]\n'
+          '[4000,1000]<100,900,0>Second\n'
+          '[1000,2000]<0,500,0>First',
+        );
+        expect(document.lines.map((l) => l.originalText), ['First', 'Second']);
+        expect(document.lines.first.translationText, 'trans first');
+        expect(document.lines.first.romanizationText, 'rom first');
+        expect(document.lines.last.translationText, 'trans second');
+        expect(document.lines.last.romanizationText, 'rom second');
+      },
+    );
   });
 
   group('LyricParser TTML', () {

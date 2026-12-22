@@ -32,7 +32,6 @@ class LyricsControlPanel extends StatelessWidget {
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.scanDirectoryEmpty,
-          adaptiveHorizontalMargin: true,
         );
       }
     }
@@ -51,11 +50,7 @@ class LyricsControlPanel extends StatelessWidget {
               summary.skipped,
               summary.failed,
             );
-      BragiMintSnackBar.showFloating(
-        context,
-        message: message,
-        adaptiveHorizontalMargin: true,
-      );
+      BragiMintSnackBar.showFloating(context, message: message);
     }
 
     Future<void> handlePickSidecarDirectory() async {

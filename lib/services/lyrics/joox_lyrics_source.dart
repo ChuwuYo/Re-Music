@@ -230,9 +230,7 @@ class JooxLyricsSource extends LyricsSource {
   static String? _decodeBase64Text(Object? value) {
     if (value is! String) return null;
     final normalized = value.replaceAll(_whitespace, '');
-    if (normalized.isEmpty ||
-        normalized == 'NULL' ||
-        normalized.toLowerCase() == 'null') {
+    if (normalized.isEmpty || normalized.toLowerCase() == 'null') {
       return null;
     }
     try {

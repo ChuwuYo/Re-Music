@@ -37,11 +37,7 @@ class TranscodeSettings extends StatelessWidget {
           l10n.transcodeCustomBinaryIncompleteFolder,
         CustomBinaryPickResult.cancelled => '',
       };
-      BragiMintSnackBar.showFloating(
-        context,
-        message: message,
-        adaptiveHorizontalMargin: true,
-      );
+      BragiMintSnackBar.showFloating(context, message: message);
     }
 
     void handleRefresh() {
@@ -50,11 +46,7 @@ class TranscodeSettings extends StatelessWidget {
         l10n,
         readProvider.binaryErrorKind,
       );
-      BragiMintSnackBar.showFloating(
-        context,
-        message: message,
-        adaptiveHorizontalMargin: true,
-      );
+      BragiMintSnackBar.showFloating(context, message: message);
     }
 
     final ffmpegStatus = provider.ffmpegStatus;

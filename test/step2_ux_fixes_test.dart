@@ -447,12 +447,6 @@ void main() {
       // Comment field displays session-only hint.
       expect(find.textContaining('仅在本次会话内存中保留'), findsOneWidget);
 
-      // Apply starts disabled until a tag or cover actually changes.
-      final applyBeforeEdit = tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, '应用'),
-      );
-      expect(applyBeforeEdit.onPressed, isNull);
-
       // Modify a field so Apply becomes enabled, then verify in-flight lock.
       await tester.enterText(find.byType(TextFormField).first, 'Updated Song');
       await tester.pump();

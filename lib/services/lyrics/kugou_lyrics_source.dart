@@ -383,17 +383,10 @@ class KugouLyricsSource extends LyricsSource {
       return null;
     }
     if (doc.isEmpty) return null;
-    return doc.copyWith(
-      metadata: doc.metadata.copyWith(
-        title: doc.metadata.title ?? candidate.title,
-        artist:
-            doc.metadata.artist ??
-            (candidate.artists.isEmpty ? null : candidate.artists.join(' / ')),
-        album:
-            doc.metadata.album ??
-            (candidate.album.isEmpty ? null : candidate.album),
-        source: id.name,
-      ),
+    return LyricSourceHelpers.enrichDocumentMetadata(
+      doc,
+      candidate,
+      source: id.name,
     );
   }
 

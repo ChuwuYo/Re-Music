@@ -30,18 +30,13 @@ class TranscodeBottomPanel extends StatelessWidget {
               summary.failed,
             )
           : l10n.transcodeCompleted(summary.succeeded);
-      BragiMintSnackBar.showFloating(
-        context,
-        message: message,
-        adaptiveHorizontalMargin: true,
-      );
+      BragiMintSnackBar.showFloating(context, message: message);
     } catch (error) {
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context)!;
       BragiMintSnackBar.showFloating(
         context,
         message: ErrorMessageMapper.format(error, l10n),
-        adaptiveHorizontalMargin: true,
       );
     }
   }

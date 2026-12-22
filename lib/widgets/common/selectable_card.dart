@@ -75,3 +75,58 @@ class SelectableCard extends StatelessWidget {
     );
   }
 }
+
+/// Renders a wrapping group of single-select [SelectableCard] chips.
+class SelectableOptionChips<T> extends StatelessWidget {
+  const SelectableOptionChips({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.labelBuilder,
+    required this.onSelected,
+    this.runSpacing = AppConstants.spacingSmall,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: AppConstants.spacingMedium,
+      vertical: AppConstants.spacingSmall,
+    ),
+    this.textStyle,
+    this.selectedFontWeight = FontWeight.w500,
+    this.enabled = true,
+  });
+
+  final Iterable<T> values;
+  final T? selected;
+  final String Function(T value) labelBuilder;
+  final ValueChanged<T> onSelected;
+  final double runSpacing;
+  final EdgeInsetsGeometry padding;
+  final TextStyle? textStyle;
+  final FontWeight selectedFontWeight;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final baseStyle = textStyle ?? const TextStyle();
+    return Wrap(
+      spacing: AppConstants.spacingSmall,
+      runSpacing: runSpacing,
+      children: values.map((value) {
+        final isSelected = value == selected;
+        return SelectableCard(
+          isSelected: isSelected,
+          isActive: isSelected,
+          padding: padding,
+          onTap: enabled ? () => onSelected(value) : null,
+          child: Text(
+            labelBuilder(value),
+            style: baseStyle.copyWith(
+              color: isSelected ? scheme.primary : scheme.onSurface,
+              fontWeight: isSelected ? selectedFontWeight : FontWeight.normal,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}

@@ -16,7 +16,6 @@ class AppDropdownMenu<T> extends StatelessWidget {
     this.width,
     this.controller,
     this.enabled = true,
-    this.enableFilter = false,
   });
 
   final Widget label;
@@ -28,7 +27,6 @@ class AppDropdownMenu<T> extends StatelessWidget {
   final double? width;
   final TextEditingController? controller;
   final bool enabled;
-  final bool enableFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -43,8 +41,7 @@ class AppDropdownMenu<T> extends StatelessWidget {
       label: label,
       hintText: hintText,
       leadingIcon: leadingIcon,
-      enableFilter: enableFilter,
-      requestFocusOnTap: controller != null || enableFilter,
+      requestFocusOnTap: controller != null,
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         contentPadding: EdgeInsets.fromLTRB(

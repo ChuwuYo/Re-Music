@@ -37,7 +37,6 @@ class TranscodeControlPanel extends StatelessWidget {
         BragiMintSnackBar.showFloating(
           context,
           message: l10n.scanDirectoryEmpty,
-          adaptiveHorizontalMargin: true,
         );
       }
     }
@@ -56,7 +55,6 @@ class TranscodeControlPanel extends StatelessWidget {
         message: ok
             ? l10n.transcodeOpenDownloadPageSuccess
             : l10n.transcodeOpenDownloadPageFailed,
-        adaptiveHorizontalMargin: true,
       );
     }
 
@@ -68,7 +66,6 @@ class TranscodeControlPanel extends StatelessWidget {
         message: ok
             ? l10n.transcodeOpenBinaryFolderSuccess
             : l10n.transcodeOpenBinaryFolderFailed,
-        adaptiveHorizontalMargin: true,
       );
     }
 
@@ -79,11 +76,7 @@ class TranscodeControlPanel extends StatelessWidget {
         l10n,
         context.read<TranscodeProvider>().binaryErrorKind,
       );
-      BragiMintSnackBar.showFloating(
-        context,
-        message: message,
-        adaptiveHorizontalMargin: true,
-      );
+      BragiMintSnackBar.showFloating(context, message: message);
     }
 
     return ControlPanelCard(
@@ -153,70 +146,44 @@ class TranscodeControlPanel extends StatelessWidget {
                     spacing: AppConstants.spacingSmall,
                     runSpacing: AppConstants.spacingSmall,
                     children: [
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: colorScheme.error,
-                          side: BorderSide(
-                            color: colorScheme.error.withValues(
-                              alpha: AppConstants.bannerErrorButtonBorderAlpha,
+                      for (final (icon, label, action) in [
+                        (
+                          Icons.refresh,
+                          l10n.transcodeRefreshBinary,
+                          handleRefreshBinaryStatus,
+                        ),
+                        (
+                          Icons.settings_outlined,
+                          l10n.transcodeConfigureBinaryPath,
+                          () => context
+                              .read<NavigationController>()
+                              .navigateToSettings(SettingsCategory.transcode),
+                        ),
+                        (
+                          Icons.open_in_new,
+                          l10n.transcodeOpenDownloadPage,
+                          handleOpenDownloadPage,
+                        ),
+                        (
+                          Icons.folder_open,
+                          l10n.transcodeOpenBinaryFolder,
+                          handleOpenBinaryFolder,
+                        ),
+                      ])
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: colorScheme.error,
+                            side: BorderSide(
+                              color: colorScheme.error.withValues(
+                                alpha:
+                                    AppConstants.bannerErrorButtonBorderAlpha,
+                              ),
                             ),
                           ),
+                          onPressed: controlsLocked ? null : action,
+                          icon: Icon(icon),
+                          label: Text(label),
                         ),
-                        onPressed: controlsLocked
-                            ? null
-                            : handleRefreshBinaryStatus,
-                        icon: const Icon(Icons.refresh),
-                        label: Text(l10n.transcodeRefreshBinary),
-                      ),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: colorScheme.error,
-                          side: BorderSide(
-                            color: colorScheme.error.withValues(
-                              alpha: AppConstants.bannerErrorButtonBorderAlpha,
-                            ),
-                          ),
-                        ),
-                        onPressed: controlsLocked
-                            ? null
-                            : () => context
-                                  .read<NavigationController>()
-                                  .navigateToSettings(
-                                    SettingsCategory.transcode,
-                                  ),
-                        icon: const Icon(Icons.settings_outlined),
-                        label: Text(l10n.transcodeConfigureBinaryPath),
-                      ),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: colorScheme.error,
-                          side: BorderSide(
-                            color: colorScheme.error.withValues(
-                              alpha: AppConstants.bannerErrorButtonBorderAlpha,
-                            ),
-                          ),
-                        ),
-                        onPressed: controlsLocked
-                            ? null
-                            : handleOpenDownloadPage,
-                        icon: const Icon(Icons.open_in_new),
-                        label: Text(l10n.transcodeOpenDownloadPage),
-                      ),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: colorScheme.error,
-                          side: BorderSide(
-                            color: colorScheme.error.withValues(
-                              alpha: AppConstants.bannerErrorButtonBorderAlpha,
-                            ),
-                          ),
-                        ),
-                        onPressed: controlsLocked
-                            ? null
-                            : handleOpenBinaryFolder,
-                        icon: const Icon(Icons.folder_open),
-                        label: Text(l10n.transcodeOpenBinaryFolder),
-                      ),
                     ],
                   ),
                 ],
