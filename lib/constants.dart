@@ -70,8 +70,9 @@ class AppConstants {
   static const double lyricMinAutoMatchScore = 0.55;
   static const double lyricMinTitleMatchScore = 0.30;
   static const double lyricHighConfidenceMatchScore = 0.85;
-  static const String lrclibUserAgent =
+  static const String appUserAgent =
       '$appName/$appVersion (https://github.com/ChuwuYo/BragiMint)';
+  static const String lrclibUserAgent = appUserAgent;
   static const String kuwoDecryptKey = 'yeelion';
   static const String kuwoSearchEndpoint = 'https://search.kuwo.cn/r.s';
   static const String kuwoNewLyricEndpoint =
@@ -154,7 +155,7 @@ class AppConstants {
       'bragimint_amll_ttml_index.jsonl';
   static const double amllMinSearchScore = 0.25;
   static const LyricItemFilter defaultLyricItemFilter = LyricItemFilter.all;
-  static const String defaultLyricSortCriteria = 'name';
+  static const String defaultLyricSortCriteria = defaultSortCriteria;
   static const double settingHelpTooltipMaxWidth = 280.0;
   static const double settingDisclaimerTooltipMaxWidth = 380.0;
   static const Duration settingHelpTooltipWaitDuration = Duration(
@@ -185,8 +186,7 @@ class AppConstants {
       'https://coverartarchive.org/release/';
   static const String coverArtArchiveReleaseGroupBaseUrl =
       'https://coverartarchive.org/release-group/';
-  static const String musicBrainzUserAgent =
-      '$appName/$appVersion (https://github.com/ChuwuYo/BragiMint)';
+  static const String musicBrainzUserAgent = appUserAgent;
   static const Duration musicBrainzMinRequestInterval = Duration(
     milliseconds: 1100,
   );
@@ -297,7 +297,7 @@ class AppConstants {
   static const bool defaultSortAscending = true;
 
   /// 默认转码排序标准
-  static const String defaultTranscodeSortCriteria = 'name';
+  static const String defaultTranscodeSortCriteria = defaultSortCriteria;
 
   /// 默认转码筛选器
   static const TranscodeItemFilter defaultTranscodeItemFilter =

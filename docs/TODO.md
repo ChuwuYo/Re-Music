@@ -18,18 +18,18 @@
 - [x] **抽取共享受限 HTTPS 重定向抓取辅助**：统一 `lib/services/lyrics/lyrics_source.dart`（`fetchTrustedText`）、`lib/services/lyrics/amll_ttml_db_source.dart`（`_fetchIndexBytes`）与 `lib/services/metadata/metadata_repository.dart`（`_downloadAndDecodeCoverOnce`）至 `HttpSourceSupport.fetchBoundedHttps`，严格保留 SSRF、DNS-rebinding、`userInfo` 与端口校验。
 - [x] **统一 `LyricSourceHttpException` 与 `MetadataSourceHttpException`**：合并为 `SourceHttpException` 并同步更新 `RetryPolicy` / 仓储层异常分类。
 
-### 3. 其余 `lib/` 重复逻辑收口（预计减 ~750–1,000 行，建议按模块拆 PR）
+### 3. 其余 `lib/` 重复逻辑收口（已完成 — PR #16–#18，`lib/` 净减 180 行）
 - [x] **`lib/services/cover_image_service.dart`**：合并 3 处 `switch (mimeType)` getter、重复的 WebP→JPEG 转换块、路径规范化、临时目录清理与 GDI+ 分配空指针检查（刻意跳过 GDI+ `lookupFunction` / `heapAllocZero` 抽象：Dart FFI 要求 `lookupFunction` 使用编译期常量泛型参数，额外包装收益极低）。
 - [x] **`lib/providers/lyrics_provider.dart`**：抽取 `startBatchFetch()` 与 `batchTransferLyrics()` 共用的 `_runBatchTask` runner、`_markSkipped` / `_recordItemError` / `_recordTransferSaved` / `_outputFormatFor` 辅助。
 - [x] **`lib/services/lyrics/lyric_parser.dart` 与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`**：合并 TTML span 事件扫描（`_collectTtmlSpanEvents`）、缓存 `_parseTtmlTime` 结果；复用 `LyricParser.normalizeText` / `parseLrcTimestamp` 与 `dart:math` `max`（保留 Kuwo 独有的 `ml`/`kuwo` `_metadataTag` 与行首锚定正则）。
 - [x] **`lib/services/mp3_artist_tag_parser.dart` / `lib/services/vorbis_artist_tag_parser.dart` / `lib/services/artist_name_service.dart` / `lib/services/metadata_service.dart`**：共用 sync-safe int 解码、前导 ID3v2 头尾跳过（含严格校验）、`_normalizeId3FrameData` 分支与 `ArtistNameService.buildArtistMap`，并将 `_windowsReserved` `RegExp` 提升为 `static final`。
 - [x] **`lib/widgets/metadata/metadata_edit_dialog.dart`**：用 `_CoverDraft` 折叠内嵌封面与侧车封面的重复草稿逻辑。
-- [ ] **`lib/widgets/metadata/metadata_search_dialog.dart`（1,056 行）与 `lib/widgets/lyrics/lyrics_search_dialog.dart`（596 行）**：抽取公共搜索弹窗骨架、搜索栏与分栏布局。
-- [ ] **零散小项收口**：
+- [x] **`lib/widgets/metadata/metadata_search_dialog.dart` 与 `lib/widgets/lyrics/lyrics_search_dialog.dart`**：在 `lib/widgets/common/dialog_helpers.dart` 抽取公共 `SearchSplitDialogShell` 弹窗骨架、搜索栏与 5:6 分栏布局。
+- [x] **零散小项收口**：
   - [x] `lib/widgets/home/rename_control_panel.dart`：内联单次使用的 `_FilterMenu` / `_SortMenu` / `_SortOrderButton`。
   - [x] `lib/widgets/common/list_state.dart`：合并 `ListState.empty` / `ListState.noMatch` 分支。
   - [x] `lib/main.dart`：提取亮暗 `ThemeData` 共享构建函数。
-  - [ ] `lib/constants.dart`（869 行）：合并或别名化重复常量。
+  - [x] `lib/constants.dart`：合并/别名化重复的 `appUserAgent` 与 `defaultSortCriteria` 常量（保留语义独立的超时/透明度/边距令牌）。
 - [x] **静默磁盘错误日志收口（保留并抽共享 helper）**：在 `ProbeService` 抽取 `appendDiagnosticLog` / `resetDiagnosticLog`，供 `probe_errors.log` 与 `transcode_errors.log` 共用。
 
 > 注：若后续仍希望向更大缩减幅度（如 -50%）推进，需由产品侧明确裁剪哪些功能模块或在线源，否则不破坏功能与测试前提下空间有限。
@@ -41,7 +41,7 @@
 > 以行为不变为前提：先锁定现有测试，再移动或拆层；不删测试、不放宽断言。
 
 ### 1. 拆分超长 UI 与状态类
-- [ ] **拆分 `lib/widgets/metadata/metadata_search_dialog.dart`（1,056 行）**：拆为候选面板、字段表单、封面预览与提交控制器，弹窗仅保留装配与生命周期。
+- [ ] **拆分 `lib/widgets/metadata/metadata_search_dialog.dart`（972 行）**：拆为候选面板、字段表单、封面预览与提交控制器，弹窗仅保留装配与生命周期。
 - [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（785 行）**：抽取独立 Controller/ViewModel 承载编辑与预览逻辑。
 - [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,619 行）**：将批量任务编排与本地 IO 状态抽为独立服务/控制器，Provider 仅保留对外状态与命令入口。
 - [ ] **拆分 `lib/providers/audio_provider.dart`（1,370 行）与 `lib/providers/transcode_provider.dart`（875 行）**：按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()`。

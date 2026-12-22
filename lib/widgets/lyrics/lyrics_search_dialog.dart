@@ -272,230 +272,117 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmClose();
       },
-      child: Dialog(
-        insetPadding: const EdgeInsets.all(
-          AppConstants.dialogHorizontalPadding,
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AppConstants.metadataDialogMaxWidth,
-            maxHeight: AppConstants.metadataDialogMaxHeight,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppConstants.dialogPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.lyricsSearchDialogTitle,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.close,
-                      onPressed: _isSaving ? null : _confirmClose,
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppConstants.spacingMediumSmall),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _keywordController,
-                        enabled: !_isSaving,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: l10n.lyricsSearchKeywordHint,
-                          errorText: _showEmptyKeywordError
-                              ? l10n.lyricsSearchKeywordRequired
-                              : null,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppConstants.borderRadiusMedium,
-                            ),
-                          ),
-                        ),
-                        onSubmitted: (_) {
-                          if (!_isSearching && !_isSaving) {
-                            _runSearch();
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: AppConstants.spacingSmall),
-                    FilledButton.tonalIcon(
-                      onPressed: (_isSearching || _isSaving || _isKeywordEmpty)
-                          ? null
-                          : () => _runSearch(),
-                      icon: const Icon(Icons.search),
-                      label: Text(l10n.lyricsSearchAction),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppConstants.spacingMedium),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: Material(
-                          color: scheme.surfaceContainerLow,
-                          clipBehavior: Clip.antiAlias,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppConstants.borderRadiusMedium,
-                            ),
-                            side: BorderSide(
-                              color: scheme.outlineVariant.withValues(
-                                alpha: 0.5,
-                              ),
-                            ),
-                          ),
-                          child: _isSearching
-                              ? const Center(child: CircularProgressIndicator())
-                              : _candidates.isEmpty
-                              ? Center(
-                                  child: Text(
-                                    l10n.lyricsSearchEmpty,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                )
-                              : ListView.separated(
-                                  itemCount: _candidates.length,
-                                  separatorBuilder: (_, _) =>
-                                      const Divider(height: 1),
-                                  itemBuilder: (context, index) {
-                                    final match = _candidates[index];
-                                    final candidate = match.candidate;
-                                    final isSelected = _selected == match;
-                                    final detail = _candidateDetail(candidate);
-                                    return ListTile(
-                                      dense: true,
-                                      isThreeLine: detail.isNotEmpty,
-                                      selected: isSelected,
-                                      selectedColor: scheme.primary,
-                                      title: Text(
-                                        candidate.title,
-                                        style: isSelected
-                                            ? const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              )
-                                            : null,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      subtitle: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            [
-                                              if (candidate.artists.isNotEmpty)
-                                                candidate.artists.join(' / '),
-                                              LyricSourceRegistry.labelOf(
-                                                candidate.sourceId,
-                                                l10n,
-                                              ),
-                                              '${(match.score * 100).round()}%',
-                                            ].join(' · '),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          if (detail.isNotEmpty)
-                                            Text(
-                                              detail,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                        ],
-                                      ),
-                                      onTap: _isSaving
-                                          ? null
-                                          : () {
-                                              if (_selected != match) {
-                                                _hasUserModifiedSelection =
-                                                    true;
-                                              }
-                                              _selectCandidate(match);
-                                            },
-                                    );
-                                  },
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: AppConstants.spacingMedium),
-                      Expanded(
-                        flex: 6,
-                        child: Container(
-                          padding: const EdgeInsets.all(
-                            AppConstants.spacingMediumSmall,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerLowest,
-                            borderRadius: BorderRadius.circular(
-                              AppConstants.borderRadiusMedium,
-                            ),
-                            border: Border.all(
-                              color: scheme.outlineVariant.withValues(
-                                alpha: 0.5,
-                              ),
-                            ),
-                          ),
-                          child: _buildPreviewPane(
-                            context,
-                            l10n,
-                            formatOptions,
-                          ),
-                        ),
-                      ),
-                    ],
+      child: SearchSplitDialogShell(
+        title: l10n.lyricsSearchDialogTitle,
+        closeTooltip: l10n.close,
+        onClose: _isSaving ? null : _confirmClose,
+        keywordController: _keywordController,
+        keywordHint: l10n.lyricsSearchKeywordHint,
+        keywordErrorText: _showEmptyKeywordError
+            ? l10n.lyricsSearchKeywordRequired
+            : null,
+        searchActionLabel: l10n.lyricsSearchAction,
+        isBusy: _isSaving,
+        isSearching: _isSearching,
+        isKeywordEmpty: _isKeywordEmpty,
+        onSearch: () => _runSearch(),
+        resultsPane: _isSearching
+            ? const Center(child: CircularProgressIndicator())
+            : _candidates.isEmpty
+            ? Center(
+                child: Text(
+                  l10n.lyricsSearchEmpty,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: AppConstants.spacingMedium),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed:
-                          _previewDocument != null &&
-                              _previewDocument!.isNotEmpty &&
-                              !_isSaving
-                          ? _downloadSelected
+              )
+            : ListView.separated(
+                itemCount: _candidates.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final match = _candidates[index];
+                  final candidate = match.candidate;
+                  final isSelected = _selected == match;
+                  final detail = _candidateDetail(candidate);
+                  return ListTile(
+                    dense: true,
+                    isThreeLine: detail.isNotEmpty,
+                    selected: isSelected,
+                    selectedColor: scheme.primary,
+                    title: Text(
+                      candidate.title,
+                      style: isSelected
+                          ? const TextStyle(fontWeight: FontWeight.w600)
                           : null,
-                      icon: const Icon(Icons.download_outlined),
-                      label: Text(l10n.lyricsDownloadFile),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: _isSaving ? null : _confirmClose,
-                      child: Text(l10n.cancel),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          [
+                            if (candidate.artists.isNotEmpty)
+                              candidate.artists.join(' / '),
+                            LyricSourceRegistry.labelOf(
+                              candidate.sourceId,
+                              l10n,
+                            ),
+                            '${(match.score * 100).round()}%',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (detail.isNotEmpty)
+                          Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
                     ),
-                    const SizedBox(width: AppConstants.spacingSmall),
-                    FilledButton.icon(
-                      onPressed:
-                          _previewDocument != null &&
-                              _previewDocument!.isNotEmpty &&
-                              !_isSaving
-                          ? _applySelected
-                          : null,
-                      icon: const Icon(Icons.check),
-                      label: Text(l10n.lyricsApplyAndSave),
-                    ),
-                  ],
-                ),
-              ],
+                    onTap: _isSaving
+                        ? null
+                        : () {
+                            if (_selected != match) {
+                              _hasUserModifiedSelection = true;
+                            }
+                            _selectCandidate(match);
+                          },
+                  );
+                },
+              ),
+        previewPane: _buildPreviewPane(context, l10n, formatOptions),
+        footer: Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed:
+                  _previewDocument != null &&
+                      _previewDocument!.isNotEmpty &&
+                      !_isSaving
+                  ? _downloadSelected
+                  : null,
+              icon: const Icon(Icons.download_outlined),
+              label: Text(l10n.lyricsDownloadFile),
             ),
-          ),
+            const Spacer(),
+            TextButton(
+              onPressed: _isSaving ? null : _confirmClose,
+              child: Text(l10n.cancel),
+            ),
+            const SizedBox(width: AppConstants.spacingSmall),
+            FilledButton.icon(
+              onPressed:
+                  _previewDocument != null &&
+                      _previewDocument!.isNotEmpty &&
+                      !_isSaving
+                  ? _applySelected
+                  : null,
+              icon: const Icon(Icons.check),
+              label: Text(l10n.lyricsApplyAndSave),
+            ),
+          ],
         ),
       ),
     );

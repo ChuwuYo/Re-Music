@@ -508,151 +508,83 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
 
     return PopScope(
       canPop: !_isSaving,
-      child: Dialog(
-        insetPadding: const EdgeInsets.all(
-          AppConstants.dialogHorizontalPadding,
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AppConstants.metadataDialogMaxWidth,
-            maxHeight: AppConstants.metadataDialogMaxHeight,
+      child: SearchSplitDialogShell(
+        title: l10n.metadataSearchDialogTitle,
+        closeTooltip: l10n.close,
+        onClose: _isSaving ? null : () => Navigator.of(context).pop(),
+        headerActions: [
+          IconButton(
+            tooltip: l10n.metadataSourceDisclaimerTitle,
+            onPressed: _isSaving ? null : _showDisclaimerDialog,
+            icon: const Icon(Icons.info_outline, size: 18),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppConstants.dialogPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.metadataSearchDialogTitle,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.metadataSourceDisclaimerTitle,
-                      onPressed: _isSaving ? null : _showDisclaimerDialog,
-                      icon: const Icon(Icons.info_outline, size: 18),
-                    ),
-                    IconButton(
-                      tooltip: l10n.close,
-                      onPressed: _isSaving
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppConstants.spacingMediumSmall),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _keywordController,
-                        enabled: !_isSaving,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: l10n.metadataSearchKeywordHint,
-                          errorText: _showEmptyKeywordError
-                              ? l10n.lyricsSearchKeywordRequired
-                              : null,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppConstants.borderRadiusMedium,
-                            ),
-                          ),
-                        ),
-                        onSubmitted: (_) {
-                          if (!_isSearching && !_isSaving) _runFullSearch();
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: AppConstants.spacingSmall),
-                    FilledButton.tonalIcon(
-                      onPressed: _isSearching || _isSaving || _isKeywordEmpty
-                          ? null
-                          : () => _runFullSearch(),
-                      icon: const Icon(Icons.search),
-                      label: Text(l10n.lyricsSearchAction),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppConstants.spacingSmall),
-                Text(
-                  l10n.metadataSearchSourcesLabel,
-                  style: theme.textTheme.labelSmall?.copyWith(
+        ],
+        keywordController: _keywordController,
+        keywordHint: l10n.metadataSearchKeywordHint,
+        keywordErrorText: _showEmptyKeywordError
+            ? l10n.lyricsSearchKeywordRequired
+            : null,
+        searchActionLabel: l10n.lyricsSearchAction,
+        isBusy: _isSaving,
+        isSearching: _isSearching,
+        isKeywordEmpty: _isKeywordEmpty,
+        onSearch: () => _runFullSearch(),
+        subHeader: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: AppConstants.spacingSmall),
+            Text(
+              l10n.metadataSearchSourcesLabel,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingExtraSmall),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final descriptor in MetadataSourceRegistry.descriptors)
+                    _buildSourceChip(descriptor, l10n),
+                ],
+              ),
+            ),
+            if (failedEnabledCount > 0 && !_isSearching && !allEnabledFailed)
+              Padding(
+                padding: const EdgeInsets.only(top: AppConstants.spacingSmall),
+                child: Text(
+                  l10n.metadataSearchPartialFailed(
+                    failedEnabledCount,
+                    _enabledSources.length,
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: AppConstants.spacingExtraSmall),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final descriptor
-                          in MetadataSourceRegistry.descriptors)
-                        _buildSourceChip(descriptor, l10n),
-                    ],
-                  ),
-                ),
-                if (failedEnabledCount > 0 &&
-                    !_isSearching &&
-                    !allEnabledFailed)
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      top: AppConstants.spacingSmall,
-                    ),
-                    child: Text(
-                      l10n.metadataSearchPartialFailed(
-                        failedEnabledCount,
-                        _enabledSources.length,
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: AppConstants.spacingMedium),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 5, child: _buildResultsPane(context)),
-                      const SizedBox(width: AppConstants.spacingMedium),
-                      Expanded(flex: 6, child: _buildPreviewPane(context)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppConstants.spacingMedium),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(
-                    spacing: AppConstants.spacingSmall,
-                    runSpacing: AppConstants.spacingExtraSmall,
-                    alignment: WrapAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: _isSaving
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                        child: Text(l10n.cancel),
-                      ),
-                      FilledButton.icon(
-                        onPressed: _canApply ? _applySelected : null,
-                        icon: const Icon(Icons.check),
-                        label: Text(l10n.metadataSearchApplyAction),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+          ],
+        ),
+        resultsPane: _buildResultsPane(context),
+        previewPane: _buildPreviewPane(context),
+        footer: Align(
+          alignment: Alignment.centerRight,
+          child: Wrap(
+            spacing: AppConstants.spacingSmall,
+            runSpacing: AppConstants.spacingExtraSmall,
+            alignment: WrapAlignment.end,
+            children: [
+              TextButton(
+                onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton.icon(
+                onPressed: _canApply ? _applySelected : null,
+                icon: const Icon(Icons.check),
+                label: Text(l10n.metadataSearchApplyAction),
+              ),
+            ],
           ),
         ),
       ),
@@ -694,113 +626,97 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
         _enabledSources.isNotEmpty &&
         _enabledSources.every(_failedSources.contains) &&
         candidates.isEmpty;
-    return Material(
-      color: scheme.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: isAnyLoading && candidates.isEmpty
-          ? const Center(child: CircularProgressIndicator())
-          : candidates.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppConstants.spacingMedium),
-                child: Text(
-                  allFailed && !isAnyLoading
-                      ? AppLocalizations.of(context)!.metadataSearchAllFailed
-                      : AppLocalizations.of(context)!.metadataSearchEmpty,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            )
-          : ListView.separated(
-              itemCount: candidates.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final match = candidates[index];
-                final candidate = match.candidate;
-                final isSelected = _selected == match;
-                final l10n = AppLocalizations.of(context)!;
-                final provider = context.read<AudioProvider>();
-                final durationMs = candidate.durationMs ?? 0;
-                final duration = durationMs > 0
-                    ? '${(durationMs ~/ 60000).toString().padLeft(2, '0')}:${((durationMs % 60000) ~/ 1000).toString().padLeft(2, '0')}'
-                    : null;
-                return ListTile(
-                  dense: true,
-                  selected: isSelected,
-                  selectedColor: scheme.primary,
-                  title: Text(
-                    candidate.title,
-                    style: isSelected
-                        ? const TextStyle(fontWeight: FontWeight.w600)
-                        : null,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    [
-                      provider.formatCandidateTrackArtist(candidate.artists),
-                      if (candidate.album.trim().isNotEmpty) candidate.album,
-                      MetadataSourceRegistry.labelOf(candidate.sourceId, l10n),
-                      ?duration,
-                      '${(match.score * 100).round()}%',
-                    ].where((part) => part.isNotEmpty).join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onTap: _isSaving
-                      ? null
-                      : () => _selectCandidate(match, isManual: true),
-                );
-              },
-            ),
-    );
-  }
-
-  Widget _buildPreviewPane(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(AppConstants.spacingMediumSmall),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: _selected == null
-          ? Center(
+    return isAnyLoading && candidates.isEmpty
+        ? const Center(child: CircularProgressIndicator())
+        : candidates.isEmpty
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppConstants.spacingMedium),
               child: Text(
-                AppLocalizations.of(context)!.metadataSearchPreviewPlaceholder,
+                allFailed && !isAnyLoading
+                    ? AppLocalizations.of(context)!.metadataSearchAllFailed
+                    : AppLocalizations.of(context)!.metadataSearchEmpty,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-            )
-          : SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildCoverCard(context),
-                  const SizedBox(height: AppConstants.spacingMedium),
-                  _buildFieldDiff(context),
-                  const SizedBox(height: AppConstants.spacingSmall),
-                  Text(
-                    AppLocalizations.of(context)!.metadataSearchPreservedNote,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+            ),
+          )
+        : ListView.separated(
+            itemCount: candidates.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final match = candidates[index];
+              final candidate = match.candidate;
+              final isSelected = _selected == match;
+              final l10n = AppLocalizations.of(context)!;
+              final provider = context.read<AudioProvider>();
+              final durationMs = candidate.durationMs ?? 0;
+              final duration = durationMs > 0
+                  ? '${(durationMs ~/ 60000).toString().padLeft(2, '0')}:${((durationMs % 60000) ~/ 1000).toString().padLeft(2, '0')}'
+                  : null;
+              return ListTile(
+                dense: true,
+                selected: isSelected,
+                selectedColor: scheme.primary,
+                title: Text(
+                  candidate.title,
+                  style: isSelected
+                      ? const TextStyle(fontWeight: FontWeight.w600)
+                      : null,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  [
+                    provider.formatCandidateTrackArtist(candidate.artists),
+                    if (candidate.album.trim().isNotEmpty) candidate.album,
+                    MetadataSourceRegistry.labelOf(candidate.sourceId, l10n),
+                    ?duration,
+                    '${(match.score * 100).round()}%',
+                  ].where((part) => part.isNotEmpty).join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: _isSaving
+                    ? null
+                    : () => _selectCandidate(match, isManual: true),
+              );
+            },
+          );
+  }
+
+  Widget _buildPreviewPane(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return _selected == null
+        ? Center(
+            child: Text(
+              AppLocalizations.of(context)!.metadataSearchPreviewPlaceholder,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
-    );
+          )
+        : SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildCoverCard(context),
+                const SizedBox(height: AppConstants.spacingMedium),
+                _buildFieldDiff(context),
+                const SizedBox(height: AppConstants.spacingSmall),
+                Text(
+                  AppLocalizations.of(context)!.metadataSearchPreservedNote,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          );
   }
 
   Widget _buildCoverCard(BuildContext context) {
