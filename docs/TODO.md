@@ -46,8 +46,10 @@
 - [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,619 行）**：将批量任务编排与本地 IO 状态抽为独立服务/控制器，Provider 仅保留对外状态与命令入口。
 - [ ] **拆分 `lib/providers/audio_provider.dart`（1,370 行）与 `lib/providers/transcode_provider.dart`（875 行）**：按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()`。
 - [x] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：已拆出 `lib/models/configs/` 下 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig` 领域视图并由 `AppConfigs` 的 `==` / `hashCode` 直接复用，同时新增 `schemaVersion` 与 `migrateJson` 迁移管线（保留扁平字段与纯 Dart 安全解析以兼容现有调用方，零新增依赖，未引入 `freezed` + `json_serializable`）。
-- [x] **拆分 `lib/services/file_task_coordinator.dart`**：已解耦为 `FileLockManager`、强类型 `Stream<WorkspaceEvent>`、`SharedWorkspacePreferences` 与 `TrackId` / `TrackIdRegistry`，主类保留门面兼容全部现有调用方与测试。
-- [x] **拆分 `lib/constants.dart`（869 行）**：已将全部 25 个领域枚举拆至 `lib/constants/app_enums.dart`，新增 `AppErrorCode`（`lib/constants/app_error_code.dart`）并由 `lib/constants.dart` 统一导入导出（`AppConstants` 令牌保持向后兼容，UI Design Tokens 后续按需再拆）。
+- [x] **拆分 `lib/services/file_task_coordinator.dart`（基础设施）**：已解耦为 `FileLockManager`、强类型 `Stream<WorkspaceEvent>`、`SharedWorkspacePreferences` 与 `TrackId` / `TrackIdRegistry`，主类保留门面兼容全部现有调用方与测试。
+  - [ ] **调用方迁移**：各 Provider 与 `FileTaskListener` 仍以可变 `filePath` 交互，后续按需迁移至 `TrackId` 并订阅 `events` 流。
+- [x] **拆分 `lib/constants.dart`（枚举与错误码定义）**：已将全部 25 个领域枚举拆至 `lib/constants/app_enums.dart`，新增 `AppErrorCode`（`lib/constants/app_error_code.dart`）并由 `lib/constants.dart` 统一导入导出。
+  - [ ] **后续迁移**：UI Design Tokens、平台判断（如 `usesCustomWindowChrome`）与字符串错误常量（如 `errorMetadataReadFailed`、`errorLyricDecodingWarning`）仍位于 `lib/constants.dart`，`AppErrorCode` 随后续 Provider 拆层接入。
 - [x] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：已在 `lib/core/result.dart` 落地 `sealed class Result<T, E>`，在 `lib/core/command.dart` 落地轻量化 `Command0` / `Command1` 封装异步状态机与防重入锁（生产调用方随后续 Provider 拆层迁移接入）。
 - [x] **新代码约束**：已固化至 `docs/ARCHITECTURE.md`（不修改只读的 `AGENTS.md`）。
 

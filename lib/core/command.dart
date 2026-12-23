@@ -19,12 +19,20 @@ abstract class Command<T, E> extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Executes [action] while preventing re-entrant runs and post-dispose updates.
+  ///
+  /// [action] should catch expected failures and return [Err]; unexpected
+  /// exceptions propagate after [running] is reset to `false`.
   @protected
   Future<void> runAction(Future<Result<T, E>> Function() action) async {
     if (_running || _disposed) return;
     _running = true;
     _result = null;
     _safeNotify();
+    if (_disposed) {
+      _running = false;
+      return;
+    }
     try {
       final outcome = await action();
       if (!_disposed) {

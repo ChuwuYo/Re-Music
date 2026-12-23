@@ -15,7 +15,7 @@
   - `workspace_event.dart`：强类型 `sealed class WorkspaceEvent`
   - `shared_workspace_preferences.dart`：跨工作台共享偏好
   - `file_task_coordinator.dart`：组合上述模块并同时保留 `FileTaskListener` 回调与 `Stream<WorkspaceEvent>` 事件流
-- `lib/providers/`：薄状态入口与命令转发；三个 Provider 均已保护异步释放后通知（`AudioProvider` / `LyricsProvider` 使用 `_safeNotifyListeners()`，`TranscodeProvider` 覆写 `notifyListeners()`），`_finishBusy()` 目前位于 `LyricsProvider`；后续拆分 Provider 时再逐步接入 `Command0` / `Command1` 与 `Result<T, E>`
+- `lib/providers/`：薄状态入口与命令转发；三个 Provider 均使用 `_safeNotifyListeners()` 防止异步释放后通知（`TranscodeProvider` 覆写 `notifyListeners()` 仅用于清空 `_cachedDisplayItems` 缓存），`_finishBusy()` 目前仅位于 `LyricsProvider`；后续拆分 Provider 时再逐步接入 `Command0` / `Command1` 与 `Result<T, E>`
 - `lib/widgets/` / `lib/screens/`：纯 UI 层；**新代码约束**：新增弹窗/页面按区块拆分，单个 `State` 类超过约 400 行即评估拆分，新增业务编排优先落到 `services/`
 
 ## 现成包替换自研实现评估结论

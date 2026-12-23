@@ -178,13 +178,17 @@ class AppConfigs {
     sortAscending: lyricSortAscending,
   );
 
+  static int _parseSchemaVersion(Object? raw) =>
+      raw is int && raw >= currentSchemaVersion ? raw : currentSchemaVersion;
+
   /// Applies forward schema migrations before parsing persisted JSON.
+  ///
+  /// Missing, non-integer, or older versions are normalized to
+  /// [currentSchemaVersion]; higher integer versions are preserved for
+  /// forward compatibility.
   static Map<String, dynamic> migrateJson(Map<String, dynamic> rawJson) {
     final migrated = Map<String, dynamic>.of(rawJson);
-    final rawVersion = _parseInt(migrated['schemaVersion']) ?? 0;
-    if (rawVersion < currentSchemaVersion) {
-      migrated['schemaVersion'] = currentSchemaVersion;
-    }
+    migrated['schemaVersion'] = _parseSchemaVersion(migrated['schemaVersion']);
     return migrated;
   }
 
@@ -205,7 +209,7 @@ class AppConfigs {
       AppConstants.defaultTranscodeOutputMode,
     );
     return AppConfigs(
-      schemaVersion: currentSchemaVersion,
+      schemaVersion: _parseSchemaVersion(json['schemaVersion']),
       locale: _parseNonEmptyString(json['locale']),
       themeMode: _parseEnum(
         json['themeMode'],
@@ -479,7 +483,7 @@ class AppConfigs {
 
   static int? _parseInt(Object? raw) => switch (raw) {
     int value => value,
-    num value => value.round(),
+    num value => value.isFinite ? value.round() : null,
     String value => int.tryParse(value),
     _ => null,
   };

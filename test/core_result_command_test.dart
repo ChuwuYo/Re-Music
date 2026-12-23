@@ -86,6 +86,41 @@ void main() {
         expect(command.result, isNull);
       },
     );
+
+    test(
+      'Command0 skips action if disposed during running notification',
+      () async {
+        var runs = 0;
+        late final Command0<int, AppErrorCode> command;
+        command = Command0<int, AppErrorCode>(() async {
+          runs++;
+          return const Ok(1);
+        });
+        command.addListener(() {
+          if (command.running) {
+            command.dispose();
+          }
+        });
+
+        await command.execute();
+        expect(runs, 0);
+        expect(command.running, isFalse);
+      },
+    );
+
+    test(
+      'Command0 resets running and rethrows unexpected action error',
+      () async {
+        final command = Command0<int, AppErrorCode>(() async {
+          throw StateError('boom');
+        });
+
+        await expectLater(command.execute(), throwsStateError);
+        expect(command.running, isFalse);
+        expect(command.result, isNull);
+        command.dispose();
+      },
+    );
   });
 
   group('FileTaskCoordinator modular components', () {
@@ -148,6 +183,35 @@ void main() {
         expect(
           AppConfigs.migrateJson({'schemaVersion': 'bad'})['schemaVersion'],
           AppConfigs.currentSchemaVersion,
+        );
+        expect(
+          AppConfigs.migrateJson({'schemaVersion': 0.5})['schemaVersion'],
+          AppConfigs.currentSchemaVersion,
+        );
+        expect(
+          AppConfigs.migrateJson({
+            'schemaVersion': double.nan,
+          })['schemaVersion'],
+          AppConfigs.currentSchemaVersion,
+        );
+        expect(
+          AppConfigs.migrateJson({
+            'schemaVersion': double.infinity,
+          })['schemaVersion'],
+          AppConfigs.currentSchemaVersion,
+        );
+        expect(
+          AppConfigs.migrateJson({'schemaVersion': 2})['schemaVersion'],
+          2,
+        );
+        expect(AppConfigs.fromJson({'schemaVersion': 2}).schemaVersion, 2);
+        expect(
+          AppConfigs.fromJson({'schemaVersion': 0.5}).schemaVersion,
+          AppConfigs.currentSchemaVersion,
+        );
+        expect(
+          AppConfigs.fromJson({'themeHue': double.infinity}).themeHue,
+          AppConstants.defaultThemeHue,
         );
 
         final configs = AppConfigs.fromJson(input);
