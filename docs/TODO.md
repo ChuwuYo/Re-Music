@@ -18,7 +18,7 @@
 - [x] **抽取共享受限 HTTPS 重定向抓取辅助**：统一 `lib/services/lyrics/lyrics_source.dart`（`fetchTrustedText`）、`lib/services/lyrics/amll_ttml_db_source.dart`（`_fetchIndexBytes`）与 `lib/services/metadata/metadata_repository.dart`（`_downloadAndDecodeCoverOnce`）至 `HttpSourceSupport.fetchBoundedHttps`，严格保留 SSRF、DNS-rebinding、`userInfo` 与端口校验。
 - [x] **统一 `LyricSourceHttpException` 与 `MetadataSourceHttpException`**：合并为 `SourceHttpException` 并同步更新 `RetryPolicy` / 仓储层异常分类。
 
-### 3. 其余 `lib/` 重复逻辑收口（已完成 — PR #16–#18，`lib/` 净减 180 行）
+### 3. 其余 `lib/` 重复逻辑收口（已完成 — PR #16–#18，`lib/` 净减 173 行）
 - [x] **`lib/services/cover_image_service.dart`**：合并 3 处 `switch (mimeType)` getter、重复的 WebP→JPEG 转换块、路径规范化、临时目录清理与 GDI+ 分配空指针检查（刻意跳过 GDI+ `lookupFunction` / `heapAllocZero` 抽象：Dart FFI 要求 `lookupFunction` 使用编译期常量泛型参数，额外包装收益极低）。
 - [x] **`lib/providers/lyrics_provider.dart`**：抽取 `startBatchFetch()` 与 `batchTransferLyrics()` 共用的 `_runBatchTask` runner、`_markSkipped` / `_recordItemError` / `_recordTransferSaved` / `_outputFormatFor` 辅助。
 - [x] **`lib/services/lyrics/lyric_parser.dart` 与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`**：合并 TTML span 事件扫描（`_collectTtmlSpanEvents`）、缓存 `_parseTtmlTime` 结果；复用 `LyricParser.normalizeText` / `parseLrcTimestamp` 与 `dart:math` `max`（保留 Kuwo 独有的 `ml`/`kuwo` `_metadataTag` 与行首锚定正则）。
@@ -41,22 +41,23 @@
 > 以行为不变为前提：先锁定现有测试，再移动或拆层；不删测试、不放宽断言。
 
 ### 1. 拆分超长 UI 与状态类
-- [ ] **拆分 `lib/widgets/metadata/metadata_search_dialog.dart`（972 行）**：拆为候选面板、字段表单、封面预览与提交控制器，弹窗仅保留装配与生命周期。
-- [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（785 行）**：抽取独立 Controller/ViewModel 承载编辑与预览逻辑。
-- [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,619 行）**：将批量任务编排与本地 IO 状态抽为独立服务/控制器，Provider 仅保留对外状态与命令入口。
-- [ ] **拆分 `lib/providers/audio_provider.dart`（1,370 行）与 `lib/providers/transcode_provider.dart`（875 行）**：按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()`。
-- [ ] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：按领域拆为 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig`，评估引入 `freezed` + `json_serializable`（保留安全解析）并增加 `schemaVersion` 迁移管线。
-- [ ] **拆分 `lib/services/file_task_coordinator.dart`**：解耦为纯 `FileLockManager`、强类型 `Stream<WorkspaceEvent>` 事件总线与 `SharedWorkspacePreferences`；引入内存期唯一 `TrackId` 替代可变 `filePath` 作为跨页追踪主键。
-- [ ] **拆分 `lib/constants.dart`（869 行）**：分离 UI Design Tokens、平台判断与领域业务常量；对外错误状态优先传递强类型枚举而非字符串常量。
-- [ ] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：参考 `.agents/skills/flutter-apply-architecture-best-practices`，抽象轻量化 `Command0` / `Command1` 封装异步状态机（消除散落的 `_isBusy` / `_isValidatingBinary` 手写锁），并在 `lib/core/result.dart` 统一 `sealed class Result<T, E>`。
+- [ ] **拆分 `lib/widgets/metadata/metadata_search_dialog.dart`（975 → 624 行）**：已完成无状态面板抽离（`lib/widgets/metadata/metadata_search_panes.dart`，461 行：源筛选芯片、候选列表、右侧封面与字段差异预览）；弹窗仍持有搜索/提交状态，后续按需再拆提交控制器。
+- [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（785 → 617 行）**：已完成无状态工具栏与解码告警横幅抽离（`lib/widgets/lyrics/lyrics_editor_toolbar.dart`，235 行）；编辑/偏移/保存状态尚未抽独立 Controller/ViewModel。
+- [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,616 → 924 行）**：已将批量获取、载体互转与单曲持久化编排拆至 `part` 文件 `lib/providers/lyrics_provider_batch.dart`（692 行，净行数 `0`）；后续按需再评估抽独立服务/控制器。
+- [ ] **拆分 `lib/providers/audio_provider.dart`（1,371 → 1,033 行）与 `lib/providers/transcode_provider.dart`（876 → 651 行）**：已将文件导入/重命名/协调器同步拆至 `lib/providers/audio_provider_files.dart`（323 行），将转码执行/决策/排序拆至 `lib/providers/transcode_provider_execution.dart`（220 行），并在 `FfmpegBinaryService` 收口 `errorMessage` 与 `normalizeOptionalPath`，统一 `_safeNotifyListeners()` 与 `_runProcessing`/`_runMetadataMutation`（净减 9 行）。因测试子类重写 `updateMetadata`/`saveSidecarCover` 且 `Zone` 可防止 `await` 间隙的并发伪造重入，刻意保留 `Zone` 仅移除 `removeSidecarCover` 死分支；Preferences Store 与纯 UseCase 拆层留作后续。
+- [ ] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：`schemaVersion`、`migrateJson` 与 `_parseInt` `isFinite` 防护已落地；领域视图仅在调用方实际需要时再拆出，避免零调用方包装与重复字段。
+- [ ] **精简/拆分 `lib/services/file_task_coordinator.dart`**：仅在配合 Provider 拆层真正迁走调用方时按需拆分（不提前叠加零调用方事件流或 `TrackId`）。
+- [x] **拆分 `lib/constants.dart`（枚举分离）**：已将全部 25 个领域枚举拆至 `lib/constants/app_enums.dart` 并由 `lib/constants.dart` 统一导入导出。
+  - [ ] **后续按需迁移**：UI Design Tokens、平台判断与字符串错误常量随调用方迁移时再拆。
+- [ ] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：参考 `.agents/skills/flutter-apply-architecture-best-practices`，在拆分 Provider 时随实际异步流程按需引入（避免无调用方脚手架）。
 - [ ] **新代码约束**：新增弹窗/页面按区块拆分，单个 `State` 类超过约 400 行即评估拆分；新增业务编排优先落到 `services/`。
 
 ### 2. 评估以现成包替换自研实现
 > 准入条件：维护活跃、许可证兼容、行为与现有测试完全等价且不显著增加体积或平台限制；达不到则保留自研。
 
-- [ ] **元数据读写 → `dart_taglib`**：现为 0.1.x 且要求 Dart ≥3.11（本项目为 `^3.10.8`），待成熟并满足约束后再评估替换 `audiotags` + `audio_metadata_reader` 及手写 MP3/Vorbis 解析器（见「四、1」方案 B）。
-- [ ] **封面 JPEG 压缩 → 评估 `image` 包**：纯 Dart 编解码与现有 GDI+ 原生编码在速度、质量参数和体积上存在差异，大概率保留原生实现，评估留结论即可。
-- [ ] **重试策略 → 评估 `retry` 包**：核对现有分类/抖动/超时语义能否等价表达，否则保留 `lib/services/retry_policy.dart`。
+- [x] **元数据读写 → `dart_taglib`**：暂缓替换（当前为 `0.1.x` 且要求 Dart `>=3.11`，本项目为 `^3.10.8`），待成熟并满足约束后复评（见「四、1」方案 B）。
+- [x] **封面 JPEG 压缩 → `image` 包**：保留 Windows GDI+ / FFmpeg 原生实现（纯 Dart 编解码在速度、质量参数与包体积上均有劣势）。
+- [x] **重试策略 → `retry` 包**：保留 `lib/services/retry_policy.dart`（需配合 `SourceHttpException` 分类与退避/超时语义，零额外依赖）。
 - 歌词解析/格式化、QRC/KRC/LRCX 解密、匹配评分、艺术家拆分属本项目领域格式与算法，保留自研并随上游成熟度复评。
 
 ---

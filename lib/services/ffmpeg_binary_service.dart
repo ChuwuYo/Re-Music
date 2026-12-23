@@ -83,6 +83,15 @@ class FfmpegBinaryResolution {
           : errorKind == FfmpegBinaryErrorKind.customFfprobeInvalid
           ? FfmpegToolStatus.invalid(errorPath)
           : const FfmpegToolStatus.missing());
+
+  String? get errorMessage => switch (errorKind) {
+    null => null,
+    FfmpegBinaryErrorKind.missing => AppConstants.transcodeSkipBinaryMissing,
+    FfmpegBinaryErrorKind.customFfmpegInvalid =>
+      AppConstants.transcodeCustomFfmpegInvalid,
+    FfmpegBinaryErrorKind.customFfprobeInvalid =>
+      AppConstants.transcodeCustomFfprobeInvalid,
+  };
 }
 
 class FfmpegBinaryService {
@@ -97,7 +106,7 @@ class FfmpegBinaryService {
     return AppConstants.bundledLinuxDirectory;
   }
 
-  static String? _normalizePath(String? raw) {
+  static String? normalizeOptionalPath(String? raw) {
     if (raw == null) return null;
     final trimmed = raw.trim();
     return trimmed.isEmpty ? null : trimmed;
@@ -207,7 +216,7 @@ class FfmpegBinaryService {
     Future<Process> Function(String executable, List<String> arguments)?
     startProcess,
   }) async {
-    final normalized = _normalizePath(path);
+    final normalized = normalizeOptionalPath(path);
     if (normalized == null || !_isExistingFile(normalized)) {
       return false;
     }
@@ -387,7 +396,7 @@ class FfmpegBinaryService {
     required String baseName,
     String? customPath,
   }) {
-    final normalized = _normalizePath(customPath);
+    final normalized = normalizeOptionalPath(customPath);
     if (normalized != null) {
       return _isExistingFile(normalized)
           ? FfmpegToolStatus.found(normalized, FfmpegBinarySource.custom)

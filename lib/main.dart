@@ -55,6 +55,8 @@ void main() async {
   final navigationController = NavigationController();
 
   final settings = await configsStore.load();
+  final loadedSchemaVersion =
+      settings?.schemaVersion ?? AppConfigs.currentSchemaVersion;
   if (settings != null) {
     localeController.setLocale(
       settings.locale == null ? null : Locale(settings.locale!),
@@ -115,6 +117,7 @@ void main() async {
 
   AppConfigs currentConfigsSnapshot() {
     return AppConfigs(
+      schemaVersion: loadedSchemaVersion,
       locale: localeController.locale?.languageCode,
       themeMode: themeController.themeMode,
       themeHue: themeController.themeHue,

@@ -15,6 +15,8 @@ import '../services/transcode_command_builder.dart';
 import '../services/transcode_rule_engine.dart';
 import '../services/transcode_task_queue.dart';
 
+part 'transcode_provider_execution.dart';
+
 class TranscodeBatchSummary {
   const TranscodeBatchSummary({
     required this.succeeded,
@@ -215,19 +217,19 @@ class TranscodeProvider extends ChangeNotifier {
   void setFilter(TranscodeItemFilter filter) {
     if (_filter == filter) return;
     _filter = filter;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void setSortCriteria(String criteria) {
     if (_sortCriteria == criteria) return;
     _sortCriteria = criteria;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void setSortAscending(bool ascending) {
     if (_sortAscending == ascending) return;
     _sortAscending = ascending;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void refreshBinaryStatus() {
@@ -247,14 +249,7 @@ class TranscodeProvider extends ChangeNotifier {
           );
     _binaryErrorKind = resolution.errorKind;
     _binaryErrorPath = resolution.errorPath;
-    _binaryError = switch (resolution.errorKind) {
-      null => null,
-      FfmpegBinaryErrorKind.missing => AppConstants.transcodeSkipBinaryMissing,
-      FfmpegBinaryErrorKind.customFfmpegInvalid =>
-        AppConstants.transcodeCustomFfmpegInvalid,
-      FfmpegBinaryErrorKind.customFfprobeInvalid =>
-        AppConstants.transcodeCustomFfprobeInvalid,
-    };
+    _binaryError = resolution.errorMessage;
     _customFfmpegPathNotifier?.value = _customFfmpegPath;
     if (!_isBusy && _items.isNotEmpty) {
       _refreshDecisions(reevaluateCompleted: true);
@@ -263,16 +258,10 @@ class TranscodeProvider extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  static String? _normalizeOptionalPath(String? raw) {
-    if (raw == null) return null;
-    final trimmed = raw.trim();
-    return trimmed.isEmpty ? null : trimmed;
-  }
-
   void setCustomBinaryPaths({String? ffmpegPath, String? ffprobePath}) {
     if (_isBusy || _disposed) return;
-    final nextFfmpeg = _normalizeOptionalPath(ffmpegPath);
-    final nextFfprobe = _normalizeOptionalPath(ffprobePath);
+    final nextFfmpeg = FfmpegBinaryService.normalizeOptionalPath(ffmpegPath);
+    final nextFfprobe = FfmpegBinaryService.normalizeOptionalPath(ffprobePath);
     if (nextFfmpeg == _customFfmpegPath && nextFfprobe == _customFfprobePath) {
       return;
     }
@@ -313,7 +302,9 @@ class TranscodeProvider extends ChangeNotifier {
     String expectedTool,
     void Function(String path) assign,
   ) => _runBinaryPick(() async {
-    final selected = _normalizeOptionalPath(await _pickExecutableFile());
+    final selected = FfmpegBinaryService.normalizeOptionalPath(
+      await _pickExecutableFile(),
+    );
     if (_disposed || selected == null) return CustomBinaryPickResult.cancelled;
     final valid = await _binaryService.validateBinary(
       selected,
@@ -339,7 +330,9 @@ class TranscodeProvider extends ChangeNotifier {
 
   Future<CustomBinaryPickResult> pickAndSetCustomBinaryFolder() =>
       _runBinaryPick(() async {
-        final selectedDir = _normalizeOptionalPath(await _pickDirectory());
+        final selectedDir = FfmpegBinaryService.normalizeOptionalPath(
+          await _pickDirectory(),
+        );
         if (_disposed || selectedDir == null) {
           return CustomBinaryPickResult.cancelled;
         }
@@ -402,7 +395,7 @@ class TranscodeProvider extends ChangeNotifier {
   void setEnableDither(bool value) {
     if (_enableDither == value) return;
     _enableDither = value;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void setOutputMode(TranscodeOutputMode mode) {
@@ -433,7 +426,7 @@ class TranscodeProvider extends ChangeNotifier {
         .toInt();
     if (_concurrency == normalized) return;
     _concurrency = normalized;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   bool trySetConcurrency(String text) {
@@ -451,7 +444,7 @@ class TranscodeProvider extends ChangeNotifier {
     if (_isBusy) return;
     _items.clear();
     _progress = 0.0;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void removeItem(String inputPath) {
@@ -475,7 +468,7 @@ class TranscodeProvider extends ChangeNotifier {
 
     _isBusy = true;
     _progress = 0.0;
-    notifyListeners();
+    _safeNotifyListeners();
 
     try {
       await _ingestPaths(paths, replace: replace);
@@ -506,7 +499,7 @@ class TranscodeProvider extends ChangeNotifier {
       _items.clear();
     }
     _items.addAll(newItems);
-    notifyListeners();
+    _safeNotifyListeners();
 
     var completed = 0;
     for (
@@ -654,222 +647,5 @@ class TranscodeProvider extends ChangeNotifier {
     _coordinator.removeListener(_coordinatorListener);
     _activeQueue?.cancel();
     super.dispose();
-  }
-
-  bool get canCancel => _isBusy && _activeQueue != null && !_cancelRequested;
-  bool get isCancelling => _cancelRequested;
-
-  void cancelTranscode() {
-    if (!canCancel || _disposed) return;
-    _cancelRequested = true;
-    _activeQueue?.cancel();
-    _safeNotifyListeners();
-  }
-
-  Future<TranscodeBatchSummary> startTranscoding() async {
-    if (_isBusy || _disposed) {
-      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
-    }
-
-    refreshBinaryStatus();
-    if (_binaryPaths == null || _probeService == null) {
-      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
-    }
-
-    if (isOutputDirectoryMissing) {
-      _refreshDecisions();
-      return const TranscodeBatchSummary(
-        succeeded: 0,
-        failed: 0,
-        outputDirectoryMissing: true,
-      );
-    }
-
-    final runnable = _items
-        .where((item) => item.canRun)
-        .toList(growable: false);
-    if (runnable.isEmpty) {
-      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
-    }
-
-    TranscodeTaskQueue.resetTranscodeErrorLog();
-
-    final queue = TranscodeTaskQueue(
-      ffmpegExecutablePath: _binaryPaths!.ffmpegPath,
-      probeService: _probeService!,
-      commandBuilder: _commandBuilder,
-      coordinator: _coordinator,
-    );
-    _activeQueue = queue;
-    _cancelRequested = false;
-    _isBusy = true;
-    _progress = 0.0;
-    _safeNotifyListeners();
-    final notifiedReplacements = <TranscodeItem>{};
-    final requestSnapshot = currentRequest;
-    try {
-      final results = await queue.run(
-        items: _items,
-        request: requestSnapshot,
-        onItemUpdated: (item) {
-          _progress = _calculateExecutionProgress(runnable);
-          if (requestSnapshot.outputMode ==
-                  TranscodeOutputMode.replaceOriginal &&
-              item.status == TranscodeItemStatus.success &&
-              item.actualOutputPath != null &&
-              notifiedReplacements.add(item)) {
-            _coordinator.notifyFileReplaced(
-              item.inputPath,
-              item.actualOutputPath!,
-            );
-          }
-          _safeNotifyListeners();
-        },
-      );
-
-      _progress = queue.isCancelled ? 0.0 : 1.0;
-      final succeeded = results.where((result) => result.isSuccess).length;
-      final failed = results
-          .where((result) => result.status == TranscodeItemStatus.error)
-          .length;
-      return TranscodeBatchSummary(
-        succeeded: succeeded,
-        failed: failed,
-        cancelled: queue.isCancelled,
-      );
-    } finally {
-      _activeQueue = null;
-      _cancelRequested = false;
-      _isBusy = false;
-      _safeNotifyListeners();
-    }
-  }
-
-  Future<void> _probeAndDecide(TranscodeItem item) async {
-    try {
-      final probeInfo = await _probeService!.probeFile(item.inputPath);
-      item.probeInfo = probeInfo;
-      _applyDecision(item);
-    } catch (error) {
-      debugPrint('Error probing ${item.inputPath}: $error');
-      item.status = TranscodeItemStatus.error;
-      item.message = '$error';
-    }
-  }
-
-  void _refreshDecisions({bool reevaluateCompleted = false}) {
-    final reservedOutputPaths = _buildReservedOutputPaths(
-      includeCompleted: !reevaluateCompleted,
-    );
-    for (final item in _items) {
-      if (item.probeInfo == null) continue;
-      if (item.status == TranscodeItemStatus.running ||
-          item.status == TranscodeItemStatus.queued) {
-        continue;
-      }
-      if (item.status == TranscodeItemStatus.success) {
-        if (!reevaluateCompleted) continue;
-        final replacedOnDisk =
-            item.actualOutputPath != null &&
-            _pathKey(item.actualOutputPath!) != _pathKey(item.inputPath) &&
-            !_fileExists(item.inputPath);
-        if (replacedOnDisk) continue;
-        item.actualOutputPath = null;
-      }
-      _applyDecision(item, reservedOutputPaths: reservedOutputPaths);
-    }
-    notifyListeners();
-  }
-
-  void _applyDecision(TranscodeItem item, {Set<String>? reservedOutputPaths}) {
-    final probeInfo = item.probeInfo;
-    if (probeInfo == null) return;
-
-    final decision = _ruleEngine.evaluate(
-      probeInfo: probeInfo,
-      request: currentRequest,
-    );
-    item.decision = decision;
-    if (isOutputDirectoryMissing) {
-      item.plannedOutputPath = null;
-      item.tempOutputPath = null;
-      item.progress = 0.0;
-      item.status = TranscodeItemStatus.skipped;
-      item.message = AppConstants.transcodeSkipOutputDirectoryMissing;
-      return;
-    }
-    if (decision.shouldTranscode && _binaryPaths != null) {
-      final plan = _commandBuilder.build(
-        probeInfo: probeInfo,
-        decision: decision,
-        request: currentRequest,
-        reservedOutputPaths: reservedOutputPaths,
-      );
-      item.plannedOutputPath = plan.finalOutputPath;
-      item.tempOutputPath = plan.commandOutputPath;
-      item.status = TranscodeItemStatus.ready;
-      item.message = null;
-      item.progress = 0.0;
-      return;
-    }
-
-    item.plannedOutputPath = null;
-    item.tempOutputPath = null;
-    item.progress = 0.0;
-    item.status = decision.shouldTranscode
-        ? TranscodeItemStatus.ready
-        : TranscodeItemStatus.skipped;
-    item.message = decision.skipReasonKey ?? binaryError;
-  }
-
-  Set<String> _buildReservedOutputPaths({bool includeCompleted = true}) {
-    final reserved = <String>{};
-    for (final item in _items) {
-      if (item.status == TranscodeItemStatus.running ||
-          item.status == TranscodeItemStatus.queued ||
-          (includeCompleted && item.status == TranscodeItemStatus.success)) {
-        final planned = item.plannedOutputPath;
-        final temp = item.tempOutputPath;
-        if (planned != null && planned.isNotEmpty) {
-          reserved.add(TranscodeCommandBuilder.normalizePath(planned));
-        }
-        if (temp != null && temp.isNotEmpty) {
-          reserved.add(TranscodeCommandBuilder.normalizePath(temp));
-        }
-      }
-    }
-    return reserved;
-  }
-
-  void _sortItems(List<TranscodeItem> list) {
-    list.sort((a, b) {
-      final cmp = switch (_sortCriteria) {
-        'format' => (a.probeInfo?.kind.index ?? 99).compareTo(
-          b.probeInfo?.kind.index ?? 99,
-        ),
-        'sampleRate' => (a.probeInfo?.sampleRate ?? 0).compareTo(
-          b.probeInfo?.sampleRate ?? 0,
-        ),
-        'status' => a.status.index.compareTo(b.status.index),
-        _ => a.fileName.compareTo(b.fileName),
-      };
-      return _sortAscending ? cmp : -cmp;
-    });
-  }
-
-  double _calculateExecutionProgress(List<TranscodeItem> runnable) {
-    if (runnable.isEmpty) return 0.0;
-    var total = 0.0;
-    for (final item in runnable) {
-      if (item.status == TranscodeItemStatus.success ||
-          item.status == TranscodeItemStatus.error) {
-        total += 1.0;
-        continue;
-      }
-      if (item.status == TranscodeItemStatus.running) {
-        total += item.progress ?? 0.0;
-      }
-    }
-    return total / runnable.length;
   }
 }
