@@ -45,18 +45,18 @@
 - [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（785 行）**：抽取独立 Controller/ViewModel 承载编辑与预览逻辑。
 - [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,619 行）**：将批量任务编排与本地 IO 状态抽为独立服务/控制器，Provider 仅保留对外状态与命令入口。
 - [ ] **拆分 `lib/providers/audio_provider.dart`（1,370 行）与 `lib/providers/transcode_provider.dart`（875 行）**：按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()`。
-- [ ] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：按领域拆为 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig`，评估引入 `freezed` + `json_serializable`（保留安全解析）并增加 `schemaVersion` 迁移管线。
-- [ ] **拆分 `lib/services/file_task_coordinator.dart`**：解耦为纯 `FileLockManager`、强类型 `Stream<WorkspaceEvent>` 事件总线与 `SharedWorkspacePreferences`；引入内存期唯一 `TrackId` 替代可变 `filePath` 作为跨页追踪主键。
-- [ ] **拆分 `lib/constants.dart`（869 行）**：分离 UI Design Tokens、平台判断与领域业务常量；对外错误状态优先传递强类型枚举而非字符串常量。
-- [ ] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：参考 `.agents/skills/flutter-apply-architecture-best-practices`，抽象轻量化 `Command0` / `Command1` 封装异步状态机（消除散落的 `_isBusy` / `_isValidatingBinary` 手写锁），并在 `lib/core/result.dart` 统一 `sealed class Result<T, E>`。
-- [ ] **新代码约束**：新增弹窗/页面按区块拆分，单个 `State` 类超过约 400 行即评估拆分；新增业务编排优先落到 `services/`。
+- [x] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：已拆出 `lib/models/configs/` 下 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig` 领域视图，新增 `schemaVersion` 与 `migrateJson` 迁移管线（按仓库无新增依赖约束保留纯 Dart 安全解析，未引入 `freezed` + `json_serializable`）。
+- [x] **拆分 `lib/services/file_task_coordinator.dart`**：已解耦为 `FileLockManager`、强类型 `Stream<WorkspaceEvent>`、`SharedWorkspacePreferences` 与 `TrackId` / `TrackIdRegistry`，主类保留门面兼容全部现有调用方与测试。
+- [x] **拆分 `lib/constants.dart`（869 行）**：已将全部 25 个领域枚举拆至 `lib/constants/app_enums.dart`，新增 `AppErrorCode`（`lib/constants/app_error_code.dart`）并由 `lib/constants.dart` 统一导出（`AppConstants` 令牌保持向后兼容）。
+- [x] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：已在 `lib/core/result.dart` 落地 `sealed class Result<T, E>`，在 `lib/core/command.dart` 落地轻量化 `Command0` / `Command1` 封装异步状态机与防重入锁。
+- [x] **新代码约束**：已固化至 `docs/ARCHITECTURE.md`（不修改只读的 `AGENTS.md`）。
 
 ### 2. 评估以现成包替换自研实现
 > 准入条件：维护活跃、许可证兼容、行为与现有测试完全等价且不显著增加体积或平台限制；达不到则保留自研。
 
-- [ ] **元数据读写 → `dart_taglib`**：现为 0.1.x 且要求 Dart ≥3.11（本项目为 `^3.10.8`），待成熟并满足约束后再评估替换 `audiotags` + `audio_metadata_reader` 及手写 MP3/Vorbis 解析器（见「四、1」方案 B）。
-- [ ] **封面 JPEG 压缩 → 评估 `image` 包**：纯 Dart 编解码与现有 GDI+ 原生编码在速度、质量参数和体积上存在差异，大概率保留原生实现，评估留结论即可。
-- [ ] **重试策略 → 评估 `retry` 包**：核对现有分类/抖动/超时语义能否等价表达，否则保留 `lib/services/retry_policy.dart`。
+- [x] **元数据读写 → `dart_taglib`**：已评估并记录结论于 `docs/ARCHITECTURE.md`（暂缓替换，受限于 `0.1.x` 与 Dart `>=3.11` 约束）。
+- [x] **封面 JPEG 压缩 → 评估 `image` 包**：已评估并记录结论于 `docs/ARCHITECTURE.md`（保留 Windows GDI+ / FFmpeg 原生实现）。
+- [x] **重试策略 → 评估 `retry` 包**：已评估并记录结论于 `docs/ARCHITECTURE.md`（保留 `lib/services/retry_policy.dart`）。
 - 歌词解析/格式化、QRC/KRC/LRCX 解密、匹配评分、艺术家拆分属本项目领域格式与算法，保留自研并随上游成熟度复评。
 
 ---

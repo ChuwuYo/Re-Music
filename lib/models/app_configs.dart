@@ -2,8 +2,22 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../constants.dart';
+import 'configs/lyrics_config.dart';
+import 'configs/metadata_config.dart';
+import 'configs/naming_config.dart';
+import 'configs/transcode_config.dart';
+import 'configs/ui_config.dart';
+
+export 'configs/lyrics_config.dart';
+export 'configs/metadata_config.dart';
+export 'configs/naming_config.dart';
+export 'configs/transcode_config.dart';
+export 'configs/ui_config.dart';
 
 class AppConfigs {
+  static const int currentSchemaVersion = 1;
+
+  final int schemaVersion;
   final String? locale;
   final ThemeMode themeMode;
   final int themeHue;
@@ -52,6 +66,7 @@ class AppConfigs {
   final bool lyricSortAscending;
 
   const AppConfigs({
+    this.schemaVersion = currentSchemaVersion,
     this.locale = AppConstants.defaultLocale,
     this.themeMode = AppConstants.defaultThemeMode,
     this.themeHue = AppConstants.defaultThemeHue,
@@ -103,9 +118,81 @@ class AppConfigs {
     this.lyricSortAscending = AppConstants.defaultSortAscending,
   });
 
+  UiConfig get ui => UiConfig(
+    locale: locale,
+    themeMode: themeMode,
+    themeHue: themeHue,
+    fontFamily: fontFamily,
+    sidebarExpanded: sidebarExpanded,
+    singleFileAddMode: singleFileAddMode,
+    directoryAddMode: directoryAddMode,
+  );
+
+  NamingConfig get naming => NamingConfig(
+    sortCriteria: sortCriteria,
+    sortAscending: sortAscending,
+    pattern: pattern,
+    filter: filter,
+    allowedArtistSeparators: allowedArtistSeparators,
+    artistSeparator: artistSeparator,
+    artistSplitDelimiters: artistSplitDelimiters,
+    maxArtistsInFileName: maxArtistsInFileName,
+    artistOverflowSuffix: artistOverflowSuffix,
+  );
+
+  MetadataConfig get metadata => MetadataConfig(
+    coverCompressionQuality: coverCompressionQuality,
+    coverCompressionMaxDimension: coverCompressionMaxDimension,
+    coverSidecarNaming: coverSidecarNaming,
+    coverSaveTarget: coverSaveTarget,
+    metadataEnabledSources: metadataEnabledSources,
+  );
+
+  TranscodeConfig get transcode => TranscodeConfig(
+    outputFormat: transcodeOutputFormat,
+    losslessPreset: transcodeLosslessPreset,
+    mp3BitRateKbps: transcodeMp3BitRateKbps,
+    allowFormatOnlyConversion: allowFormatOnlyConversion,
+    enableDither: enableTranscodeDither,
+    outputMode: transcodeOutputMode,
+    outputDirectory: transcodeOutputDirectory,
+    ffmpegPath: ffmpegPath,
+    ffprobePath: ffprobePath,
+    concurrency: transcodeConcurrency,
+    sortCriteria: transcodeSortCriteria,
+    sortAscending: transcodeSortAscending,
+    filter: transcodeFilter,
+  );
+
+  LyricsConfig get lyrics => LyricsConfig(
+    saveTarget: lyricSaveTarget,
+    sidecarDirectory: lyricSidecarDirectory,
+    outputFormat: lyricOutputFormat,
+    translationLayout: lyricTranslationLayout,
+    trackOrder: lyricTrackOrder,
+    conflictPolicy: lyricConflictPolicy,
+    includeMetadataHeaders: lyricIncludeMetadataHeaders,
+    skipInstrumental: lyricSkipInstrumental,
+    enabledSources: lyricEnabledSources,
+    filter: lyricFilter,
+    sortCriteria: lyricSortCriteria,
+    sortAscending: lyricSortAscending,
+  );
+
+  /// Applies forward schema migrations before parsing persisted JSON.
+  static Map<String, dynamic> migrateJson(Map<String, dynamic> rawJson) {
+    final migrated = Map<String, dynamic>.of(rawJson);
+    final rawVersion = _parseInt(migrated['schemaVersion']) ?? 0;
+    if (rawVersion < 1) {
+      migrated['schemaVersion'] = currentSchemaVersion;
+    }
+    return migrated;
+  }
+
   static AppConfigs defaults() => const AppConfigs();
 
-  static AppConfigs fromJson(Map<String, dynamic> json) {
+  static AppConfigs fromJson(Map<String, dynamic> rawJson) {
+    final json = migrateJson(rawJson);
     final allowedArtistSeparators = _parseAllowedArtistSeparators(
       json['allowedArtistSeparators'],
       legacySeparator: json['artistSeparator'],
@@ -119,6 +206,7 @@ class AppConfigs {
       AppConstants.defaultTranscodeOutputMode,
     );
     return AppConfigs(
+      schemaVersion: currentSchemaVersion,
       locale: _parseNonEmptyString(json['locale']),
       themeMode: _parseEnum(
         json['themeMode'],
@@ -321,6 +409,7 @@ class AppConfigs {
   }
 
   Map<String, dynamic> toJson() => {
+    'schemaVersion': schemaVersion,
     'locale': locale,
     'themeMode': themeMode.name,
     'themeHue': themeHue,
@@ -475,6 +564,7 @@ class AppConfigs {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is AppConfigs &&
+        other.schemaVersion == schemaVersion &&
         other.locale == locale &&
         other.themeMode == themeMode &&
         other.themeHue == themeHue &&
@@ -525,6 +615,7 @@ class AppConfigs {
 
   @override
   int get hashCode => Object.hashAll([
+    schemaVersion,
     locale,
     themeMode,
     themeHue,
