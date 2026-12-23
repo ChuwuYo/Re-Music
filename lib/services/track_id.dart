@@ -17,8 +17,7 @@ class TrackIdRegistry {
   }
 
   /// Looks up the [TrackId] for [path] without allocating a new one.
-  TrackId? lookup(String path) =>
-      _idByKey[FileService.canonicalPathKey(path)];
+  TrackId? lookup(String path) => _idByKey[FileService.canonicalPathKey(path)];
 
   /// Transfers an existing [TrackId] when a file is renamed or replaced.
   TrackId remap(String oldPath, String newPath) {

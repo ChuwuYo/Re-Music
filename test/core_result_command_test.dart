@@ -1,6 +1,6 @@
+import 'package:bragimint/constants.dart';
 import 'package:bragimint/core/command.dart';
 import 'package:bragimint/core/result.dart';
-import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/app_configs.dart';
 import 'package:bragimint/services/file_task_coordinator.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,44 +77,50 @@ void main() {
       expect(registry.lookup('/music/b.flac'), id1);
     });
 
-    test('emits typed WorkspaceEvent stream on rename and metadata change', () async {
-      final coordinator = FileTaskCoordinator();
-      final events = <WorkspaceEvent>[];
-      final sub = coordinator.events.listen(events.add);
+    test(
+      'emits typed WorkspaceEvent stream on rename and metadata change',
+      () async {
+        final coordinator = FileTaskCoordinator();
+        final events = <WorkspaceEvent>[];
+        final sub = coordinator.events.listen(events.add);
 
-      coordinator.notifyFileRenamed('/music/old.flac', '/music/new.flac');
-      coordinator.notifyMetadataChanged(
-        filePath: '/music/new.flac',
-        title: 'Title',
-        artists: const ['Artist'],
-        album: 'Album',
-      );
-      await Future<void>.delayed(Duration.zero);
+        coordinator.notifyFileRenamed('/music/old.flac', '/music/new.flac');
+        coordinator.notifyMetadataChanged(
+          filePath: '/music/new.flac',
+          title: 'Title',
+          artists: const ['Artist'],
+          album: 'Album',
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(events, hasLength(2));
-      expect(events.first, isA<FileRenamedEvent>());
-      expect(events.last, isA<MetadataChangedEvent>());
-      final renamed = events.first as FileRenamedEvent;
-      final meta = events.last as MetadataChangedEvent;
-      expect(meta.trackId, renamed.trackId);
+        expect(events, hasLength(2));
+        expect(events.first, isA<FileRenamedEvent>());
+        expect(events.last, isA<MetadataChangedEvent>());
+        final renamed = events.first as FileRenamedEvent;
+        final meta = events.last as MetadataChangedEvent;
+        expect(meta.trackId, renamed.trackId);
 
-      await sub.cancel();
-      await coordinator.dispose();
-    });
+        await sub.cancel();
+        await coordinator.dispose();
+      },
+    );
   });
 
   group('AppConfigs schema & domain views', () {
-    test('migrateJson upgrades missing schemaVersion and views reflect fields', () {
-      final migrated = AppConfigs.migrateJson(const {'themeHue': 210});
-      expect(migrated['schemaVersion'], AppConfigs.currentSchemaVersion);
+    test(
+      'migrateJson upgrades missing schemaVersion and views reflect fields',
+      () {
+        final migrated = AppConfigs.migrateJson(const {'themeHue': 210});
+        expect(migrated['schemaVersion'], AppConfigs.currentSchemaVersion);
 
-      final configs = AppConfigs.fromJson(const {'themeHue': 210});
-      expect(configs.schemaVersion, AppConfigs.currentSchemaVersion);
-      expect(configs.ui.themeHue, 210);
-      expect(configs.naming.pattern, configs.pattern);
-      expect(configs.metadata.coverSaveTarget, configs.coverSaveTarget);
-      expect(configs.transcode.outputFormat, configs.transcodeOutputFormat);
-      expect(configs.lyrics.outputFormat, configs.lyricOutputFormat);
-    });
+        final configs = AppConfigs.fromJson(const {'themeHue': 210});
+        expect(configs.schemaVersion, AppConfigs.currentSchemaVersion);
+        expect(configs.ui.themeHue, 210);
+        expect(configs.naming.pattern, configs.pattern);
+        expect(configs.metadata.coverSaveTarget, configs.coverSaveTarget);
+        expect(configs.transcode.outputFormat, configs.transcodeOutputFormat);
+        expect(configs.lyrics.outputFormat, configs.lyricOutputFormat);
+      },
+    );
   });
 }
