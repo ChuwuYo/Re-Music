@@ -14,6 +14,7 @@ import '../../services/metadata/metadata_source_registry.dart';
 import '../common/bragimint_snack_bar.dart';
 import '../common/dialog_helpers.dart';
 import '../common/search_split_dialog_shell.dart';
+import 'metadata_search_panes.dart';
 
 /// Single-track online metadata search, preview, and selective-apply dialog.
 ///
@@ -26,8 +27,6 @@ class MetadataSearchDialog extends StatefulWidget {
   @override
   State<MetadataSearchDialog> createState() => _MetadataSearchDialogState();
 }
-
-enum _CoverLoadState { loading, loaded, unavailable, failed }
 
 class _MetadataSearchDialogState extends State<MetadataSearchDialog>
     with DeferredDialogLoadMixin {
@@ -43,7 +42,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
 
   MetadataMatchResult? _selected;
   CoverImageData? _cover;
-  _CoverLoadState _coverState = _CoverLoadState.loading;
+  MetadataCoverLoadState _coverState = MetadataCoverLoadState.loading;
   bool _coverRequested = false;
   bool _isSearching = false;
   bool _isSaving = false;
@@ -86,11 +85,11 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
 
   bool get _effectiveApplyCover =>
       !_userUncheckedCover &&
-      _coverState == _CoverLoadState.loaded &&
+      _coverState == MetadataCoverLoadState.loaded &&
       _cover != null;
 
   bool get _isWaitingForWantedCover =>
-      !_userUncheckedCover && _coverState == _CoverLoadState.loading;
+      !_userUncheckedCover && _coverState == MetadataCoverLoadState.loading;
 
   bool get _canApply =>
       !_isSaving &&
@@ -189,7 +188,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
       _selected = null;
       _cover = null;
       _coverRequested = false;
-      _coverState = _CoverLoadState.loading;
+      _coverState = MetadataCoverLoadState.loading;
       _userToggledCover = false;
       _userUncheckedCover = _hasLocalCover;
       _userUncheckedTitle = false;
@@ -292,7 +291,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
             _selected = null;
             _cover = null;
             _coverRequested = false;
-            _coverState = _CoverLoadState.unavailable;
+            _coverState = MetadataCoverLoadState.unavailable;
           });
         }
       }
@@ -345,7 +344,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
       _selected = match;
       _cover = null;
       _coverRequested = false;
-      _coverState = _CoverLoadState.loading;
+      _coverState = MetadataCoverLoadState.loading;
       _userUncheckedTitle = sameTitle;
       _userUncheckedArtist = sameArtist;
       _userUncheckedAlbum = sameAlbum;
@@ -361,12 +360,12 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
     _coverRequested = true;
     if (!candidate.hasCoverSource) {
       if (mounted && requestSeq == _coverSeq) {
-        setState(() => _coverState = _CoverLoadState.unavailable);
+        setState(() => _coverState = MetadataCoverLoadState.unavailable);
       }
       return;
     }
     if (mounted && requestSeq == _coverSeq) {
-      setState(() => _coverState = _CoverLoadState.loading);
+      setState(() => _coverState = MetadataCoverLoadState.loading);
     }
     final provider = context.read<AudioProvider>();
     try {
@@ -376,14 +375,14 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
         _cover = result.cover;
         _coverState = switch (result.status) {
           CoverFetchStatus.loaded when result.cover != null =>
-            _CoverLoadState.loaded,
-          CoverFetchStatus.notFound => _CoverLoadState.unavailable,
-          _ => _CoverLoadState.failed,
+            MetadataCoverLoadState.loaded,
+          CoverFetchStatus.notFound => MetadataCoverLoadState.unavailable,
+          _ => MetadataCoverLoadState.failed,
         };
       });
     } on Object {
       if (!mounted || requestSeq != _coverSeq) return;
-      setState(() => _coverState = _CoverLoadState.failed);
+      setState(() => _coverState = MetadataCoverLoadState.failed);
     }
   }
 
@@ -391,14 +390,14 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
     final selected = _selected;
     if (_isSaving ||
         selected == null ||
-        _coverState != _CoverLoadState.failed) {
+        _coverState != MetadataCoverLoadState.failed) {
       return;
     }
     final requestSeq = ++_coverSeq;
     _coverRequested = false;
     setState(() {
       _cover = null;
-      _coverState = _CoverLoadState.loading;
+      _coverState = MetadataCoverLoadState.loading;
     });
     await _loadCover(selected.candidate, requestSeq);
   }
@@ -499,13 +498,14 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final candidates = _visibleCandidates;
     final failedEnabledCount = _enabledSources
         .where(_failedSources.contains)
         .length;
     final allEnabledFailed =
         _enabledSources.isNotEmpty &&
         _enabledSources.every(_failedSources.contains) &&
-        _visibleCandidates.isEmpty;
+        candidates.isEmpty;
 
     return PopScope(
       canPop: !_isSaving,
@@ -543,16 +543,11 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
               ),
             ),
             const SizedBox(height: AppConstants.spacingExtraSmall),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final descriptor in MetadataSourceRegistry.descriptors)
-                    _buildSourceChip(descriptor, l10n),
-                ],
-              ),
+            MetadataSearchSourceChips(
+              enabledSources: _enabledSources,
+              loadingSources: _loadingSources,
+              isDisabled: _isSaving || _isSearching,
+              onToggleSource: _toggleSource,
             ),
             if (failedEnabledCount > 0 && !_isSearching && !allEnabledFailed)
               Padding(
@@ -569,8 +564,41 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
               ),
           ],
         ),
-        resultsPane: _buildResultsPane(context),
-        previewPane: _buildPreviewPane(context),
+        resultsPane: MetadataSearchResultsPane(
+          candidates: candidates,
+          selected: _selected,
+          isAnyLoading: _isSearching || _loadingSources.isNotEmpty,
+          allFailed: allEnabledFailed,
+          isSaving: _isSaving,
+          onSelect: (match) => _selectCandidate(match, isManual: true),
+        ),
+        previewPane: MetadataSearchPreviewPane(
+          file: widget.file,
+          selected: _selected,
+          cover: _cover,
+          coverState: _coverState,
+          coverSaveTarget: _coverSaveTarget,
+          isSaving: _isSaving,
+          userUncheckedCover: _userUncheckedCover,
+          effectiveApplyTitle: _effectiveApplyTitle,
+          effectiveApplyArtist: _effectiveApplyArtist,
+          effectiveApplyAlbum: _effectiveApplyAlbum,
+          onRetryCover: _retryCover,
+          onToggleCover: (value) => setState(() {
+            _userToggledCover = true;
+            _userUncheckedCover = value == false;
+          }),
+          onCoverSaveTargetChanged: (target) {
+            setState(() => _coverSaveTarget = target);
+            context.read<AudioProvider>().setCoverSaveTarget(target);
+          },
+          onToggleTitle: (checked) =>
+              setState(() => _userUncheckedTitle = !checked),
+          onToggleArtist: (checked) =>
+              setState(() => _userUncheckedArtist = !checked),
+          onToggleAlbum: (checked) =>
+              setState(() => _userUncheckedAlbum = !checked),
+        ),
         footer: Align(
           alignment: Alignment.centerRight,
           child: Wrap(
@@ -589,385 +617,6 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog>
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSourceChip(
-    MetadataSourceDescriptor descriptor,
-    AppLocalizations l10n,
-  ) {
-    final isSelected = _enabledSources.contains(descriptor.id);
-    final isLastSource = isSelected && _enabledSources.length == 1;
-    final isChipLoading = _loadingSources.contains(descriptor.id);
-    final isDisabled = _isSaving || _isSearching || isChipLoading;
-    final chip = FilterChip(
-      avatar: isChipLoading
-          ? const SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(strokeWidth: 1.5),
-            )
-          : null,
-      label: Text(descriptor.labelBuilder(l10n)),
-      selected: isSelected,
-      onSelected: isDisabled ? null : (_) => _toggleSource(descriptor.id),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    );
-    if (!isLastSource) return chip;
-    return Tooltip(message: l10n.metadataSearchSourceKeepOne, child: chip);
-  }
-
-  Widget _buildResultsPane(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final candidates = _visibleCandidates;
-    final isAnyLoading = _isSearching || _loadingSources.isNotEmpty;
-    final allFailed =
-        _enabledSources.isNotEmpty &&
-        _enabledSources.every(_failedSources.contains) &&
-        candidates.isEmpty;
-    return isAnyLoading && candidates.isEmpty
-        ? const Center(child: CircularProgressIndicator())
-        : candidates.isEmpty
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppConstants.spacingMedium),
-              child: Text(
-                allFailed && !isAnyLoading
-                    ? AppLocalizations.of(context)!.metadataSearchAllFailed
-                    : AppLocalizations.of(context)!.metadataSearchEmpty,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          )
-        : ListView.separated(
-            itemCount: candidates.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, index) {
-              final match = candidates[index];
-              final candidate = match.candidate;
-              final isSelected = _selected == match;
-              final l10n = AppLocalizations.of(context)!;
-              final provider = context.read<AudioProvider>();
-              final durationMs = candidate.durationMs ?? 0;
-              final duration = durationMs > 0
-                  ? '${(durationMs ~/ 60000).toString().padLeft(2, '0')}:${((durationMs % 60000) ~/ 1000).toString().padLeft(2, '0')}'
-                  : null;
-              return ListTile(
-                dense: true,
-                selected: isSelected,
-                selectedColor: scheme.primary,
-                title: Text(
-                  candidate.title,
-                  style: isSelected
-                      ? const TextStyle(fontWeight: FontWeight.w600)
-                      : null,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  [
-                    provider.formatCandidateTrackArtist(candidate.artists),
-                    if (candidate.album.trim().isNotEmpty) candidate.album,
-                    MetadataSourceRegistry.labelOf(candidate.sourceId, l10n),
-                    ?duration,
-                    '${(match.score * 100).round()}%',
-                  ].where((part) => part.isNotEmpty).join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: _isSaving
-                    ? null
-                    : () => _selectCandidate(match, isManual: true),
-              );
-            },
-          );
-  }
-
-  Widget _buildPreviewPane(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return _selected == null
-        ? Center(
-            child: Text(
-              AppLocalizations.of(context)!.metadataSearchPreviewPlaceholder,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          )
-        : SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildCoverCard(context),
-                const SizedBox(height: AppConstants.spacingMedium),
-                _buildFieldDiff(context),
-                const SizedBox(height: AppConstants.spacingSmall),
-                Text(
-                  AppLocalizations.of(context)!.metadataSearchPreservedNote,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          );
-  }
-
-  Widget _buildCoverCard(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final cover = _cover;
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(AppConstants.borderRadiusMedium),
-      child: Padding(
-        padding: const EdgeInsets.all(AppConstants.spacingSmall),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(
-                AppConstants.borderRadiusMedium,
-              ),
-              child: Container(
-                width: 96,
-                height: 96,
-                color: scheme.surfaceContainerHighest,
-                child: cover != null
-                    ? Image.memory(
-                        cover.bytes,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => _coverPlaceholder(context),
-                      )
-                    : _coverState == _CoverLoadState.loading
-                    ? const Center(
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : _coverPlaceholder(context),
-              ),
-            ),
-            const SizedBox(width: AppConstants.spacingSmall),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_coverState == _CoverLoadState.loading)
-                    Text(l10n.metadataSearchCoverLoading)
-                  else if (cover != null)
-                    Text(
-                      '${cover.formatLabel} · ${cover.dimensionsLabel ?? l10n.coverDimensionsUnknown} · ${CoverImageService.formatByteSize(cover.sizeBytes)}',
-                      style: theme.textTheme.bodySmall,
-                    )
-                  else ...[
-                    Text(
-                      _coverState == _CoverLoadState.failed
-                          ? l10n.metadataSearchCoverLoadFailed
-                          : l10n.metadataSearchCoverUnavailable,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (_coverState == _CoverLoadState.failed)
-                      TextButton(
-                        onPressed: _isSaving ? null : _retryCover,
-                        child: Text(l10n.metadataSearchCoverRetry),
-                      ),
-                  ],
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    dense: true,
-                    value:
-                        (_coverState == _CoverLoadState.loading ||
-                            cover != null) &&
-                        !_userUncheckedCover,
-                    onChanged:
-                        (cover == null &&
-                                _coverState != _CoverLoadState.loading) ||
-                            _isSaving
-                        ? null
-                        : (value) => setState(() {
-                            _userToggledCover = true;
-                            _userUncheckedCover = value == false;
-                          }),
-                    title: Text(l10n.metadataSearchApplyCover),
-                  ),
-                  if ((_coverState == _CoverLoadState.loading ||
-                          cover != null) &&
-                      !_userUncheckedCover) ...[
-                    const SizedBox(height: AppConstants.spacingExtraSmall),
-                    Wrap(
-                      spacing: AppConstants.spacingExtraSmall,
-                      runSpacing: AppConstants.spacingExtraSmall,
-                      children: [
-                        for (final target in CoverSaveTarget.values)
-                          ChoiceChip(
-                            label: Text(_coverSaveTargetLabel(target, l10n)),
-                            selected: _coverSaveTarget == target,
-                            onSelected: _isSaving
-                                ? null
-                                : (_) {
-                                    setState(() => _coverSaveTarget = target);
-                                    context
-                                        .read<AudioProvider>()
-                                        .setCoverSaveTarget(target);
-                                  },
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                          ),
-                      ],
-                    ),
-                    if (_coverSaveTarget != CoverSaveTarget.embedded)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          top: AppConstants.spacingTiny,
-                        ),
-                        child: Text(
-                          l10n.coverSidecarEmptySubtitle(
-                            context
-                                .read<AudioProvider>()
-                                .previewSidecarCoverTarget(
-                                  widget.file,
-                                  cover: cover,
-                                )
-                                .fileName,
-                          ),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _coverSaveTargetLabel(CoverSaveTarget target, AppLocalizations l10n) {
-    return switch (target) {
-      CoverSaveTarget.embedded => l10n.coverSaveTargetEmbedded,
-      CoverSaveTarget.sidecar => l10n.coverSaveTargetSidecar,
-      CoverSaveTarget.both => l10n.coverSaveTargetBoth,
-    };
-  }
-
-  Widget _coverPlaceholder(BuildContext context) {
-    return Icon(
-      _coverState == _CoverLoadState.failed
-          ? Icons.broken_image_outlined
-          : Icons.music_note_outlined,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
-  }
-
-  Widget _buildFieldDiff(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final provider = context.read<AudioProvider>();
-    final candidate = _selected!.candidate;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          l10n.metadataSearchFieldsTitle,
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: AppConstants.spacingSmall),
-        _buildFieldRow(
-          context,
-          label: l10n.metadataTitle,
-          currentValue: widget.file.title,
-          candidateValue: candidate.title,
-          value: _effectiveApplyTitle,
-          onChanged: (checked) =>
-              setState(() => _userUncheckedTitle = !checked),
-        ),
-        _buildFieldRow(
-          context,
-          label: l10n.metadataTrackArtist,
-          currentValue: provider.formatCandidateTrackArtist(
-            widget.file.trackArtistParts,
-          ),
-          candidateValue: provider.formatCandidateTrackArtist(
-            candidate.artists,
-          ),
-          value: _effectiveApplyArtist,
-          onChanged: (checked) =>
-              setState(() => _userUncheckedArtist = !checked),
-        ),
-        _buildFieldRow(
-          context,
-          label: l10n.metadataAlbum,
-          currentValue: widget.file.album,
-          candidateValue: candidate.album,
-          value: _effectiveApplyAlbum,
-          onChanged: (checked) =>
-              setState(() => _userUncheckedAlbum = !checked),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFieldRow(
-    BuildContext context, {
-    required String label,
-    required String currentValue,
-    required String candidateValue,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final hasCandidate = candidateValue.trim().isNotEmpty;
-    return InkWell(
-      onTap: hasCandidate && !_isSaving ? () => onChanged(!value) : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Checkbox(
-              value: hasCandidate && value,
-              onChanged: hasCandidate && !_isSaving
-                  ? (checked) => onChanged(checked ?? false)
-                  : null,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            const SizedBox(width: AppConstants.spacingSmall),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: Theme.of(context).textTheme.bodySmall),
-                  Text(
-                    '${currentValue.trim().isEmpty ? l10n.metadataSearchFieldEmpty : currentValue} → ${hasCandidate ? candidateValue : l10n.metadataSearchFieldEmpty}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );
