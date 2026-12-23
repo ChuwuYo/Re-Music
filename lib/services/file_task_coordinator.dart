@@ -1,9 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-
 import '../constants.dart';
-import 'file_service.dart';
+import 'file_lock_manager.dart';
+import 'shared_workspace_preferences.dart';
+import 'track_id.dart';
+import 'workspace_event.dart';
+
+export 'file_lock_manager.dart';
+export 'shared_workspace_preferences.dart';
+export 'track_id.dart';
+export 'workspace_event.dart';
 
 /// Listener interface for cross-workbench file and metadata mutations.
 class FileTaskListener {
@@ -31,24 +37,41 @@ class FileTaskListener {
   final void Function(List<String> delimiters)? onArtistSplitDelimitersChanged;
 }
 
-/// Coordinates per-file write serialization and cross-provider state sync
-/// across [AudioProvider], [LyricsProvider], and [TranscodeProvider].
+/// Coordinates per-file write serialization, stable [TrackId] tracking, shared
+/// workspace preferences, and cross-provider state sync across workbenches.
 class FileTaskCoordinator {
-  final Map<String, Future<void>> _tailByKey = {};
-  final Map<String, int> _activeCountByKey = {};
+  FileTaskCoordinator({
+    FileLockManager? lockManager,
+    SharedWorkspacePreferences? preferences,
+    TrackIdRegistry? trackIds,
+  }) : lockManager = lockManager ?? FileLockManager(),
+       preferences = preferences ?? SharedWorkspacePreferences(),
+       trackIds = trackIds ?? TrackIdRegistry();
+
+  final FileLockManager lockManager;
+  final SharedWorkspacePreferences preferences;
+  final TrackIdRegistry trackIds;
+
   final List<FileTaskListener> _listeners = [];
+  final StreamController<WorkspaceEvent> _eventController =
+      StreamController<WorkspaceEvent>.broadcast();
 
-  FileAddMode singleFileAddMode = AppConstants.defaultSingleFileAddMode;
-  FileAddMode directoryAddMode = AppConstants.defaultDirectoryAddMode;
-  List<String> _artistSplitDelimiters = List<String>.from(
-    AppConstants.defaultArtistSplitDelimiters,
-  );
+  /// Broadcast stream of strongly-typed [WorkspaceEvent] mutations.
+  Stream<WorkspaceEvent> get events => _eventController.stream;
 
-  List<String> get artistSplitDelimiters =>
-      List<String>.unmodifiable(_artistSplitDelimiters);
+  FileAddMode get singleFileAddMode => preferences.singleFileAddMode;
+  set singleFileAddMode(FileAddMode value) =>
+      preferences.singleFileAddMode = value;
 
-  bool isFileLocked(String path) =>
-      (_activeCountByKey[FileService.canonicalPathKey(path)] ?? 0) > 0;
+  FileAddMode get directoryAddMode => preferences.directoryAddMode;
+  set directoryAddMode(FileAddMode value) =>
+      preferences.directoryAddMode = value;
+
+  List<String> get artistSplitDelimiters => preferences.artistSplitDelimiters;
+
+  TrackId resolveTrackId(String path) => trackIds.resolve(path);
+
+  bool isFileLocked(String path) => lockManager.isFileLocked(path);
 
   void addListener(FileTaskListener listener) {
     if (!_listeners.contains(listener)) {
@@ -61,7 +84,7 @@ class FileTaskCoordinator {
   }
 
   Future<T> withFileLock<T>(String path, Future<T> Function() action) {
-    return withFileLocks([path], action);
+    return lockManager.withFileLock(path, action);
   }
 
   /// Acquires per-file async locks in sorted canonical-key order to prevent
@@ -70,71 +93,33 @@ class FileTaskCoordinator {
     Iterable<String> paths,
     Future<T> Function() action,
   ) {
-    final keys =
-        paths
-            .where((path) => path.trim().isNotEmpty)
-            .map(FileService.canonicalPathKey)
-            .toSet()
-            .toList()
-          ..sort();
-    if (keys.isEmpty) {
-      return action();
-    }
-    return _acquireKeys(keys, 0, action);
-  }
-
-  Future<T> _acquireKeys<T>(
-    List<String> keys,
-    int index,
-    Future<T> Function() action,
-  ) async {
-    if (index >= keys.length) {
-      return await action();
-    }
-    final key = keys[index];
-    final previous = _tailByKey[key];
-    final gate = Completer<void>();
-    _tailByKey[key] = gate.future;
-    _activeCountByKey[key] = (_activeCountByKey[key] ?? 0) + 1;
-
-    try {
-      if (previous != null) {
-        await previous;
-      }
-      return await _acquireKeys(keys, index + 1, action);
-    } finally {
-      if (!gate.isCompleted) {
-        gate.complete();
-      }
-      final nextCount = (_activeCountByKey[key] ?? 1) - 1;
-      if (nextCount <= 0) {
-        _activeCountByKey.remove(key);
-        if (identical(_tailByKey[key], gate.future)) {
-          _tailByKey.remove(key);
-        }
-      } else {
-        _activeCountByKey[key] = nextCount;
-      }
-    }
+    return lockManager.withFileLocks(paths, action);
   }
 
   void updateArtistSplitDelimiters(Iterable<String> delimiters) {
-    final sanitized = AppConstants.sanitizeArtistSplitDelimiters(delimiters);
-    if (listEquals(_artistSplitDelimiters, sanitized)) return;
-    _artistSplitDelimiters = sanitized;
-    final snapshot = List<String>.unmodifiable(_artistSplitDelimiters);
+    final snapshot = preferences.updateArtistSplitDelimiters(delimiters);
+    if (snapshot == null) return;
+    _emit(ArtistSplitDelimitersChangedEvent(delimiters: snapshot));
     for (final listener in List<FileTaskListener>.of(_listeners)) {
       listener.onArtistSplitDelimitersChanged?.call(snapshot);
     }
   }
 
   void notifyFileRenamed(String oldPath, String newPath) {
+    final trackId = trackIds.remap(oldPath, newPath);
+    _emit(
+      FileRenamedEvent(oldPath: oldPath, newPath: newPath, trackId: trackId),
+    );
     for (final listener in List<FileTaskListener>.of(_listeners)) {
       listener.onFileRenamed?.call(oldPath, newPath);
     }
   }
 
   void notifyFileReplaced(String oldPath, String newPath) {
+    final trackId = trackIds.remap(oldPath, newPath);
+    _emit(
+      FileReplacedEvent(oldPath: oldPath, newPath: newPath, trackId: trackId),
+    );
     for (final listener in List<FileTaskListener>.of(_listeners)) {
       listener.onFileReplaced?.call(oldPath, newPath);
     }
@@ -148,6 +133,18 @@ class FileTaskCoordinator {
     required String album,
     String? embeddedLyrics,
   }) {
+    final trackId = trackIds.resolve(filePath);
+    _emit(
+      MetadataChangedEvent(
+        filePath: filePath,
+        title: title,
+        artists: artists,
+        rawArtists: rawArtists,
+        album: album,
+        embeddedLyrics: embeddedLyrics,
+        trackId: trackId,
+      ),
+    );
     for (final listener in List<FileTaskListener>.of(_listeners)) {
       listener.onMetadataChanged?.call(
         filePath: filePath,
@@ -161,11 +158,30 @@ class FileTaskCoordinator {
   }
 
   void notifyLyricsChanged({required String filePath, String? embeddedLyrics}) {
+    final trackId = trackIds.resolve(filePath);
+    _emit(
+      LyricsChangedEvent(
+        filePath: filePath,
+        embeddedLyrics: embeddedLyrics,
+        trackId: trackId,
+      ),
+    );
     for (final listener in List<FileTaskListener>.of(_listeners)) {
       listener.onLyricsChanged?.call(
         filePath: filePath,
         embeddedLyrics: embeddedLyrics,
       );
     }
+  }
+
+  void _emit(WorkspaceEvent event) {
+    if (!_eventController.isClosed) {
+      _eventController.add(event);
+    }
+  }
+
+  Future<void> dispose() {
+    _listeners.clear();
+    return _eventController.close();
   }
 }
