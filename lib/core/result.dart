@@ -37,7 +37,7 @@ final class Ok<T, E> extends Result<T, E> {
       identical(this, other) || (other is Ok<T, E> && other.value == value);
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => Object.hash(Ok, value);
 
   @override
   String toString() => 'Ok($value)';
@@ -53,7 +53,7 @@ final class Err<T, E> extends Result<T, E> {
       identical(this, other) || (other is Err<T, E> && other.error == error);
 
   @override
-  int get hashCode => error.hashCode;
+  int get hashCode => Object.hash(Err, error);
 
   @override
   String toString() => 'Err($error)';

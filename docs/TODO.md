@@ -18,7 +18,7 @@
 - [x] **抽取共享受限 HTTPS 重定向抓取辅助**：统一 `lib/services/lyrics/lyrics_source.dart`（`fetchTrustedText`）、`lib/services/lyrics/amll_ttml_db_source.dart`（`_fetchIndexBytes`）与 `lib/services/metadata/metadata_repository.dart`（`_downloadAndDecodeCoverOnce`）至 `HttpSourceSupport.fetchBoundedHttps`，严格保留 SSRF、DNS-rebinding、`userInfo` 与端口校验。
 - [x] **统一 `LyricSourceHttpException` 与 `MetadataSourceHttpException`**：合并为 `SourceHttpException` 并同步更新 `RetryPolicy` / 仓储层异常分类。
 
-### 3. 其余 `lib/` 重复逻辑收口（已完成 — PR #16–#18，`lib/` 净减 180 行）
+### 3. 其余 `lib/` 重复逻辑收口（已完成 — PR #16–#18，`lib/` 净减 173 行）
 - [x] **`lib/services/cover_image_service.dart`**：合并 3 处 `switch (mimeType)` getter、重复的 WebP→JPEG 转换块、路径规范化、临时目录清理与 GDI+ 分配空指针检查（刻意跳过 GDI+ `lookupFunction` / `heapAllocZero` 抽象：Dart FFI 要求 `lookupFunction` 使用编译期常量泛型参数，额外包装收益极低）。
 - [x] **`lib/providers/lyrics_provider.dart`**：抽取 `startBatchFetch()` 与 `batchTransferLyrics()` 共用的 `_runBatchTask` runner、`_markSkipped` / `_recordItemError` / `_recordTransferSaved` / `_outputFormatFor` 辅助。
 - [x] **`lib/services/lyrics/lyric_parser.dart` 与 `lib/services/lyrics/kuwo_lrcx_decryptor.dart`**：合并 TTML span 事件扫描（`_collectTtmlSpanEvents`）、缓存 `_parseTtmlTime` 结果；复用 `LyricParser.normalizeText` / `parseLrcTimestamp` 与 `dart:math` `max`（保留 Kuwo 独有的 `ml`/`kuwo` `_metadataTag` 与行首锚定正则）。
@@ -45,10 +45,10 @@
 - [ ] **拆分 `lib/widgets/lyrics/lyrics_editor_dialog.dart`（785 行）**：抽取独立 Controller/ViewModel 承载编辑与预览逻辑。
 - [ ] **拆分 `lib/providers/lyrics_provider.dart`（1,619 行）**：将批量任务编排与本地 IO 状态抽为独立服务/控制器，Provider 仅保留对外状态与命令入口。
 - [ ] **拆分 `lib/providers/audio_provider.dart`（1,370 行）与 `lib/providers/transcode_provider.dart`（875 行）**：按 Preferences Store + 纯任务编排 UseCase + 薄 ViewModel 拆层；用内部 `_writeMetadataUnlocked()` + 重入计数替代 `Zone` 可重入标志；统一使用 `_safeNotifyListeners()` 与 `_finishBusy()`。
-- [x] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：已拆出 `lib/models/configs/` 下 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig` 领域视图，新增 `schemaVersion` 与 `migrateJson` 迁移管线（按仓库无新增依赖约束保留纯 Dart 安全解析，未引入 `freezed` + `json_serializable`）。
+- [x] **拆分单体配置模型 `lib/models/app_configs.dart`（575 行）**：已拆出 `lib/models/configs/` 下 `NamingConfig`、`MetadataConfig`、`TranscodeConfig`、`LyricsConfig`、`UiConfig` 领域视图并由 `AppConfigs` 的 `==` / `hashCode` 直接复用，同时新增 `schemaVersion` 与 `migrateJson` 迁移管线（保留扁平字段与纯 Dart 安全解析以兼容现有调用方，零新增依赖，未引入 `freezed` + `json_serializable`）。
 - [x] **拆分 `lib/services/file_task_coordinator.dart`**：已解耦为 `FileLockManager`、强类型 `Stream<WorkspaceEvent>`、`SharedWorkspacePreferences` 与 `TrackId` / `TrackIdRegistry`，主类保留门面兼容全部现有调用方与测试。
-- [x] **拆分 `lib/constants.dart`（869 行）**：已将全部 25 个领域枚举拆至 `lib/constants/app_enums.dart`，新增 `AppErrorCode`（`lib/constants/app_error_code.dart`）并由 `lib/constants.dart` 统一导出（`AppConstants` 令牌保持向后兼容）。
-- [x] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：已在 `lib/core/result.dart` 落地 `sealed class Result<T, E>`，在 `lib/core/command.dart` 落地轻量化 `Command0` / `Command1` 封装异步状态机与防重入锁。
+- [x] **拆分 `lib/constants.dart`（869 行）**：已将全部 25 个领域枚举拆至 `lib/constants/app_enums.dart`，新增 `AppErrorCode`（`lib/constants/app_error_code.dart`）并由 `lib/constants.dart` 统一导入导出（`AppConstants` 令牌保持向后兼容，UI Design Tokens 后续按需再拆）。
+- [x] **对齐 Flutter 官方架构模式（`Command` + `Result`）**：已在 `lib/core/result.dart` 落地 `sealed class Result<T, E>`，在 `lib/core/command.dart` 落地轻量化 `Command0` / `Command1` 封装异步状态机与防重入锁（生产调用方随后续 Provider 拆层迁移接入）。
 - [x] **新代码约束**：已固化至 `docs/ARCHITECTURE.md`（不修改只读的 `AGENTS.md`）。
 
 ### 2. 评估以现成包替换自研实现

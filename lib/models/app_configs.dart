@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../constants.dart';
@@ -183,7 +182,7 @@ class AppConfigs {
   static Map<String, dynamic> migrateJson(Map<String, dynamic> rawJson) {
     final migrated = Map<String, dynamic>.of(rawJson);
     final rawVersion = _parseInt(migrated['schemaVersion']) ?? 0;
-    if (rawVersion < 1) {
+    if (rawVersion < currentSchemaVersion) {
       migrated['schemaVersion'] = currentSchemaVersion;
     }
     return migrated;
@@ -565,102 +564,14 @@ class AppConfigs {
     if (identical(this, other)) return true;
     return other is AppConfigs &&
         other.schemaVersion == schemaVersion &&
-        other.locale == locale &&
-        other.themeMode == themeMode &&
-        other.themeHue == themeHue &&
-        other.fontFamily == fontFamily &&
-        other.sortCriteria == sortCriteria &&
-        other.sortAscending == sortAscending &&
-        other.pattern == pattern &&
-        other.filter == filter &&
-        listEquals(other.allowedArtistSeparators, allowedArtistSeparators) &&
-        other.artistSeparator == artistSeparator &&
-        listEquals(other.artistSplitDelimiters, artistSplitDelimiters) &&
-        other.maxArtistsInFileName == maxArtistsInFileName &&
-        other.artistOverflowSuffix == artistOverflowSuffix &&
-        other.coverCompressionQuality == coverCompressionQuality &&
-        other.coverCompressionMaxDimension == coverCompressionMaxDimension &&
-        other.coverSidecarNaming == coverSidecarNaming &&
-        other.coverSaveTarget == coverSaveTarget &&
-        listEquals(other.metadataEnabledSources, metadataEnabledSources) &&
-        other.singleFileAddMode == singleFileAddMode &&
-        other.directoryAddMode == directoryAddMode &&
-        other.sidebarExpanded == sidebarExpanded &&
-        other.transcodeOutputFormat == transcodeOutputFormat &&
-        other.transcodeLosslessPreset == transcodeLosslessPreset &&
-        other.transcodeMp3BitRateKbps == transcodeMp3BitRateKbps &&
-        other.allowFormatOnlyConversion == allowFormatOnlyConversion &&
-        other.enableTranscodeDither == enableTranscodeDither &&
-        other.transcodeOutputMode == transcodeOutputMode &&
-        other.transcodeOutputDirectory == transcodeOutputDirectory &&
-        other.ffmpegPath == ffmpegPath &&
-        other.ffprobePath == ffprobePath &&
-        other.transcodeConcurrency == transcodeConcurrency &&
-        other.transcodeSortCriteria == transcodeSortCriteria &&
-        other.transcodeSortAscending == transcodeSortAscending &&
-        other.transcodeFilter == transcodeFilter &&
-        other.lyricSaveTarget == lyricSaveTarget &&
-        other.lyricSidecarDirectory == lyricSidecarDirectory &&
-        other.lyricOutputFormat == lyricOutputFormat &&
-        other.lyricTranslationLayout == lyricTranslationLayout &&
-        listEquals(other.lyricTrackOrder, lyricTrackOrder) &&
-        other.lyricConflictPolicy == lyricConflictPolicy &&
-        other.lyricIncludeMetadataHeaders == lyricIncludeMetadataHeaders &&
-        other.lyricSkipInstrumental == lyricSkipInstrumental &&
-        listEquals(other.lyricEnabledSources, lyricEnabledSources) &&
-        other.lyricFilter == lyricFilter &&
-        other.lyricSortCriteria == lyricSortCriteria &&
-        other.lyricSortAscending == lyricSortAscending;
+        other.ui == ui &&
+        other.naming == naming &&
+        other.metadata == metadata &&
+        other.transcode == transcode &&
+        other.lyrics == lyrics;
   }
 
   @override
-  int get hashCode => Object.hashAll([
-    schemaVersion,
-    locale,
-    themeMode,
-    themeHue,
-    fontFamily,
-    sortCriteria,
-    sortAscending,
-    pattern,
-    filter,
-    Object.hashAll(allowedArtistSeparators),
-    artistSeparator,
-    Object.hashAll(artistSplitDelimiters),
-    maxArtistsInFileName,
-    artistOverflowSuffix,
-    coverCompressionQuality,
-    coverCompressionMaxDimension,
-    coverSidecarNaming,
-    coverSaveTarget,
-    Object.hashAll(metadataEnabledSources),
-    singleFileAddMode,
-    directoryAddMode,
-    sidebarExpanded,
-    transcodeOutputFormat,
-    transcodeLosslessPreset,
-    transcodeMp3BitRateKbps,
-    allowFormatOnlyConversion,
-    enableTranscodeDither,
-    transcodeOutputMode,
-    transcodeOutputDirectory,
-    ffmpegPath,
-    ffprobePath,
-    transcodeConcurrency,
-    transcodeSortCriteria,
-    transcodeSortAscending,
-    transcodeFilter,
-    lyricSaveTarget,
-    lyricSidecarDirectory,
-    lyricOutputFormat,
-    lyricTranslationLayout,
-    Object.hashAll(lyricTrackOrder),
-    lyricConflictPolicy,
-    lyricIncludeMetadataHeaders,
-    lyricSkipInstrumental,
-    Object.hashAll(lyricEnabledSources),
-    lyricFilter,
-    lyricSortCriteria,
-    lyricSortAscending,
-  ]);
+  int get hashCode =>
+      Object.hash(schemaVersion, ui, naming, metadata, transcode, lyrics);
 }

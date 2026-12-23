@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/core/command.dart';
 import 'package:bragimint/core/result.dart';
@@ -62,6 +64,28 @@ void main() {
       expect(command.result?.valueOrNull, 'hello world');
       command.dispose();
     });
+
+    test(
+      'Command0 guards re-entrancy and ignores completion after dispose',
+      () async {
+        var runs = 0;
+        final gate = Completer<Result<int, AppErrorCode>>();
+        final command = Command0<int, AppErrorCode>(() {
+          runs++;
+          return gate.future;
+        });
+
+        final first = command.execute();
+        final second = command.execute();
+        expect(runs, 1);
+        expect(command.running, isTrue);
+
+        command.dispose();
+        gate.complete(const Ok(1));
+        await Future.wait([first, second]);
+        expect(command.result, isNull);
+      },
+    );
   });
 
   group('FileTaskCoordinator modular components', () {
@@ -83,14 +107,16 @@ void main() {
         final coordinator = FileTaskCoordinator();
         final events = <WorkspaceEvent>[];
         final sub = coordinator.events.listen(events.add);
+        final artists = ['Artist'];
 
         coordinator.notifyFileRenamed('/music/old.flac', '/music/new.flac');
         coordinator.notifyMetadataChanged(
           filePath: '/music/new.flac',
           title: 'Title',
-          artists: const ['Artist'],
+          artists: artists,
           album: 'Album',
         );
+        artists.add('Mutated');
         await Future<void>.delayed(Duration.zero);
 
         expect(events, hasLength(2));
@@ -99,6 +125,7 @@ void main() {
         final renamed = events.first as FileRenamedEvent;
         final meta = events.last as MetadataChangedEvent;
         expect(meta.trackId, renamed.trackId);
+        expect(meta.artists, const ['Artist']);
 
         await sub.cancel();
         await coordinator.dispose();
@@ -108,18 +135,46 @@ void main() {
 
   group('AppConfigs schema & domain views', () {
     test(
-      'migrateJson upgrades missing schemaVersion and views reflect fields',
+      'migrateJson upgrades missing schemaVersion without mutating input',
       () {
-        final migrated = AppConfigs.migrateJson(const {'themeHue': 210});
+        final input = <String, dynamic>{'themeHue': 210};
+        final migrated = AppConfigs.migrateJson(input);
+        expect(input.containsKey('schemaVersion'), isFalse);
         expect(migrated['schemaVersion'], AppConfigs.currentSchemaVersion);
+        expect(
+          AppConfigs.migrateJson({'schemaVersion': -1})['schemaVersion'],
+          AppConfigs.currentSchemaVersion,
+        );
+        expect(
+          AppConfigs.migrateJson({'schemaVersion': 'bad'})['schemaVersion'],
+          AppConfigs.currentSchemaVersion,
+        );
 
-        final configs = AppConfigs.fromJson(const {'themeHue': 210});
+        final configs = AppConfigs.fromJson(input);
         expect(configs.schemaVersion, AppConfigs.currentSchemaVersion);
         expect(configs.ui.themeHue, 210);
         expect(configs.naming.pattern, configs.pattern);
         expect(configs.metadata.coverSaveTarget, configs.coverSaveTarget);
         expect(configs.transcode.outputFormat, configs.transcodeOutputFormat);
         expect(configs.lyrics.outputFormat, configs.lyricOutputFormat);
+        expect(
+          configs,
+          isNot(
+            AppConfigs.fromJson({
+              ...input,
+              'metadataEnabledSources': ['itunes'],
+            }),
+          ),
+        );
+        expect(
+          configs,
+          isNot(
+            AppConfigs.fromJson({
+              ...input,
+              'lyricTrackOrder': ['original', 'romanization'],
+            }),
+          ),
+        );
       },
     );
   });

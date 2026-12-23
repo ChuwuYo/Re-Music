@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'constants/app_enums.dart';
+
 export 'constants/app_enums.dart';
 export 'constants/app_error_code.dart';
 

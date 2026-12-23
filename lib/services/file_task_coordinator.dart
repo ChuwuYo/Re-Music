@@ -134,12 +134,16 @@ class FileTaskCoordinator {
     String? embeddedLyrics,
   }) {
     final trackId = trackIds.resolve(filePath);
+    final artistsSnapshot = List<String>.unmodifiable(artists);
+    final rawArtistsSnapshot = rawArtists == null
+        ? null
+        : List<String>.unmodifiable(rawArtists);
     _emit(
       MetadataChangedEvent(
         filePath: filePath,
         title: title,
-        artists: artists,
-        rawArtists: rawArtists,
+        artists: artistsSnapshot,
+        rawArtists: rawArtistsSnapshot,
         album: album,
         embeddedLyrics: embeddedLyrics,
         trackId: trackId,
@@ -149,8 +153,8 @@ class FileTaskCoordinator {
       listener.onMetadataChanged?.call(
         filePath: filePath,
         title: title,
-        artists: artists,
-        rawArtists: rawArtists,
+        artists: artistsSnapshot,
+        rawArtists: rawArtistsSnapshot,
         album: album,
         embeddedLyrics: embeddedLyrics,
       );
