@@ -241,6 +241,29 @@ void main() {
         }).lyricEnabledSources,
         [LyricSourceId.kuwo],
       );
+
+      final rawSchemaInput = <String, dynamic>{'themeHue': 210};
+      expect(
+        AppConfigs.migrateJson(rawSchemaInput)['schemaVersion'],
+        AppConfigs.currentSchemaVersion,
+      );
+      expect(rawSchemaInput.containsKey('schemaVersion'), isFalse);
+      for (final invalid in [-1, 'bad', 0.5, double.nan, double.infinity]) {
+        expect(
+          AppConfigs.migrateJson({'schemaVersion': invalid})['schemaVersion'],
+          AppConfigs.currentSchemaVersion,
+        );
+      }
+      expect(AppConfigs.migrateJson({'schemaVersion': 2})['schemaVersion'], 2);
+      expect(AppConfigs.fromJson({'schemaVersion': 2}).schemaVersion, 2);
+      expect(
+        AppConfigs.fromJson({'schemaVersion': 0.5}).schemaVersion,
+        AppConfigs.currentSchemaVersion,
+      );
+      expect(
+        AppConfigs.fromJson({'themeHue': double.infinity}).themeHue,
+        AppConstants.defaultThemeHue,
+      );
     },
   );
 }

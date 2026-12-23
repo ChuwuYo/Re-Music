@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import '../constants.dart';
 
 class AppConfigs {
+  static const int currentSchemaVersion = 1;
+
+  final int schemaVersion;
   final String? locale;
   final ThemeMode themeMode;
   final int themeHue;
@@ -52,6 +55,7 @@ class AppConfigs {
   final bool lyricSortAscending;
 
   const AppConfigs({
+    this.schemaVersion = currentSchemaVersion,
     this.locale = AppConstants.defaultLocale,
     this.themeMode = AppConstants.defaultThemeMode,
     this.themeHue = AppConstants.defaultThemeHue,
@@ -103,9 +107,24 @@ class AppConfigs {
     this.lyricSortAscending = AppConstants.defaultSortAscending,
   });
 
+  static int _parseSchemaVersion(Object? raw) =>
+      raw is int && raw >= currentSchemaVersion ? raw : currentSchemaVersion;
+
+  /// Applies forward schema migrations before parsing persisted JSON.
+  ///
+  /// Missing, non-integer, or older versions are normalized to
+  /// [currentSchemaVersion]; higher integer versions are preserved for
+  /// forward compatibility.
+  static Map<String, dynamic> migrateJson(Map<String, dynamic> rawJson) {
+    final migrated = Map<String, dynamic>.of(rawJson);
+    migrated['schemaVersion'] = _parseSchemaVersion(migrated['schemaVersion']);
+    return migrated;
+  }
+
   static AppConfigs defaults() => const AppConfigs();
 
-  static AppConfigs fromJson(Map<String, dynamic> json) {
+  static AppConfigs fromJson(Map<String, dynamic> rawJson) {
+    final json = migrateJson(rawJson);
     final allowedArtistSeparators = _parseAllowedArtistSeparators(
       json['allowedArtistSeparators'],
       legacySeparator: json['artistSeparator'],
@@ -119,6 +138,7 @@ class AppConfigs {
       AppConstants.defaultTranscodeOutputMode,
     );
     return AppConfigs(
+      schemaVersion: _parseSchemaVersion(json['schemaVersion']),
       locale: _parseNonEmptyString(json['locale']),
       themeMode: _parseEnum(
         json['themeMode'],
@@ -321,6 +341,7 @@ class AppConfigs {
   }
 
   Map<String, dynamic> toJson() => {
+    'schemaVersion': schemaVersion,
     'locale': locale,
     'themeMode': themeMode.name,
     'themeHue': themeHue,
@@ -391,7 +412,7 @@ class AppConfigs {
 
   static int? _parseInt(Object? raw) => switch (raw) {
     int value => value,
-    num value => value.round(),
+    num value => value.isFinite ? value.round() : null,
     String value => int.tryParse(value),
     _ => null,
   };
@@ -475,6 +496,7 @@ class AppConfigs {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is AppConfigs &&
+        other.schemaVersion == schemaVersion &&
         other.locale == locale &&
         other.themeMode == themeMode &&
         other.themeHue == themeHue &&
@@ -525,6 +547,7 @@ class AppConfigs {
 
   @override
   int get hashCode => Object.hashAll([
+    schemaVersion,
     locale,
     themeMode,
     themeHue,
