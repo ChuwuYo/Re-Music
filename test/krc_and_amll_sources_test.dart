@@ -969,7 +969,7 @@ void main() {
     );
 
     test(
-      'fails over from a hung primary mirror within a single shared timeout budget',
+      'fails over across five mirrors with three hanging hosts within a single shared timeout budget',
       () async {
         final indexBody = jsonEncode({
           'rawLyricFile': '100-song.ttml',
@@ -989,6 +989,9 @@ void main() {
             if (request.url.host.startsWith('hung-')) {
               return Completer<http.Response>().future;
             }
+            if (request.url.host.startsWith('down-')) {
+              return http.Response('unavailable', 503);
+            }
             if (request.url.host == 'index-ok.test') {
               return http.Response.bytes(utf8.encode('$indexBody\n'), 200);
             }
@@ -998,25 +1001,31 @@ void main() {
             return http.Response('unexpected', 404);
           }),
           indexUrls: const [
-            'https://hung-index.test/index',
+            'https://hung-index-0.test/index',
+            'https://hung-index-1.test/index',
+            'https://hung-index-2.test/index',
+            'https://down-index-3.test/index',
             'https://index-ok.test/index',
           ],
           rawLyricBaseUrls: const [
-            'https://hung-raw.test/',
+            'https://hung-raw-0.test/',
+            'https://hung-raw-1.test/',
+            'https://hung-raw-2.test/',
+            'https://down-raw-3.test/',
             'https://raw-ok.test/',
           ],
           enableDiskCache: false,
-          timeout: const Duration(milliseconds: 120),
+          timeout: const Duration(milliseconds: 250),
         );
 
         final results = await source
             .search(const LyricSearchQuery(title: 'Hello'))
-            .timeout(const Duration(milliseconds: 500));
+            .timeout(const Duration(seconds: 2));
         expect(results, hasLength(1));
 
         final doc = await source
             .fetchLyrics(results.single)
-            .timeout(const Duration(milliseconds: 500));
+            .timeout(const Duration(seconds: 2));
         expect(doc, isNotNull);
       },
     );

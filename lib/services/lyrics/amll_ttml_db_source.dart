@@ -73,9 +73,8 @@ class AmllTtmlDbSource extends HttpLyricsSource {
     final remaining = timeout - stopwatch.elapsed;
     if (remaining <= Duration.zero) return null;
     if (remainingMirrors <= 1) return remaining;
-    final capMs = (timeout.inMilliseconds * 2) ~/ 5;
-    final capped = Duration(milliseconds: capMs > 0 ? capMs : 1);
-    return remaining < capped ? remaining : capped;
+    final sliceUs = remaining.inMicroseconds ~/ remainingMirrors;
+    return Duration(microseconds: sliceUs > 0 ? sliceUs : 1);
   }
 
   @override
