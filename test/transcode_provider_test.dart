@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragimint/constants.dart';
@@ -265,5 +268,179 @@ void main() {
         expect(notifier.value, isNull);
       },
     );
+
+    test(
+      'retains custom binary invalid state across ordinary refresh and recovers on explicit revalidation',
+      () async {
+        var isExecutableValid = false;
+        final service = _MutableValidatingBinaryService(
+          isValid: () => isExecutableValid,
+        );
+        final provider = TranscodeProvider(binaryService: service);
+        addTearDown(provider.dispose);
+
+        await provider.setCustomBinaryPaths(
+          ffmpegPath: 'C:/custom/ffmpeg.exe',
+          validateExecutable: true,
+        );
+        expect(
+          provider.binaryErrorKind,
+          FfmpegBinaryErrorKind.customFfmpegInvalid,
+        );
+        expect(provider.binaryPaths, isNull);
+
+        // Ordinary refresh must not clear the invalid state for the same path.
+        await provider.refreshBinaryStatus();
+        expect(
+          provider.binaryErrorKind,
+          FfmpegBinaryErrorKind.customFfmpegInvalid,
+        );
+        expect(provider.binaryPaths, isNull);
+
+        // Once repaired at the same path, explicit Refresh revalidates and recovers.
+        isExecutableValid = true;
+        await provider.refreshBinaryStatus(validateCustom: true);
+        expect(provider.binaryErrorKind, isNull);
+        expect(provider.binaryPaths?.ffmpegPath, 'C:/custom/ffmpeg.exe');
+      },
+    );
+
+    test(
+      'superseded refreshBinaryStatus awaits the latest refresh before returning',
+      () async {
+        final first = Completer<FfmpegBinaryResolution>();
+        final second = Completer<FfmpegBinaryResolution>();
+        var call = 0;
+        final service = _SequencedBinaryService(() {
+          call++;
+          if (call == 1) {
+            return Future.value(
+              const FfmpegBinaryResolution.error(FfmpegBinaryErrorKind.missing),
+            );
+          }
+          return call == 2 ? first.future : second.future;
+        });
+        final provider = TranscodeProvider(binaryService: service);
+        addTearDown(provider.dispose);
+        await Future<void>.delayed(Duration.zero);
+
+        final firstRefresh = provider.refreshBinaryStatus();
+        final secondRefresh = provider.refreshBinaryStatus();
+
+        first.complete(
+          const FfmpegBinaryResolution.error(FfmpegBinaryErrorKind.missing),
+        );
+        var firstFinished = false;
+        unawaited(firstRefresh.then((_) => firstFinished = true));
+        await Future<void>.delayed(Duration.zero);
+        expect(firstFinished, isFalse);
+
+        second.complete(
+          const FfmpegBinaryResolution.found(
+            FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe'),
+          ),
+        );
+        await Future.wait([firstRefresh, secondRefresh]);
+        expect(firstFinished, isTrue);
+        expect(provider.binaryPaths?.ffmpegPath, 'ffmpeg');
+      },
+    );
+
+    test(
+      'addFiles reserves busy ownership before awaiting refreshBinaryStatus',
+      () async {
+        final refreshGate = Completer<FfmpegBinaryResolution>();
+        var resolveCalls = 0;
+        var probeCalls = 0;
+        final service = _SequencedBinaryService(() {
+          resolveCalls++;
+          if (resolveCalls == 1) {
+            return Future.value(
+              const FfmpegBinaryResolution.found(
+                FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe'),
+              ),
+            );
+          }
+          return refreshGate.future;
+        });
+        final provider = TranscodeProvider(
+          binaryService: service,
+          probeRunner: (_, _) async {
+            probeCalls++;
+            return 'codec_name=flac\nsample_fmt=s16\nsample_rate=44100\nbits_per_raw_sample=16\nduration=3.0\n';
+          },
+        );
+        addTearDown(provider.dispose);
+        await Future<void>.delayed(Duration.zero);
+
+        final firstAdd = provider.addFiles(const ['a.flac']);
+        expect(provider.isBusy, isTrue);
+        final concurrentAdd = provider.addFiles(const ['b.flac']);
+        await concurrentAdd;
+
+        refreshGate.complete(
+          const FfmpegBinaryResolution.found(
+            FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe'),
+          ),
+        );
+        await firstAdd;
+
+        expect(provider.isBusy, isFalse);
+        expect(probeCalls, 1);
+        expect(provider.items.map((e) => e.inputPath), ['a.flac']);
+      },
+    );
   });
+}
+
+class _MutableValidatingBinaryService extends FfmpegBinaryService {
+  _MutableValidatingBinaryService({required this.isValid});
+
+  final bool Function() isValid;
+
+  @override
+  Future<FfmpegBinaryResolution> resolveDetailed({
+    String? customFfmpegPath,
+    String? customFfprobePath,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+    Duration pathLookupTimeout = AppConstants.ffmpegPathLookupTimeout,
+  }) async {
+    return FfmpegBinaryResolution.found(
+      FfmpegBinaryPaths(
+        ffmpegPath: customFfmpegPath ?? 'ffmpeg',
+        ffprobePath: customFfprobePath ?? 'ffprobe',
+        ffmpegSource: customFfmpegPath != null
+            ? FfmpegBinarySource.custom
+            : FfmpegBinarySource.systemPath,
+        ffprobeSource: customFfprobePath != null
+            ? FfmpegBinarySource.custom
+            : FfmpegBinarySource.systemPath,
+      ),
+    );
+  }
+
+  @override
+  Future<bool> validateBinary(
+    String path, {
+    required String expectedTool,
+    Duration timeout = AppConstants.ffmpegValidationTimeout,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+  }) async => isValid();
+}
+
+class _SequencedBinaryService extends FfmpegBinaryService {
+  _SequencedBinaryService(this._next);
+
+  final Future<FfmpegBinaryResolution> Function() _next;
+
+  @override
+  Future<FfmpegBinaryResolution> resolveDetailed({
+    String? customFfmpegPath,
+    String? customFfprobePath,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+    Duration pathLookupTimeout = AppConstants.ffmpegPathLookupTimeout,
+  }) => _next();
 }

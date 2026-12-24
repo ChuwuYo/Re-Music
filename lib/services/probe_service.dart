@@ -187,8 +187,19 @@ class ProbeService {
       stderrFuture?.ignore();
     }
 
+    var timedOut = false;
     try {
-      process = await _processStarter(executable, arguments).timeout(_timeout);
+      final startFuture = _processStarter(executable, arguments);
+      unawaited(
+        startFuture.then((lateProcess) {
+          if (timedOut) {
+            unawaited(
+              terminateProcess(lateProcess, gracePeriod: _killGracePeriod),
+            );
+          }
+        }, onError: (Object _) {}),
+      );
+      process = await startFuture.timeout(_timeout);
       try {
         process.stdin.close().ignore();
       } on Object {
@@ -218,6 +229,7 @@ class ProbeService {
       }
       return stdoutText;
     } on TimeoutException {
+      timedOut = true;
       ignorePendingFutures();
       if (process != null) {
         await terminateProcess(process, gracePeriod: _killGracePeriod);

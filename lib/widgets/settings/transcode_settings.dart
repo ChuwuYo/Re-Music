@@ -41,7 +41,7 @@ class TranscodeSettings extends StatelessWidget {
     }
 
     Future<void> handleRefresh() async {
-      await readProvider.refreshBinaryStatus();
+      await readProvider.refreshBinaryStatus(validateCustom: true);
       if (!context.mounted) return;
       final message = ErrorMessageMapper.formatBinaryRefreshMessage(
         l10n,

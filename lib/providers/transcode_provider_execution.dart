@@ -16,43 +16,43 @@ extension TranscodeProviderExecution on TranscodeProvider {
       return const TranscodeBatchSummary(succeeded: 0, failed: 0);
     }
 
-    await refreshBinaryStatus();
-    if (_binaryPaths == null || _probeService == null) {
-      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
-    }
-
-    if (isOutputDirectoryMissing) {
-      _refreshDecisions();
-      return const TranscodeBatchSummary(
-        succeeded: 0,
-        failed: 0,
-        outputDirectoryMissing: true,
-      );
-    }
-
-    final runnable = _items
-        .where((item) => item.canRun)
-        .toList(growable: false);
-    if (runnable.isEmpty) {
-      return const TranscodeBatchSummary(succeeded: 0, failed: 0);
-    }
-
-    TranscodeTaskQueue.resetTranscodeErrorLog();
-
-    final queue = TranscodeTaskQueue(
-      ffmpegExecutablePath: _binaryPaths!.ffmpegPath,
-      probeService: _probeService!,
-      commandBuilder: _commandBuilder,
-      coordinator: _coordinator,
-    );
-    _activeQueue = queue;
-    _cancelRequested = false;
     _isBusy = true;
     _progress = 0.0;
+    _cancelRequested = false;
     _safeNotifyListeners();
-    final notifiedReplacements = <TranscodeItem>{};
-    final requestSnapshot = currentRequest;
     try {
+      await refreshBinaryStatus();
+      if (_disposed || _binaryPaths == null || _probeService == null) {
+        return const TranscodeBatchSummary(succeeded: 0, failed: 0);
+      }
+
+      if (isOutputDirectoryMissing) {
+        _refreshDecisions();
+        return const TranscodeBatchSummary(
+          succeeded: 0,
+          failed: 0,
+          outputDirectoryMissing: true,
+        );
+      }
+
+      final runnable = _items
+          .where((item) => item.canRun)
+          .toList(growable: false);
+      if (runnable.isEmpty) {
+        return const TranscodeBatchSummary(succeeded: 0, failed: 0);
+      }
+
+      TranscodeTaskQueue.resetTranscodeErrorLog();
+
+      final queue = TranscodeTaskQueue(
+        ffmpegExecutablePath: _binaryPaths!.ffmpegPath,
+        probeService: _probeService!,
+        commandBuilder: _commandBuilder,
+        coordinator: _coordinator,
+      );
+      _activeQueue = queue;
+      final notifiedReplacements = <TranscodeItem>{};
+      final requestSnapshot = currentRequest;
       final results = await queue.run(
         items: _items,
         request: requestSnapshot,

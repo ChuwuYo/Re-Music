@@ -375,4 +375,30 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'probeFile terminates a process whose starter completes after timeout',
+    () async {
+      final startCompleter = Completer<Process>();
+      final lateProcess = FakeProcess(hang: true);
+      final probe = ProbeService(
+        ffprobeExecutablePath: 'ffprobe',
+        timeout: const Duration(milliseconds: 20),
+        killGracePeriod: const Duration(milliseconds: 20),
+        processStarter: (_, _) => startCompleter.future,
+      );
+
+      await expectLater(
+        probe.probeFile('late.flac'),
+        throwsA(isA<TimeoutException>()),
+      );
+
+      startCompleter.complete(lateProcess);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(lateProcess.killSignals, [
+        ProcessSignal.sigterm,
+        ProcessSignal.sigkill,
+      ]);
+    },
+  );
 }
