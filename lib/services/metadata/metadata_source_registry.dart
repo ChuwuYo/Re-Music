@@ -16,7 +16,6 @@ import 'package:bragimint/services/metadata/musicbrainz_metadata_source.dart';
 class MetadataSourceDescriptor {
   const MetadataSourceDescriptor({
     required this.id,
-    required this.defaultEnabled,
     required this.create,
     required this.labelBuilder,
   });
@@ -24,12 +23,10 @@ class MetadataSourceDescriptor {
   factory MetadataSourceDescriptor.lyricBacked({
     required MetadataSourceId id,
     required LyricSourceId lyricSourceId,
-    required bool defaultEnabled,
     LyricsSource Function({http.Client? client, Duration timeout})?
     createLyricsSource,
   }) => MetadataSourceDescriptor(
     id: id,
-    defaultEnabled: defaultEnabled,
     create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
         LyricBackedMetadataSource(
           id: id,
@@ -42,9 +39,11 @@ class MetadataSourceDescriptor {
   );
 
   final MetadataSourceId id;
-  final bool defaultEnabled;
   final MetadataSource Function({http.Client? client, Duration timeout}) create;
   final String Function(AppLocalizations l10n) labelBuilder;
+
+  bool get defaultEnabled =>
+      AppConstants.defaultMetadataEnabledSources.contains(id);
 }
 
 /// Ordered catalog of the metadata providers supported by the application.
@@ -57,17 +56,14 @@ class MetadataSourceRegistry {
         MetadataSourceDescriptor.lyricBacked(
           id: MetadataSourceId.netease,
           lyricSourceId: LyricSourceId.netease,
-          defaultEnabled: true,
         ),
         MetadataSourceDescriptor.lyricBacked(
           id: MetadataSourceId.qq,
           lyricSourceId: LyricSourceId.qq,
-          defaultEnabled: true,
         ),
         MetadataSourceDescriptor.lyricBacked(
           id: MetadataSourceId.kugou,
           lyricSourceId: LyricSourceId.kugou,
-          defaultEnabled: true,
           createLyricsSource:
               ({client, timeout = AppConstants.lyricRequestTimeout}) =>
                   KugouLyricsSource(
@@ -79,40 +75,33 @@ class MetadataSourceRegistry {
         MetadataSourceDescriptor.lyricBacked(
           id: MetadataSourceId.kuwo,
           lyricSourceId: LyricSourceId.kuwo,
-          defaultEnabled: false,
         ),
         MetadataSourceDescriptor.lyricBacked(
           id: MetadataSourceId.migu,
           lyricSourceId: LyricSourceId.migu,
-          defaultEnabled: false,
         ),
         MetadataSourceDescriptor.lyricBacked(
           id: MetadataSourceId.qianqian,
           lyricSourceId: LyricSourceId.qianqian,
-          defaultEnabled: false,
         ),
         MetadataSourceDescriptor.lyricBacked(
           id: MetadataSourceId.joox,
           lyricSourceId: LyricSourceId.joox,
-          defaultEnabled: false,
         ),
         MetadataSourceDescriptor(
           id: MetadataSourceId.itunes,
-          defaultEnabled: true,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               ItunesMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceItunes,
         ),
         MetadataSourceDescriptor(
           id: MetadataSourceId.deezer,
-          defaultEnabled: false,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               DeezerMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceDeezer,
         ),
         MetadataSourceDescriptor(
           id: MetadataSourceId.musicbrainz,
-          defaultEnabled: true,
           create: ({client, timeout = AppConstants.metadataRequestTimeout}) =>
               MusicBrainzMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceMusicBrainz,

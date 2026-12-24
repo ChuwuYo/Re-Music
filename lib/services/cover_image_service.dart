@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -11,6 +12,7 @@ import 'package:path/path.dart' as p;
 import '../constants.dart';
 import 'ffmpeg_binary_service.dart';
 import 'file_service.dart';
+import 'process_utils.dart';
 
 class CoverImageData {
   final Uint8List bytes;
@@ -731,13 +733,13 @@ void _deleteTempDirQuietly(Directory dir) {
   } catch (_) {}
 }
 
-Uint8List _encodeJpeg(
+Future<Uint8List> _encodeJpeg(
   Uint8List source,
   int quality,
   int maxDim,
   FfmpegBinaryService ffmpegBinaryService,
   String? customFfmpegPath,
-) {
+) async {
   if (Platform.isWindows && !CoverImageService.isWebpBytes(source)) {
     try {
       final result = _encodeGdiplus(source, quality, maxDim);
@@ -746,7 +748,7 @@ Uint8List _encodeJpeg(
       // Fall through to FFmpeg when GDI+ cannot handle the source.
     }
   }
-  final ffmpegPath = ffmpegBinaryService.resolveFfmpeg(
+  final ffmpegPath = await ffmpegBinaryService.resolveFfmpeg(
     customFfmpegPath: customFfmpegPath,
   );
   if (ffmpegPath == null) {
@@ -779,8 +781,19 @@ Uint8List _encodeJpeg(
       '$q',
       output.path,
     ];
-    final result = Process.runSync(ffmpegPath, args);
-    if (result.exitCode != 0 || !output.existsSync()) {
+    try {
+      final result = await runProcessWithTimeout(
+        ffmpegPath,
+        args,
+        timeout: AppConstants.coverFfmpegTimeout,
+        killGracePeriod: AppConstants.shortProcessKillGracePeriod,
+        captureStdout: false,
+        captureStderr: false,
+      );
+      if (result.exitCode != 0 || !output.existsSync()) {
+        throw StateError('Unable to compress cover image');
+      }
+    } on TimeoutException {
       throw StateError('Unable to compress cover image');
     }
     final bytes = output.readAsBytesSync();

@@ -832,6 +832,7 @@ void main() {
       final requestedUris = <Uri>[];
       final repository = MetadataRepository(
         sources: [],
+        skipDnsValidation: true,
         client: MockClient((request) async {
           requestedUris.add(request.url);
           if (request.url.host == 'coverartarchive.org') {
@@ -870,6 +871,7 @@ void main() {
       final requestedHosts = <String>[];
       final repository = MetadataRepository(
         sources: [],
+        skipDnsValidation: true,
         client: MockClient((request) async {
           requestedHosts.add(request.url.host);
           return http.Response(
@@ -897,6 +899,7 @@ void main() {
       final repository = MetadataRepository(
         sources: [],
         maxCoverBytes: 80,
+        skipDnsValidation: true,
         client: MockClient.streaming((request, _) async {
           requestedUris.add(request.url);
           if (request.url.host == 'oversized.example.com') {
@@ -941,6 +944,7 @@ void main() {
       final requestedUris = <Uri>[];
       final repository = MetadataRepository(
         sources: [],
+        skipDnsValidation: true,
         webpConverter: (_) async {
           converterCalls++;
           throw const ProcessException('ffmpeg', [], 'executable missing', 127);
@@ -983,6 +987,7 @@ void main() {
       var requestCount = 0;
       final repository = MetadataRepository(
         sources: [],
+        skipDnsValidation: true,
         client: MockClient((_) async {
           requestCount++;
           return http.Response.bytes(
@@ -1031,6 +1036,26 @@ void main() {
     );
 
     test(
+      'enables DNS validation by default even when a shared client is injected',
+      () {
+        final mockClient = MockClient((_) async => http.Response('', 200));
+        final defaultRepo = MetadataRepository(sources: [], client: mockClient);
+        final skippedRepo = MetadataRepository(
+          sources: [],
+          client: mockClient,
+          skipDnsValidation: true,
+        );
+        addTearDown(() {
+          defaultRepo.close();
+          skippedRepo.close();
+        });
+
+        expect(defaultRepo.hasDnsValidationEnabled, isTrue);
+        expect(skippedRepo.hasDnsValidationEnabled, isFalse);
+      },
+    );
+
+    test(
       'caps album-only keyword matches and handles idempotent close',
       () async {
         const query = MetadataSearchQuery(
@@ -1066,6 +1091,7 @@ void main() {
         final repository = MetadataRepository(
           sources: [],
           retryPolicy: RetryPolicy.none,
+          skipDnsValidation: true,
           client: MockClient((request) async {
             if (request.url.path == '/release/rel-1/front-500') {
               return http.Response('Not Found', 404);

@@ -67,9 +67,9 @@
 > 按 P0 → P1 → P2 逐步推进。
 
 ### 1. 可靠性与安全（P0）
-- [ ] **默认开启 `MetadataRepository` SSRF DNS 校验**：默认构造器传入共享 `http.Client` 时也应启用 `InternetAddress.lookup`，仅允许测试通过显式具名参数（如 `skipDnsValidation = true`）关闭；同步评估代理场景绕过与 DNS Rebinding TOCTOU 防护。
-- [ ] **子进程超时与强杀升级**：为 `ProbeService._defaultRunner`、`TranscodeTaskQueue` 与 `CoverImageService._encodeJpeg`（FFmpeg 回退）增加壁钟/无输出超时，并封装统一的 `terminateProcess`（SIGTERM → 等待 2–3 秒 → SIGKILL → 等待退出后再释放锁与清理临时文件）；同步加固 `SystemFontService.loadFamilies` 超时后的 `SIGKILL` 与流 `.ignore()`。
-- [ ] **`FfmpegBinaryService` 路径解析异步化**：消除 `refreshBinaryStatus()` 同步链路上的 `FileSystemEntity.typeSync` 与无超时 `Process.runSync('where'|'which')`；持久化自定义路径启动加载后补充异步可执行性校验。
+- [x] **默认开启 `MetadataRepository` SSRF DNS 校验**：默认构造器即便传入共享 `http.Client` 也默认启用 `InternetAddress.lookup`，仅允许测试通过 `@visibleForTesting skipDnsValidation = true` 关闭；保留代理环境绕过（注：完整连接级 IP 绑定以彻底消除 DNS Rebinding TOCTOU 受限于 `package:http` 抽象，当前维持每跳与每次重试 DNS 复检）。
+- [x] **子进程超时与强杀升级**：新增 `lib/services/process_utils.dart` 封装统一的 `terminateProcess` / `terminateProcessCallbacks`（`SIGTERM → gracePeriod → SIGKILL → 等待退出`），已接入 `ProbeService._defaultRunner`、`TranscodeTaskQueue`（无输出与壁钟超时 + 取消升级强杀后再清临时文件与释锁）、`CoverImageService._encodeJpeg`（FFmpeg 异步超时回退）、`SystemFontService.loadFamilies` 与 `FfmpegBinaryService.validateBinary`。
+- [x] **`FfmpegBinaryService` 路径解析异步化**：消除 `resolveDetailed` / `resolveFfmpeg` / `matchBinariesInDirectory` 中的 `FileSystemEntity.typeSync` 与无超时 `Process.runSync('where'|'which')`；`TranscodeProvider.refreshBinaryStatus` 异步化并加入代际防竞态，启动加载持久化自定义路径时异步执行可执行性校验。
 
 ### 2. 原子 I/O 与服务一致性（P1）
 - [ ] **结构化并发与分层 `CancellationToken`（`CancelScope`）**：支持父子级联取消与 `deadline`，贯穿 HTTP 请求、FFmpeg 子进程与 `FileTaskCoordinator` 锁释放。

@@ -785,6 +785,14 @@ void main() {
               .map((d) => d.id)
               .toSet(),
         );
+        expect(
+          MetadataSourceRegistry.defaultEnabledIds,
+          AppConstants.defaultMetadataEnabledSources.toSet(),
+        );
+        expect(
+          MetadataSourceRegistry.defaultEnabledIds,
+          isNot(contains(MetadataSourceId.musicbrainz)),
+        );
         expect(MetadataSourceRegistry.defaultEnabledIds, isNotEmpty);
 
         final client = MockClient((_) async => http.Response('', 500));
@@ -860,6 +868,7 @@ void main() {
         final repository = MetadataRepository(
           sources: [migu],
           retryPolicy: RetryPolicy.none,
+          skipDnsValidation: true,
           webpConverter: (bytes) async {
             webpConverted++;
             expect(bytes, orderedEquals(sampleWebpVp8Bytes));

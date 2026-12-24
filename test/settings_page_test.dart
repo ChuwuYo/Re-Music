@@ -16,6 +16,8 @@ import 'package:bragimint/widgets/common/category_tab_bar.dart';
 import 'package:bragimint/widgets/common/selectable_card.dart';
 import 'package:bragimint/widgets/common/setting_item_header.dart';
 
+import 'support/process_fakes.dart';
+
 Widget _buildTestApp({
   required AudioProvider audioProvider,
   required LocaleController localeController,
@@ -48,7 +50,9 @@ void main() {
     final audioProvider = AudioProvider();
     final localeController = LocaleController();
     final themeController = ThemeController();
-    final transcodeProvider = TranscodeProvider();
+    final transcodeProvider = TranscodeProvider(
+      binaryService: const FakeBinaryService.found(),
+    );
     final lyricsProvider = LyricsProvider();
 
     await tester.pumpWidget(
