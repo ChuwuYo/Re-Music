@@ -66,6 +66,18 @@ class AmllTtmlDbSource extends HttpLyricsSource {
     }
   }
 
+  Duration? _mirrorAttemptTimeout(
+    Stopwatch stopwatch, {
+    required int remainingMirrors,
+  }) {
+    final remaining = timeout - stopwatch.elapsed;
+    if (remaining <= Duration.zero) return null;
+    if (remainingMirrors <= 1) return remaining;
+    final capMs = (timeout.inMilliseconds * 2) ~/ 5;
+    final capped = Duration(milliseconds: capMs > 0 ? capMs : 1);
+    return remaining < capped ? remaining : capped;
+  }
+
   @override
   LyricSourceId get id => LyricSourceId.amll;
 
@@ -218,13 +230,30 @@ class AmllTtmlDbSource extends HttpLyricsSource {
     }
 
     LyricSourceIssue? lastMirrorIssue;
-    for (final idx in _orderedMirrorIndices(
+    final deadlineWatch = Stopwatch()..start();
+    final ordered = _orderedMirrorIndices(
       _indexUrls.length,
       _preferredIndexMirror,
-    )) {
+    ).toList(growable: false);
+    for (var i = 0; i < ordered.length; i++) {
+      final attemptTimeout = _mirrorAttemptTimeout(
+        deadlineWatch,
+        remainingMirrors: ordered.length - i,
+      );
+      if (attemptTimeout == null) {
+        lastMirrorIssue ??= const LyricSourceIssue(
+          state: LyricSourceHealthState.timeout,
+          message: 'AMLL-TTML-DB index request timed out',
+        );
+        break;
+      }
+      final idx = ordered[i];
       final indexUrl = _indexUrls[idx];
       try {
-        final fetched = await _fetchIndexBytes(Uri.parse(indexUrl));
+        final fetched = await _fetchIndexBytes(
+          Uri.parse(indexUrl),
+          timeout: attemptTimeout,
+        );
         if (fetched.statusCode != 200) {
           lastMirrorIssue = LyricSourceIssue(
             state: LyricSourceHealthState.httpError,
@@ -302,7 +331,7 @@ class AmllTtmlDbSource extends HttpLyricsSource {
   }
 
   Future<({int statusCode, String? retryAfterHeader, Uint8List bytes})>
-  _fetchIndexBytes(Uri initialUri) async {
+  _fetchIndexBytes(Uri initialUri, {required Duration timeout}) async {
     final result = await HttpSourceSupport.fetchBoundedHttps(
       client,
       initialUri,
@@ -457,10 +486,18 @@ class AmllTtmlDbSource extends HttpLyricsSource {
         .map((url) => Uri.tryParse(url)?.host.toLowerCase() ?? '')
         .where((host) => host.isNotEmpty)
         .toSet();
-    for (final idx in _orderedMirrorIndices(
+    final deadlineWatch = Stopwatch()..start();
+    final ordered = _orderedMirrorIndices(
       _rawLyricBaseUrls.length,
       _preferredRawMirror,
-    )) {
+    ).toList(growable: false);
+    for (var i = 0; i < ordered.length; i++) {
+      final attemptTimeout = _mirrorAttemptTimeout(
+        deadlineWatch,
+        remainingMirrors: ordered.length - i,
+      );
+      if (attemptTimeout == null) break;
+      final idx = ordered[i];
       final base = _rawLyricBaseUrls[idx];
       try {
         final body = await LyricSourceHelpers.fetchTrustedText(
@@ -468,7 +505,7 @@ class AmllTtmlDbSource extends HttpLyricsSource {
           Uri.parse('$base${Uri.encodeComponent(rawLyricFile)}'),
           allowedHostSuffixes: allowedHosts,
           headers: const {},
-          timeout: timeout,
+          timeout: attemptTimeout,
           sourceLabel: 'AMLL-TTML-DB',
         );
         if (body == null || body.trim().isEmpty) continue;

@@ -1123,8 +1123,13 @@ void main() {
                 'lrc_ttml':
                     '<tt xmlns="http://www.w3.org/ns/ttml" '
                     'xmlns:itunes="http://music.apple.com/lyric-ttml-internal" '
-                    'itunes:timing="None"><body><div><p>Untimed</p></div></body></tt>',
+                    'itunes:timing="None"><body><div>'
+                    '<p><span begin="0:01.000" end="0:02.000">Untimed</span></p>'
+                    '</div></body></tt>',
                 'lrc': '[!text]First line\nSecond line',
+                'duration': 1e308,
+                'cover': 'https://user:pass@evil.example/cover.jpg',
+                'cover_format': '//cdn.example.com/art/{w}x{h}bb.jpg',
               },
             ]);
           }),
@@ -1137,10 +1142,27 @@ void main() {
         expect(results, hasLength(1));
         expect(results.single.hasVerbatimHint, isFalse);
         expect(results.single.artists, ['Artist A', 'Artist B']);
+        expect(results.single.durationMs, isNull);
+        expect(
+          results.single.extra['coverUrl'],
+          'https://cdn.example.com/art/600x600bb.jpg',
+        );
+        expect(results.single.extra['coverFallbackUrl'], isNull);
 
         final doc = await source.fetchLyrics(results.single);
         expect(doc, isNotNull);
         expect(doc!.lines.first.originalText, 'First line');
+
+        final emptyDoc = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.lrcapi,
+            id: 'empty',
+            title: 'Empty',
+            artists: [],
+            extra: {'lrcTtml': '<tt></tt>', 'lrc': '   '},
+          ),
+        );
+        expect(emptyDoc, isNull);
       },
     );
 

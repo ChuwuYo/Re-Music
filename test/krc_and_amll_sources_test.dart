@@ -885,11 +885,139 @@ void main() {
           expect(indexUri.scheme, 'https');
           expect(rawUri.scheme, 'https');
           expect(rawUri.host, indexUri.host);
+          expect(rawUri.path, endsWith('/'));
         }
         expect(
           AppConstants.amllIndexUrls.last,
           contains('raw.githubusercontent.com'),
         );
+      },
+    );
+
+    test(
+      'remembers working index mirror across TTL refreshes and wraps around on failure',
+      () async {
+        var now = DateTime(2026, 1, 1);
+        final hosts = <String>[];
+        var mirror0Alive = false;
+        var mirror1Alive = true;
+        final indexBody = jsonEncode({
+          'rawLyricFile': '100-song.ttml',
+          'metadata': [
+            [
+              'musicName',
+              ['Hello'],
+            ],
+            [
+              'artists',
+              ['Artist'],
+            ],
+          ],
+        });
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            hosts.add(request.url.host);
+            if (request.url.host == 'index-0.test') {
+              return mirror0Alive
+                  ? http.Response.bytes(utf8.encode('$indexBody\n'), 200)
+                  : http.Response('down', 503);
+            }
+            if (request.url.host == 'index-1.test') {
+              return mirror1Alive
+                  ? http.Response.bytes(utf8.encode('$indexBody\n'), 200)
+                  : http.Response('down', 503);
+            }
+            return http.Response('unexpected', 404);
+          }),
+          indexUrls: const [
+            'https://index-0.test/index',
+            'https://index-1.test/index',
+          ],
+          rawLyricBaseUrls: const ['https://raw.test/'],
+          enableDiskCache: false,
+          cacheTtl: const Duration(minutes: 5),
+          clock: () => now,
+        );
+
+        // Cold load: mirror 0 fails -> falls back to mirror 1 and sticks.
+        expect(
+          await source.search(const LyricSearchQuery(title: 'Hello')),
+          hasLength(1),
+        );
+        expect(hosts, ['index-0.test', 'index-1.test']);
+
+        // After TTL expiry: hits sticky mirror 1 directly.
+        hosts.clear();
+        now = now.add(const Duration(minutes: 6));
+        expect(
+          await source.search(const LyricSearchQuery(title: 'Hello')),
+          hasLength(1),
+        );
+        expect(hosts, ['index-1.test']);
+
+        // Mirror 1 goes down, mirror 0 recovers -> wraps around to mirror 0.
+        hosts.clear();
+        mirror1Alive = false;
+        mirror0Alive = true;
+        now = now.add(const Duration(minutes: 6));
+        expect(
+          await source.search(const LyricSearchQuery(title: 'Hello')),
+          hasLength(1),
+        );
+        expect(hosts, ['index-1.test', 'index-0.test']);
+      },
+    );
+
+    test(
+      'fails over from a hung primary mirror within a single shared timeout budget',
+      () async {
+        final indexBody = jsonEncode({
+          'rawLyricFile': '100-song.ttml',
+          'metadata': [
+            [
+              'musicName',
+              ['Hello'],
+            ],
+            [
+              'artists',
+              ['Artist'],
+            ],
+          ],
+        });
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            if (request.url.host.startsWith('hung-')) {
+              return Completer<http.Response>().future;
+            }
+            if (request.url.host == 'index-ok.test') {
+              return http.Response.bytes(utf8.encode('$indexBody\n'), 200);
+            }
+            if (request.url.host == 'raw-ok.test') {
+              return http.Response.bytes(utf8.encode(_ttml), 200);
+            }
+            return http.Response('unexpected', 404);
+          }),
+          indexUrls: const [
+            'https://hung-index.test/index',
+            'https://index-ok.test/index',
+          ],
+          rawLyricBaseUrls: const [
+            'https://hung-raw.test/',
+            'https://raw-ok.test/',
+          ],
+          enableDiskCache: false,
+          timeout: const Duration(milliseconds: 120),
+        );
+
+        final results = await source
+            .search(const LyricSearchQuery(title: 'Hello'))
+            .timeout(const Duration(milliseconds: 500));
+        expect(results, hasLength(1));
+
+        final doc = await source
+            .fetchLyrics(results.single)
+            .timeout(const Duration(milliseconds: 500));
+        expect(doc, isNotNull);
       },
     );
   });

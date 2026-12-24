@@ -70,12 +70,15 @@ class LrcApiLyricsSource extends HttpLyricsSource {
     final candidates = <LyricCandidate>[];
     for (final item in decoded) {
       if (item is! Map<String, dynamic>) continue;
-      final itemTitle = _nonEmpty(item['title']);
-      if (itemTitle == null) continue;
+      final itemTitle = LyricSourceHelpers.nonEmptyString(item['title']);
+      if (itemTitle.isEmpty) continue;
 
-      final lrcTtml = _nonEmpty(item['lrc_ttml']);
-      final lrc = _nonEmpty(item['lrc']) ?? _nonEmpty(item['lyrics']);
-      if (lrcTtml == null && lrc == null) continue;
+      final lrcTtml = LyricSourceHelpers.nonEmptyString(item['lrc_ttml']);
+      final lrc = LyricSourceHelpers.firstNonEmptyString(
+        item['lrc'],
+        item['lyrics'],
+      );
+      if (lrcTtml.isEmpty && lrc.isEmpty) continue;
 
       final recordId =
           _stringifyId(item['id']) ??
@@ -84,13 +87,12 @@ class LrcApiLyricsSource extends HttpLyricsSource {
       if (recordId == null) continue;
 
       final artists = _parseArtists(item);
-      final itemAlbum = _nonEmpty(item['album']) ?? '';
-      final rawDuration = item['duration'];
-      final durationMs = rawDuration is num && rawDuration > 0
-          ? (rawDuration * 1000).round()
-          : null;
+      final itemAlbum = LyricSourceHelpers.nonEmptyString(item['album']);
+      final durationMs = LyricSourceHelpers.parseDurationMs(item['duration']);
 
-      var coverUrl = _normalizeCoverUrl(item['cover']);
+      var coverUrl = LyricSourceHelpers.resolveHttpsUrl(
+        LyricSourceHelpers.nonEmptyString(item['cover']),
+      );
       final formattedCover = _buildFormattedCoverUrl(item['cover_format']);
       var coverFallbackUrl = '';
       if (coverUrl.isEmpty && formattedCover.isNotEmpty) {
@@ -100,8 +102,8 @@ class LrcApiLyricsSource extends HttpLyricsSource {
       }
 
       final extra = <String, String>{
-        'lrcTtml': ?lrcTtml,
-        'lrc': ?lrc,
+        if (lrcTtml.isNotEmpty) 'lrcTtml': lrcTtml,
+        if (lrc.isNotEmpty) 'lrc': lrc,
         if (coverUrl.isNotEmpty) 'coverUrl': coverUrl,
         if (coverFallbackUrl.isNotEmpty) 'coverFallbackUrl': coverFallbackUrl,
       };
@@ -114,7 +116,7 @@ class LrcApiLyricsSource extends HttpLyricsSource {
           artists: List<String>.unmodifiable(artists),
           album: itemAlbum,
           durationMs: durationMs,
-          hasVerbatimHint: lrcTtml != null && _hasTimedTtml(lrcTtml),
+          hasVerbatimHint: lrcTtml.isNotEmpty && _hasTimedTtml(lrcTtml),
           extra: Map<String, String>.unmodifiable(extra),
         ),
       );
@@ -125,8 +127,8 @@ class LrcApiLyricsSource extends HttpLyricsSource {
 
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
-    final ttml = _nonEmpty(candidate.extra['lrcTtml']);
-    if (ttml != null) {
+    final ttml = LyricSourceHelpers.nonEmptyString(candidate.extra['lrcTtml']);
+    if (ttml.isNotEmpty) {
       final doc = LyricParser.parse(
         ttml,
         formatHint: LyricFormat.ttml,
@@ -141,8 +143,8 @@ class LrcApiLyricsSource extends HttpLyricsSource {
       }
     }
 
-    final lrc = _nonEmpty(candidate.extra['lrc']);
-    if (lrc != null) {
+    final lrc = LyricSourceHelpers.nonEmptyString(candidate.extra['lrc']);
+    if (lrc.isNotEmpty) {
       final cleaned = lrc.replaceFirst(_plainTextPrefix, '');
       final doc = LyricParser.parse(cleaned, source: id.name);
       if (doc.isNotEmpty) {
@@ -162,8 +164,8 @@ class LrcApiLyricsSource extends HttpLyricsSource {
   }
 
   static List<String> _parseArtists(Map<String, dynamic> item) {
-    final rawArtist = _nonEmpty(item['artist']);
-    if (rawArtist != null) {
+    final rawArtist = LyricSourceHelpers.nonEmptyString(item['artist']);
+    if (rawArtist.isNotEmpty) {
       return rawArtist
           .split(_artistSplit)
           .map((s) => s.trim())
@@ -181,32 +183,17 @@ class LrcApiLyricsSource extends HttpLyricsSource {
     return const [];
   }
 
-  static String? _nonEmpty(Object? value) {
-    if (value is! String) return null;
-    final trimmed = value.trim();
-    return trimmed.isEmpty ? null : trimmed;
-  }
-
   static String? _stringifyId(Object? value) {
     if (value == null) return null;
     final trimmed = '$value'.trim();
     return trimmed.isEmpty ? null : trimmed;
   }
 
-  static String _normalizeCoverUrl(Object? raw) {
-    if (raw is! String) return '';
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return '';
-    if (trimmed.startsWith('http://')) {
-      return 'https://${trimmed.substring(7)}';
-    }
-    return trimmed.startsWith('https://') ? trimmed : '';
-  }
-
   static String _buildFormattedCoverUrl(Object? raw) {
-    final normalized = _normalizeCoverUrl(raw);
-    if (normalized.isEmpty) return '';
-    if (!normalized.contains('{w}') || !normalized.contains('{h}')) return '';
-    return normalized.replaceAll('{w}', '600').replaceAll('{h}', '600');
+    final template = LyricSourceHelpers.nonEmptyString(raw);
+    if (!template.contains('{w}') || !template.contains('{h}')) return '';
+    return LyricSourceHelpers.resolveHttpsUrl(
+      template.replaceAll('{w}', '600').replaceAll('{h}', '600'),
+    );
   }
 }
