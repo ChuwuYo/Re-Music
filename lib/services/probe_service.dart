@@ -1,25 +1,41 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../constants.dart';
 import '../models/audio_probe_info.dart';
+import 'process_utils.dart';
 
 typedef ProbeCommandRunner =
     Future<String> Function(String executable, List<String> arguments);
 
+typedef ProbeProcessStarter =
+    Future<Process> Function(String executable, List<String> arguments);
+
 class ProbeService {
   final String ffprobeExecutablePath;
-  final ProbeCommandRunner _runner;
+  final ProbeCommandRunner? _runner;
+  final Duration _timeout;
+  final Duration _killGracePeriod;
+  final ProbeProcessStarter _processStarter;
 
   ProbeService({
     required this.ffprobeExecutablePath,
     ProbeCommandRunner? runner,
-  }) : _runner = runner ?? _defaultRunner;
+    Duration timeout = AppConstants.probeTimeout,
+    Duration killGracePeriod = AppConstants.shortProcessKillGracePeriod,
+    @visibleForTesting ProbeProcessStarter? processStarter,
+  }) : _runner = runner,
+       _timeout = timeout,
+       _killGracePeriod = killGracePeriod,
+       _processStarter = processStarter ?? Process.start;
 
   Future<AudioProbeInfo> probeFile(String filePath) async {
-    final probeText = await _runner(ffprobeExecutablePath, [
+    final arguments = [
       '-v',
       'error',
       '-select_streams',
@@ -29,7 +45,10 @@ class ProbeService {
       '-of',
       'default=noprint_wrappers=1:nokey=0',
       filePath,
-    ]);
+    ];
+    final probeText = _runner != null
+        ? await _runner(ffprobeExecutablePath, arguments)
+        : await _defaultRunner(ffprobeExecutablePath, arguments);
     try {
       // Writer-aware parsing: prefer explicit format detection over
       // exception-driven fallback for predictable control flow.
@@ -153,34 +172,72 @@ class ProbeService {
     );
   }
 
-  static Future<String> _defaultRunner(
+  Future<String> _defaultRunner(
     String executable,
     List<String> arguments,
   ) async {
-    final result = await Process.run(
-      executable,
-      arguments,
-      stdoutEncoding: null,
-      stderrEncoding: null,
-    );
-    final stdoutText = _decodeProcessOutput(result.stdout);
-    final stderrText = _decodeProcessOutput(result.stderr).trim();
-    if (result.exitCode != 0) {
-      final filePath = arguments.isNotEmpty ? arguments.last : '<unknown>';
+    final filePath = arguments.isNotEmpty ? arguments.last : '<unknown>';
+    Process? process;
+    Future<int>? exitCodeFuture;
+    Future<List<int>>? stdoutFuture;
+    Future<List<int>>? stderrFuture;
+    void ignorePendingFutures() {
+      exitCodeFuture?.ignore();
+      stdoutFuture?.ignore();
+      stderrFuture?.ignore();
+    }
+
+    try {
+      process = await _processStarter(executable, arguments).timeout(_timeout);
+      try {
+        process.stdin.close().ignore();
+      } on Object {
+        // Best-effort close so ffprobe never waits on stdin.
+      }
+      exitCodeFuture = process.exitCode;
+      stdoutFuture = _collectBytes(process.stdout);
+      stderrFuture = _collectBytes(process.stderr);
+
+      final results = await Future.wait<Object?>([
+        exitCodeFuture,
+        stdoutFuture,
+        stderrFuture,
+      ]).timeout(_timeout);
+
+      final exitCode = results[0] as int;
+      final stdoutText = _decodeProcessOutput(results[1]);
+      final stderrText = _decodeProcessOutput(results[2]).trim();
+      if (exitCode != 0) {
+        _appendProbeErrorLog(
+          filePath: filePath,
+          stage: 'ffprobe',
+          message: 'Exit code $exitCode',
+          rawOutput: stderrText,
+        );
+        throw ProcessException(executable, arguments, stderrText, exitCode);
+      }
+      return stdoutText;
+    } on TimeoutException {
+      ignorePendingFutures();
+      if (process != null) {
+        await terminateProcess(process, gracePeriod: _killGracePeriod);
+      }
       _appendProbeErrorLog(
         filePath: filePath,
-        stage: 'ffprobe',
-        message: 'Exit code ${result.exitCode}',
-        rawOutput: stderrText,
+        stage: 'ffprobe_timeout',
+        message: 'Timed out after ${_timeout.inMilliseconds}ms',
+        rawOutput: '',
       );
-      throw ProcessException(
-        executable,
-        arguments,
-        stderrText,
-        result.exitCode,
-      );
+      rethrow;
     }
-    return stdoutText;
+  }
+
+  static Future<List<int>> _collectBytes(Stream<List<int>> stream) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
   }
 
   static String _decodeProcessOutput(Object? raw) {

@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../constants.dart';
+import 'process_utils.dart';
 
 enum FfmpegBinarySource { custom, bundled, systemPath }
 
@@ -112,11 +114,11 @@ class FfmpegBinaryService {
     return trimmed.isEmpty ? null : trimmed;
   }
 
-  static bool _isExistingFile(String path) =>
-      FileSystemEntity.typeSync(path) == FileSystemEntityType.file;
+  static Future<bool> _isExistingFile(String path) async =>
+      (await FileSystemEntity.type(path)) == FileSystemEntityType.file;
 
   /// Resolves both `ffmpeg` and `ffprobe` without custom path overrides.
-  FfmpegBinaryPaths? resolve() => resolveDetailed().paths;
+  Future<FfmpegBinaryPaths?> resolve() async => (await resolveDetailed()).paths;
 
   /// Resolves both `ffmpeg` and `ffprobe` independently, preserving each
   /// tool's status even when the other tool is missing or invalid.
@@ -127,17 +129,26 @@ class FfmpegBinaryService {
   /// 2. Bundled directories (`exeDir`, `tools/ffmpeg/<platform>`, Windows
   ///    `%LOCALAPPDATA%/BragiMint/tools/ffmpeg/windows`).
   /// 3. System `PATH`.
-  FfmpegBinaryResolution resolveDetailed({
+  Future<FfmpegBinaryResolution> resolveDetailed({
     String? customFfmpegPath,
     String? customFfprobePath,
-  }) {
-    final ffmpeg = _resolveTool(
+    @visibleForTesting
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+    @visibleForTesting
+    Duration pathLookupTimeout = AppConstants.ffmpegPathLookupTimeout,
+  }) async {
+    final ffmpeg = await _resolveTool(
       baseName: AppConstants.ffmpegBaseName,
       customPath: customFfmpegPath,
+      startProcess: startProcess,
+      pathLookupTimeout: pathLookupTimeout,
     );
-    final ffprobe = _resolveTool(
+    final ffprobe = await _resolveTool(
       baseName: AppConstants.ffprobeBaseName,
       customPath: customFfprobePath,
+      startProcess: startProcess,
+      pathLookupTimeout: pathLookupTimeout,
     );
 
     if (ffmpeg.isInvalid) {
@@ -181,8 +192,8 @@ class FfmpegBinaryService {
   ///
   /// When [customFfmpegPath] is provided and invalid, returns `null` rather
   /// than silently falling back to another binary.
-  String? resolveFfmpeg({String? customFfmpegPath}) {
-    final status = _resolveTool(
+  Future<String?> resolveFfmpeg({String? customFfmpegPath}) async {
+    final status = await _resolveTool(
       baseName: AppConstants.ffmpegBaseName,
       customPath: customFfmpegPath,
     );
@@ -190,9 +201,9 @@ class FfmpegBinaryService {
   }
 
   /// Matches `ffmpeg` and `ffprobe` executables inside [directoryPath].
-  ({String? ffmpegPath, String? ffprobePath}) matchBinariesInDirectory(
+  Future<({String? ffmpegPath, String? ffprobePath})> matchBinariesInDirectory(
     String directoryPath,
-  ) {
+  ) async {
     final ffmpeg = p.join(
       directoryPath,
       executableName(AppConstants.ffmpegBaseName),
@@ -202,8 +213,8 @@ class FfmpegBinaryService {
       executableName(AppConstants.ffprobeBaseName),
     );
     return (
-      ffmpegPath: _isExistingFile(ffmpeg) ? ffmpeg : null,
-      ffprobePath: _isExistingFile(ffprobe) ? ffprobe : null,
+      ffmpegPath: await _isExistingFile(ffmpeg) ? ffmpeg : null,
+      ffprobePath: await _isExistingFile(ffprobe) ? ffprobe : null,
     );
   }
 
@@ -217,7 +228,7 @@ class FfmpegBinaryService {
     startProcess,
   }) async {
     final normalized = normalizeOptionalPath(path);
-    if (normalized == null || !_isExistingFile(normalized)) {
+    if (normalized == null || !await _isExistingFile(normalized)) {
       return false;
     }
     Process? process;
@@ -256,17 +267,13 @@ class FfmpegBinaryService {
       }
       return stdout.contains('${expectedTool.toLowerCase()} version');
     } on TimeoutException {
-      if (process != null) {
-        process.kill();
-        try {
-          await exitCodeFuture?.timeout(const Duration(milliseconds: 500));
-        } on TimeoutException {
-          process.kill(ProcessSignal.sigkill);
-        } on Object {
-          // Process may already be terminating.
-        }
-      }
       ignorePendingFutures();
+      if (process != null) {
+        await terminateProcess(
+          process,
+          gracePeriod: AppConstants.shortProcessKillGracePeriod,
+        );
+      }
       return false;
     } on ProcessException {
       ignorePendingFutures();
@@ -392,45 +399,91 @@ class FfmpegBinaryService {
     }
   }
 
-  FfmpegToolStatus _resolveTool({
+  Future<FfmpegToolStatus> _resolveTool({
     required String baseName,
     String? customPath,
-  }) {
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+    Duration pathLookupTimeout = AppConstants.ffmpegPathLookupTimeout,
+  }) async {
     final normalized = normalizeOptionalPath(customPath);
     if (normalized != null) {
-      return _isExistingFile(normalized)
+      return await _isExistingFile(normalized)
           ? FfmpegToolStatus.found(normalized, FfmpegBinarySource.custom)
           : FfmpegToolStatus.invalid(normalized);
     }
     final name = executableName(baseName);
     for (final directory in _candidateDirectories()) {
       final candidate = p.join(directory, name);
-      if (_isExistingFile(candidate)) {
+      if (await _isExistingFile(candidate)) {
         return FfmpegToolStatus.found(candidate, FfmpegBinarySource.bundled);
       }
     }
-    final fromPath = _resolveFromSystemPath(name);
+    final fromPath = await _resolveFromSystemPath(
+      name,
+      timeout: pathLookupTimeout,
+      startProcess: startProcess,
+    );
     if (fromPath != null) {
       return FfmpegToolStatus.found(fromPath, FfmpegBinarySource.systemPath);
     }
     return const FfmpegToolStatus.missing();
   }
 
-  String? _resolveFromSystemPath(String name) {
+  Future<String?> _resolveFromSystemPath(
+    String name, {
+    Duration timeout = AppConstants.ffmpegPathLookupTimeout,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+  }) async {
+    Process? process;
+    Future<int>? exitCodeFuture;
+    Future<String>? stdoutFuture;
+    Future<void>? stderrFuture;
+    void ignorePendingFutures() {
+      exitCodeFuture?.ignore();
+      stdoutFuture?.ignore();
+      stderrFuture?.ignore();
+    }
+
     try {
       final command = Platform.isWindows ? 'where' : 'which';
-      final result = Process.runSync(command, [name]);
-      if (result.exitCode == 0) {
-        final firstLine = (result.stdout as String)
-            .trim()
-            .split('\n')
-            .first
-            .trim();
-        if (firstLine.isNotEmpty && _isExistingFile(firstLine)) {
+      process = await (startProcess ?? Process.start)(command, [
+        name,
+      ]).timeout(timeout);
+      try {
+        process.stdin.close().ignore();
+      } on Object {
+        // Best-effort close.
+      }
+      exitCodeFuture = process.exitCode;
+      stdoutFuture = const Utf8Decoder(
+        allowMalformed: true,
+      ).bind(process.stdout).join();
+      stderrFuture = process.stderr.drain<void>();
+      final results = await Future.wait<Object?>([
+        exitCodeFuture,
+        stdoutFuture,
+        stderrFuture,
+      ]).timeout(timeout);
+      final exitCode = results[0] as int;
+      final stdout = results[1] as String;
+      if (exitCode == 0) {
+        final firstLine = stdout.trim().split('\n').first.trim();
+        if (firstLine.isNotEmpty && await _isExistingFile(firstLine)) {
           return firstLine;
         }
       }
+    } on TimeoutException {
+      ignorePendingFutures();
+      if (process != null) {
+        await terminateProcess(
+          process,
+          gracePeriod: AppConstants.shortProcessKillGracePeriod,
+        );
+      }
     } catch (_) {
+      ignorePendingFutures();
       // Fallback lookup is best-effort.
     }
     return null;

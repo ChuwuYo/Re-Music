@@ -11,13 +11,14 @@ import '../models/transcode_result.dart';
 import 'file_service.dart';
 import 'file_task_coordinator.dart';
 import 'probe_service.dart';
+import 'process_utils.dart';
 import 'transcode_command_builder.dart';
 
 abstract class TranscodeProcessHandle {
   Stream<List<int>> get stdout;
   Stream<List<int>> get stderr;
   Future<int> get exitCode;
-  bool kill();
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]);
 }
 
 class IoTranscodeProcessHandle implements TranscodeProcessHandle {
@@ -35,7 +36,8 @@ class IoTranscodeProcessHandle implements TranscodeProcessHandle {
   Future<int> get exitCode => _process.exitCode;
 
   @override
-  bool kill() => _process.kill();
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) =>
+      _process.kill(signal);
 }
 
 typedef TranscodeProcessStarter =
@@ -50,19 +52,31 @@ class TranscodeTaskQueue {
   final TranscodeCommandBuilder commandBuilder;
   final FileTaskCoordinator? coordinator;
   final TranscodeProcessStarter _processStarter;
+  final Duration _idleTimeout;
+  final Duration _maxTimeout;
+  final Duration _killGracePeriod;
   final RegExp _progressPattern = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)');
   final Set<TranscodeProcessHandle> _activeProcesses = {};
+  final Map<TranscodeProcessHandle, Future<void>> _terminatingProcesses = {};
   bool _cancelled = false;
 
   bool get isCancelled => _cancelled;
+
+  Future<void> _terminateHandle(TranscodeProcessHandle process) =>
+      _terminatingProcesses.putIfAbsent(
+        process,
+        () => terminateProcessCallbacks(
+          kill: process.kill,
+          exitCode: process.exitCode,
+          gracePeriod: _killGracePeriod,
+        ),
+      );
 
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
     for (final process in List<TranscodeProcessHandle>.of(_activeProcesses)) {
-      try {
-        process.kill();
-      } catch (_) {}
+      unawaited(_terminateHandle(process));
     }
   }
 
@@ -72,7 +86,13 @@ class TranscodeTaskQueue {
     required this.commandBuilder,
     this.coordinator,
     TranscodeProcessStarter? processStarter,
-  }) : _processStarter = processStarter ?? _defaultProcessStarter;
+    Duration idleTimeout = AppConstants.transcodeIdleTimeout,
+    Duration maxTimeout = AppConstants.transcodeMaxTimeout,
+    Duration killGracePeriod = AppConstants.processKillGracePeriod,
+  }) : _processStarter = processStarter ?? _defaultProcessStarter,
+       _idleTimeout = idleTimeout,
+       _maxTimeout = maxTimeout,
+       _killGracePeriod = killGracePeriod;
 
   Future<List<TranscodeResult>> run({
     required List<TranscodeItem> items,
@@ -81,6 +101,7 @@ class TranscodeTaskQueue {
   }) async {
     _cancelled = false;
     _activeProcesses.clear();
+    _terminatingProcesses.clear();
     final runnable = items.where((item) => item.canRun).toList(growable: false);
     final results = <TranscodeResult>[];
     if (runnable.isEmpty) return results;
@@ -198,27 +219,63 @@ class TranscodeTaskQueue {
         );
         _activeProcesses.add(process);
         if (_cancelled) {
-          try {
-            process.kill();
-          } catch (_) {}
+          unawaited(_terminateHandle(process));
         }
 
-        final int exitCode;
+        var exitCode = -1;
+        var timedOut = false;
+        String? timeoutReason;
         final stderrBuffer = StringBuffer();
+        StreamSubscription<List<int>>? stdoutSubscription;
         StreamSubscription<List<int>>? stderrSubscription;
+        Timer? idleTimer;
+        Timer? maxTimer;
+        void triggerTimeout(String reason) {
+          if (_cancelled || timedOut) return;
+          timedOut = true;
+          timeoutReason = reason;
+          unawaited(_terminateHandle(process));
+        }
+
+        void resetIdleTimer() {
+          idleTimer?.cancel();
+          if (_cancelled || timedOut) return;
+          idleTimer = Timer(
+            _idleTimeout,
+            () => triggerTimeout(
+              'ffmpeg produced no output for ${_idleTimeout.inSeconds}s.',
+            ),
+          );
+        }
+
         try {
           if (!_cancelled) {
             item.status = TranscodeItemStatus.running;
             onItemUpdated(item);
+            resetIdleTimer();
+            maxTimer = Timer(
+              _maxTimeout,
+              () => triggerTimeout(
+                'ffmpeg exceeded max duration of ${_maxTimeout.inSeconds}s.',
+              ),
+            );
           }
 
-          final stdoutDone = process.stdout.drain<void>().catchError(
-            (Object _) {},
+          final stdoutDone = Completer<void>();
+          stdoutSubscription = process.stdout.listen(
+            (_) => resetIdleTimer(),
+            onDone: () {
+              if (!stdoutDone.isCompleted) stdoutDone.complete();
+            },
+            onError: (Object _) {
+              if (!stdoutDone.isCompleted) stdoutDone.complete();
+            },
           );
           final stderrDone = Completer<void>();
 
           stderrSubscription = process.stderr.listen(
             (chunk) {
+              resetIdleTimer();
               final text = utf8.decode(chunk, allowMalformed: true);
               stderrBuffer.write(text);
               _updateProgressFromChunk(item, text, probeInfo.durationSeconds);
@@ -234,10 +291,21 @@ class TranscodeTaskQueue {
           final stderrFuture = stderrDone.future.catchError((Object _) {});
 
           exitCode = await process.exitCode;
-          await stdoutDone;
-          await stderrFuture;
+          if (_cancelled || timedOut) {
+            await _terminatingProcesses[process];
+          } else {
+            await stdoutDone.future;
+            await stderrFuture;
+          }
         } finally {
+          idleTimer?.cancel();
+          maxTimer?.cancel();
+          final termination = _terminatingProcesses.remove(process);
+          if (termination != null) {
+            await termination;
+          }
           _activeProcesses.remove(process);
+          await stdoutSubscription?.cancel();
           await stderrSubscription?.cancel();
         }
 
@@ -252,6 +320,28 @@ class TranscodeTaskQueue {
           item.message = null;
           onItemUpdated(item);
           return null;
+        }
+
+        if (timedOut) {
+          await _cleanupOutput(
+            activePlan.commandOutputPath,
+            keepIfMatches: item.inputPath,
+          );
+          _unreservePaths(activePlan, reservedOutputPaths);
+          item.status = TranscodeItemStatus.error;
+          item.message = timeoutReason ?? 'ffmpeg timed out.';
+          _appendTranscodeErrorLog(
+            item: item,
+            stage: 'timeout',
+            message: item.message!,
+            rawOutput: stderrBuffer.toString(),
+          );
+          onItemUpdated(item);
+          return TranscodeResult(
+            inputPath: item.inputPath,
+            status: item.status,
+            errorMessage: item.message,
+          );
         }
 
         if (exitCode != 0) {

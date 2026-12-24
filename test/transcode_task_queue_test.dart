@@ -750,6 +750,75 @@ void main() {
         }
       },
     );
+
+    test('escalates kill on idle timeout and marks item as error', () async {
+      final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
+      try {
+        final inputPath = p.join(dir.path, 'source.flac');
+        await File(inputPath).writeAsString('input');
+        final hungExit = Completer<int>();
+        final hungStderr = StreamController<List<int>>();
+        late FakeProcessHandle handle;
+        handle = FakeProcessHandle(
+          stderr: hungStderr.stream,
+          exitCodeFuture: hungExit.future,
+          onKill: () {
+            if (handle.killSignals.contains(ProcessSignal.sigkill) &&
+                !hungExit.isCompleted) {
+              hungExit.complete(-9);
+              hungStderr.close();
+            }
+          },
+        );
+
+        final queue = TranscodeTaskQueue(
+          ffmpegExecutablePath: 'ffmpeg',
+          probeService: ProbeService(ffprobeExecutablePath: 'ffprobe'),
+          commandBuilder: const TranscodeCommandBuilder(),
+          idleTimeout: const Duration(milliseconds: 30),
+          killGracePeriod: const Duration(milliseconds: 20),
+          processStarter: (_, _) async => handle,
+        );
+
+        final item = TranscodeItem(
+          inputPath: inputPath,
+          probeInfo: _inputProbe(
+            path: inputPath,
+            kind: AudioEncodingKind.flac,
+            sampleRate: 96000,
+            bitDepth: 24,
+            durationSeconds: 10,
+          ),
+          decision: const TranscodeDecision(
+            shouldTranscode: true,
+            outputFormat: TranscodeOutputFormat.mp3,
+            targetSampleRate: 44100,
+            targetBitDepth: null,
+            targetBitRateKbps: 320,
+            requiresFormatChange: true,
+            requiresSampleRateChange: true,
+            requiresBitDepthChange: false,
+          ),
+          status: TranscodeItemStatus.ready,
+        );
+
+        final results = await queue.run(
+          items: [item],
+          request: _request(outputFormat: TranscodeOutputFormat.mp3),
+          onItemUpdated: (_) {},
+        );
+
+        expect(results, hasLength(1));
+        expect(results.single.isSuccess, isFalse);
+        expect(item.status, TranscodeItemStatus.error);
+        expect(handle.killSignals, [
+          ProcessSignal.sigterm,
+          ProcessSignal.sigkill,
+        ]);
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
   });
 }
 

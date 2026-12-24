@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -135,7 +136,7 @@ class TranscodeProvider extends ChangeNotifier {
       onFileRenamed: _handleCoordinatorFileRenamed,
     );
     _coordinator.addListener(_coordinatorListener);
-    refreshBinaryStatus();
+    unawaited(refreshBinaryStatus());
   }
 
   List<TranscodeItem> get items => List.unmodifiable(_items);
@@ -232,12 +233,54 @@ class TranscodeProvider extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  void refreshBinaryStatus() {
+  Future<void> refreshBinaryStatus({bool validateCustom = false}) async {
     if (_disposed) return;
-    final resolution = _binaryService.resolveDetailed(
-      customFfmpegPath: _customFfmpegPath,
-      customFfprobePath: _customFfprobePath,
+    final generation = ++_binaryRefreshGeneration;
+    final customFfmpeg = _customFfmpegPath;
+    final customFfprobe = _customFfprobePath;
+    _customFfmpegPathNotifier?.value = customFfmpeg;
+
+    var resolution = await _binaryService.resolveDetailed(
+      customFfmpegPath: customFfmpeg,
+      customFfprobePath: customFfprobe,
     );
+    if (_disposed || generation != _binaryRefreshGeneration) return;
+
+    if (validateCustom && resolution.isFound) {
+      final paths = resolution.paths!;
+      if (customFfmpeg != null) {
+        final valid = await _binaryService.validateBinary(
+          paths.ffmpegPath,
+          expectedTool: AppConstants.ffmpegBaseName,
+        );
+        if (_disposed || generation != _binaryRefreshGeneration) return;
+        if (!valid) {
+          resolution = FfmpegBinaryResolution.error(
+            FfmpegBinaryErrorKind.customFfmpegInvalid,
+            errorPath: paths.ffmpegPath,
+            ffmpegStatus: FfmpegToolStatus.invalid(paths.ffmpegPath),
+            ffprobeStatus: resolution.effectiveFfprobeStatus,
+          );
+        }
+      }
+      if (resolution.isFound && customFfprobe != null) {
+        final valid = await _binaryService.validateBinary(
+          paths.ffprobePath,
+          expectedTool: AppConstants.ffprobeBaseName,
+        );
+        if (_disposed || generation != _binaryRefreshGeneration) return;
+        if (!valid) {
+          resolution = FfmpegBinaryResolution.error(
+            FfmpegBinaryErrorKind.customFfprobeInvalid,
+            errorPath: paths.ffprobePath,
+            ffmpegStatus: resolution.effectiveFfmpegStatus,
+            ffprobeStatus: FfmpegToolStatus.invalid(paths.ffprobePath),
+          );
+        }
+      }
+    }
+
+    if (_disposed || generation != _binaryRefreshGeneration) return;
     _binaryPaths = resolution.paths;
     _ffmpegStatus = resolution.effectiveFfmpegStatus;
     _ffprobeStatus = resolution.effectiveFfprobeStatus;
@@ -258,7 +301,11 @@ class TranscodeProvider extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  void setCustomBinaryPaths({String? ffmpegPath, String? ffprobePath}) {
+  Future<void> setCustomBinaryPaths({
+    String? ffmpegPath,
+    String? ffprobePath,
+    bool validateExecutable = false,
+  }) async {
     if (_isBusy || _disposed) return;
     final nextFfmpeg = FfmpegBinaryService.normalizeOptionalPath(ffmpegPath);
     final nextFfprobe = FfmpegBinaryService.normalizeOptionalPath(ffprobePath);
@@ -267,12 +314,13 @@ class TranscodeProvider extends ChangeNotifier {
     }
     _customFfmpegPath = nextFfmpeg;
     _customFfprobePath = nextFfprobe;
-    refreshBinaryStatus();
+    _customFfmpegPathNotifier?.value = _customFfmpegPath;
+    await refreshBinaryStatus(validateCustom: validateExecutable);
   }
 
-  void resetCustomBinaryPaths() {
-    if (_isBusy || _disposed) return;
-    setCustomBinaryPaths(ffmpegPath: null, ffprobePath: null);
+  Future<void> resetCustomBinaryPaths() {
+    if (_isBusy || _disposed) return Future.value();
+    return setCustomBinaryPaths(ffmpegPath: null, ffprobePath: null);
   }
 
   Future<CustomBinaryPickResult> _runBinaryPick(
@@ -291,7 +339,7 @@ class TranscodeProvider extends ChangeNotifier {
     } finally {
       _isValidatingBinary = false;
       if (applied) {
-        refreshBinaryStatus();
+        await refreshBinaryStatus();
       } else {
         _safeNotifyListeners();
       }
@@ -336,7 +384,9 @@ class TranscodeProvider extends ChangeNotifier {
         if (_disposed || selectedDir == null) {
           return CustomBinaryPickResult.cancelled;
         }
-        final matched = _binaryService.matchBinariesInDirectory(selectedDir);
+        final matched = await _binaryService.matchBinariesInDirectory(
+          selectedDir,
+        );
         if (matched.ffmpegPath == null && matched.ffprobePath == null) {
           return CustomBinaryPickResult.notFoundInFolder;
         }
@@ -460,7 +510,7 @@ class TranscodeProvider extends ChangeNotifier {
 
   Future<void> addFiles(List<String> paths, {bool replace = false}) async {
     if (_isBusy || _disposed || paths.isEmpty) return;
-    refreshBinaryStatus();
+    await refreshBinaryStatus();
     if (_probeService == null) {
       _safeNotifyListeners();
       return;
@@ -541,7 +591,7 @@ class TranscodeProvider extends ChangeNotifier {
     if (dirPath == null || _disposed || _isBusy) {
       return (cancelled: true, foundCount: 0);
     }
-    refreshBinaryStatus();
+    await refreshBinaryStatus();
     if (_probeService == null) {
       _safeNotifyListeners();
       return (cancelled: true, foundCount: 0);
@@ -580,6 +630,7 @@ class TranscodeProvider extends ChangeNotifier {
   TranscodeTaskQueue? _activeQueue;
   bool _cancelRequested = false;
   bool _disposed = false;
+  int _binaryRefreshGeneration = 0;
 
   void _safeNotifyListeners() {
     if (!_disposed) {

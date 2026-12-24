@@ -135,7 +135,9 @@ void main() {
 
     final nav = NavigationController();
     final audio = AudioProvider();
-    final transcode = TranscodeProvider();
+    final transcode = TranscodeProvider(
+      binaryService: const FakeBinaryService.found(),
+    );
     final lyrics = LyricsProvider();
     final locale = LocaleController();
     final theme = ThemeController();

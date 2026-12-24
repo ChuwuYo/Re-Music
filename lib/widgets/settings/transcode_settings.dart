@@ -40,8 +40,9 @@ class TranscodeSettings extends StatelessWidget {
       BragiMintSnackBar.showFloating(context, message: message);
     }
 
-    void handleRefresh() {
-      readProvider.refreshBinaryStatus();
+    Future<void> handleRefresh() async {
+      await readProvider.refreshBinaryStatus();
+      if (!context.mounted) return;
       final message = ErrorMessageMapper.formatBinaryRefreshMessage(
         l10n,
         readProvider.binaryErrorKind,

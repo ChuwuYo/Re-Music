@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../constants.dart';
+import 'process_utils.dart';
 
 /// Callback type for starting the system font enumeration subprocess.
 typedef SystemFontProcessStarter =
@@ -18,11 +19,14 @@ typedef SystemFontProcessStarter =
 class SystemFontService {
   const SystemFontService({
     Duration timeout = AppConstants.systemFontLoadTimeout,
+    Duration killGracePeriod = AppConstants.shortProcessKillGracePeriod,
     @visibleForTesting SystemFontProcessStarter? processStarter,
   }) : _timeout = timeout,
+       _killGracePeriod = killGracePeriod,
        _processStarter = processStarter;
 
   final Duration _timeout;
+  final Duration _killGracePeriod;
   final SystemFontProcessStarter? _processStarter;
 
   static Future<Process> _defaultProcessStarter(
@@ -41,26 +45,34 @@ class SystemFontService {
     if (_processStarter == null && !Platform.isWindows) return const [];
     Process? process;
     Future<String>? stdoutFuture;
+    Future<void>? stderrFuture;
+    Future<int>? exitCodeFuture;
     try {
       process = await (_processStarter ?? _defaultProcessStarter)(
         'powershell.exe',
         ['-NoProfile', '-NonInteractive', '-Command', _enumerateScript],
       ).timeout(_timeout);
       process.stdin.close().ignore();
-      process.stderr.drain<void>().ignore();
+      stderrFuture = process.stderr.drain<void>();
+      stderrFuture.ignore();
       stdoutFuture = process.stdout
           .transform(const Utf8Decoder(allowMalformed: true))
           .join();
+      exitCodeFuture = process.exitCode;
       final (stdout, exitCode) = await (
         stdoutFuture,
-        process.exitCode,
+        exitCodeFuture,
       ).wait.timeout(_timeout);
       if (exitCode != 0) return const [];
       return parseFamilies(stdout);
     } on Object {
-      // 超时或异常时忽略残余 stdout 异常并结束子进程，避免残留 PowerShell。
+      // 超时或异常时忽略残余流异常并升级强杀子进程，避免残留 PowerShell。
       stdoutFuture?.ignore();
-      process?.kill();
+      stderrFuture?.ignore();
+      exitCodeFuture?.ignore();
+      if (process != null) {
+        await terminateProcess(process, gracePeriod: _killGracePeriod);
+      }
       return const [];
     }
   }

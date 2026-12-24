@@ -97,30 +97,54 @@ void main() {
   );
 
   group('custom binary paths', () {
-    test('sets and resets custom paths and surfaces invalid error', () {
+    test('sets and resets custom paths and surfaces invalid error', () async {
       final provider = TranscodeProvider(
         binaryService: _validatingBinaryService(),
       );
       addTearDown(provider.dispose);
 
+      await provider.refreshBinaryStatus();
       expect(provider.hasCustomBinaryPath, isFalse);
       expect(provider.binaryPaths?.ffmpegSource, FfmpegBinarySource.systemPath);
 
-      provider.setCustomBinaryPaths(ffmpegPath: 'custom_ffmpeg');
+      await provider.setCustomBinaryPaths(ffmpegPath: 'custom_ffmpeg');
       expect(provider.hasCustomBinaryPath, isTrue);
       expect(provider.customFfmpegPath, 'custom_ffmpeg');
       expect(provider.binaryPaths?.ffmpegSource, FfmpegBinarySource.custom);
 
-      provider.setCustomBinaryPaths(ffmpegPath: 'bad_ffmpeg');
+      await provider.setCustomBinaryPaths(ffmpegPath: 'bad_ffmpeg');
       expect(provider.binaryError, AppConstants.transcodeCustomFfmpegInvalid);
       expect(provider.binaryErrorPath, 'bad_ffmpeg');
       expect(provider.binaryPaths, isNull);
 
-      provider.resetCustomBinaryPaths();
+      await provider.resetCustomBinaryPaths();
       expect(provider.hasCustomBinaryPath, isFalse);
       expect(provider.binaryError, isNull);
       expect(provider.binaryPaths?.ffmpegSource, FfmpegBinarySource.systemPath);
     });
+
+    test(
+      'flags unexecutable persisted custom binary when validateExecutable is true',
+      () async {
+        final expectedTools = <String>[];
+        final provider = TranscodeProvider(
+          binaryService: _validatingBinaryService(
+            valid: false,
+            expectedTools: expectedTools,
+          ),
+        );
+        addTearDown(provider.dispose);
+
+        await provider.setCustomBinaryPaths(
+          ffmpegPath: 'custom_ffmpeg',
+          validateExecutable: true,
+        );
+        expect(provider.binaryPaths, isNull);
+        expect(provider.binaryError, AppConstants.transcodeCustomFfmpegInvalid);
+        expect(provider.binaryErrorPath, 'custom_ffmpeg');
+        expect(expectedTools, [AppConstants.ffmpegBaseName]);
+      },
+    );
 
     test('rejects invalid binary selected by picker', () async {
       final expectedTools = <String>[];
@@ -229,7 +253,7 @@ void main() {
         );
         addTearDown(provider.dispose);
 
-        provider.setCustomBinaryPaths(ffmpegPath: 'C:/set/ffmpeg.exe');
+        await provider.setCustomBinaryPaths(ffmpegPath: 'C:/set/ffmpeg.exe');
         expect(notifier.value, 'C:/set/ffmpeg.exe');
 
         final picked = await provider.pickAndSetCustomFfmpeg();
@@ -237,7 +261,7 @@ void main() {
         expect(notifier.value, 'C:/picked/ffmpeg.exe');
         expect(expectedTools, [AppConstants.ffmpegBaseName]);
 
-        provider.resetCustomBinaryPaths();
+        await provider.resetCustomBinaryPaths();
         expect(notifier.value, isNull);
       },
     );

@@ -16,7 +16,7 @@ extension TranscodeProviderExecution on TranscodeProvider {
       return const TranscodeBatchSummary(succeeded: 0, failed: 0);
     }
 
-    refreshBinaryStatus();
+    await refreshBinaryStatus();
     if (_binaryPaths == null || _probeService == null) {
       return const TranscodeBatchSummary(succeeded: 0, failed: 0);
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
@@ -91,9 +93,12 @@ void main() async {
     transcodeProvider.setEnableDither(settings.enableTranscodeDither);
     transcodeProvider.setOutputMode(settings.transcodeOutputMode);
     transcodeProvider.setOutputDirectory(settings.transcodeOutputDirectory);
-    transcodeProvider.setCustomBinaryPaths(
-      ffmpegPath: settings.ffmpegPath,
-      ffprobePath: settings.ffprobePath,
+    unawaited(
+      transcodeProvider.setCustomBinaryPaths(
+        ffmpegPath: settings.ffmpegPath,
+        ffprobePath: settings.ffprobePath,
+        validateExecutable: true,
+      ),
     );
     transcodeProvider.setConcurrency(settings.transcodeConcurrency);
     transcodeProvider.setSortCriteria(settings.transcodeSortCriteria);

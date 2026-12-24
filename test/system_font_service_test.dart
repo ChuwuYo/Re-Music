@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/providers/theme_provider.dart';
@@ -136,5 +137,21 @@ void main() {
         await pumpEventQueue();
       },
     );
+
+    test('escalates to SIGKILL when hung process ignores SIGTERM', () async {
+      final hungProcess = FakeProcess(hang: true);
+      final service = SystemFontService(
+        timeout: const Duration(milliseconds: 20),
+        killGracePeriod: const Duration(milliseconds: 20),
+        processStarter: (_, _) async => hungProcess,
+      );
+
+      final result = await service.loadFamilies();
+      expect(result, isEmpty);
+      expect(hungProcess.killSignals, [
+        ProcessSignal.sigterm,
+        ProcessSignal.sigkill,
+      ]);
+    });
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,8 @@ import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/audio_probe_info.dart';
 import 'package:bragimint/services/probe_service.dart';
 import 'package:bragimint/services/transcode_task_queue.dart';
+
+import 'support/process_fakes.dart';
 
 String _ffprobeJson({
   required String codec,
@@ -350,4 +353,26 @@ void main() {
       );
     });
   });
+
+  test(
+    'probeFile escalates kill and throws TimeoutException on hang',
+    () async {
+      final hungProcess = FakeProcess(hang: true);
+      final hangingProbe = ProbeService(
+        ffprobeExecutablePath: 'ffprobe',
+        timeout: const Duration(milliseconds: 20),
+        killGracePeriod: const Duration(milliseconds: 20),
+        processStarter: (_, _) async => hungProcess,
+      );
+
+      await expectLater(
+        hangingProbe.probeFile('hung.flac'),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(hungProcess.killSignals, [
+        ProcessSignal.sigterm,
+        ProcessSignal.sigkill,
+      ]);
+    },
+  );
 }

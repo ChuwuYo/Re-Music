@@ -25,13 +25,15 @@ class MetadataRepository {
     RetryPolicy retryPolicy = const RetryPolicy(),
     Future<CoverCompressionResult> Function(Uint8List bytes)? webpConverter,
     Future<List<InternetAddress>> Function(String host)? dnsLookup,
+    @visibleForTesting bool skipDnsValidation = false,
   }) : _timeout = timeout,
        _coverTimeout = coverTimeout,
        _maxCoverBytes = maxCoverBytes,
        _retryPolicy = retryPolicy,
        _webpConverter = webpConverter,
-       _dnsLookup =
-           dnsLookup ?? (client == null ? InternetAddress.lookup : null),
+       _dnsLookup = skipDnsValidation
+           ? null
+           : (dnsLookup ?? InternetAddress.lookup),
        _httpClient = client ?? http.Client(),
        _ownsHttpClient = client == null,
        _ownsSources = sources == null {
@@ -66,6 +68,9 @@ class MetadataRepository {
   final Future<CoverCompressionResult> Function(Uint8List bytes)?
   _webpConverter;
   final Future<List<InternetAddress>> Function(String host)? _dnsLookup;
+
+  @visibleForTesting
+  bool get hasDnsValidationEnabled => _dnsLookup != null;
   final http.Client _httpClient;
   final bool _ownsHttpClient;
   final bool _ownsSources;

@@ -30,8 +30,8 @@ void main() {
     }
   });
 
-  test('uses custom paths with custom source when both exist', () {
-    final result = service.resolveDetailed(
+  test('uses custom paths with custom source when both exist', () async {
+    final result = await service.resolveDetailed(
       customFfmpegPath: fakeFfmpeg.path,
       customFfprobePath: fakeFfprobe.path,
     );
@@ -44,9 +44,9 @@ void main() {
 
   test(
     'reports explicit error instead of falling back on invalid custom ffmpeg',
-    () {
+    () async {
       final missing = p.join(tempDir.path, 'missing_ffmpeg.exe');
-      final result = service.resolveDetailed(
+      final result = await service.resolveDetailed(
         customFfmpegPath: missing,
         customFfprobePath: fakeFfprobe.path,
       );
@@ -57,15 +57,15 @@ void main() {
       expect(result.effectiveFfprobeStatus.isFound, isTrue);
       expect(result.effectiveFfprobeStatus.path, fakeFfprobe.path);
       expect(result.effectiveFfprobeStatus.source, FfmpegBinarySource.custom);
-      expect(service.resolveFfmpeg(customFfmpegPath: missing), isNull);
+      expect(await service.resolveFfmpeg(customFfmpegPath: missing), isNull);
     },
   );
 
   test(
     'reports explicit error instead of falling back on invalid custom ffprobe',
-    () {
+    () async {
       final missing = p.join(tempDir.path, 'missing_ffprobe.exe');
-      final result = service.resolveDetailed(
+      final result = await service.resolveDetailed(
         customFfmpegPath: fakeFfmpeg.path,
         customFfprobePath: missing,
       );
@@ -78,8 +78,8 @@ void main() {
     },
   );
 
-  test('matches executables inside a selected directory', () {
-    final matched = service.matchBinariesInDirectory(tempDir.path);
+  test('matches executables inside a selected directory', () async {
+    final matched = await service.matchBinariesInDirectory(tempDir.path);
     expect(matched.ffmpegPath, fakeFfmpeg.path);
     expect(matched.ffprobePath, fakeFfprobe.path);
   });
