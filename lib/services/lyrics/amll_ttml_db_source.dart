@@ -55,6 +55,27 @@ class AmllTtmlDbSource extends HttpLyricsSource {
   Future<List<_AmllIndexEntry>>? _inFlightIndexLoad;
   DateTime? _lastFailedAt;
   LyricSourceIssue? _lastIndexIssue;
+  int _preferredIndexMirror = 0;
+  int _preferredRawMirror = 0;
+
+  static Iterable<int> _orderedMirrorIndices(int count, int preferred) sync* {
+    if (count <= 0) return;
+    final start = preferred >= 0 && preferred < count ? preferred : 0;
+    for (var offset = 0; offset < count; offset++) {
+      yield (start + offset) % count;
+    }
+  }
+
+  Duration? _mirrorAttemptTimeout(
+    Stopwatch stopwatch, {
+    required int remainingMirrors,
+  }) {
+    final remaining = timeout - stopwatch.elapsed;
+    if (remaining <= Duration.zero) return null;
+    if (remainingMirrors <= 1) return remaining;
+    final sliceUs = remaining.inMicroseconds ~/ remainingMirrors;
+    return Duration(microseconds: sliceUs > 0 ? sliceUs : 1);
+  }
 
   @override
   LyricSourceId get id => LyricSourceId.amll;
@@ -208,9 +229,30 @@ class AmllTtmlDbSource extends HttpLyricsSource {
     }
 
     LyricSourceIssue? lastMirrorIssue;
-    for (final indexUrl in _indexUrls) {
+    final deadlineWatch = Stopwatch()..start();
+    final ordered = _orderedMirrorIndices(
+      _indexUrls.length,
+      _preferredIndexMirror,
+    ).toList(growable: false);
+    for (var i = 0; i < ordered.length; i++) {
+      final attemptTimeout = _mirrorAttemptTimeout(
+        deadlineWatch,
+        remainingMirrors: ordered.length - i,
+      );
+      if (attemptTimeout == null) {
+        lastMirrorIssue ??= const LyricSourceIssue(
+          state: LyricSourceHealthState.timeout,
+          message: 'AMLL-TTML-DB index request timed out',
+        );
+        break;
+      }
+      final idx = ordered[i];
+      final indexUrl = _indexUrls[idx];
       try {
-        final fetched = await _fetchIndexBytes(Uri.parse(indexUrl));
+        final fetched = await _fetchIndexBytes(
+          Uri.parse(indexUrl),
+          timeout: attemptTimeout,
+        );
         if (fetched.statusCode != 200) {
           lastMirrorIssue = LyricSourceIssue(
             state: LyricSourceHealthState.httpError,
@@ -230,6 +272,7 @@ class AmllTtmlDbSource extends HttpLyricsSource {
           );
           continue;
         }
+        _preferredIndexMirror = idx;
         _cachedEntries = entries;
         _cachedAt = _clock();
         _lastFailedAt = null;
@@ -287,7 +330,7 @@ class AmllTtmlDbSource extends HttpLyricsSource {
   }
 
   Future<({int statusCode, String? retryAfterHeader, Uint8List bytes})>
-  _fetchIndexBytes(Uri initialUri) async {
+  _fetchIndexBytes(Uri initialUri, {required Duration timeout}) async {
     final result = await HttpSourceSupport.fetchBoundedHttps(
       client,
       initialUri,
@@ -442,14 +485,26 @@ class AmllTtmlDbSource extends HttpLyricsSource {
         .map((url) => Uri.tryParse(url)?.host.toLowerCase() ?? '')
         .where((host) => host.isNotEmpty)
         .toSet();
-    for (final base in _rawLyricBaseUrls) {
+    final deadlineWatch = Stopwatch()..start();
+    final ordered = _orderedMirrorIndices(
+      _rawLyricBaseUrls.length,
+      _preferredRawMirror,
+    ).toList(growable: false);
+    for (var i = 0; i < ordered.length; i++) {
+      final attemptTimeout = _mirrorAttemptTimeout(
+        deadlineWatch,
+        remainingMirrors: ordered.length - i,
+      );
+      if (attemptTimeout == null) break;
+      final idx = ordered[i];
+      final base = _rawLyricBaseUrls[idx];
       try {
         final body = await LyricSourceHelpers.fetchTrustedText(
           client,
           Uri.parse('$base${Uri.encodeComponent(rawLyricFile)}'),
           allowedHostSuffixes: allowedHosts,
           headers: const {},
-          timeout: timeout,
+          timeout: attemptTimeout,
           sourceLabel: 'AMLL-TTML-DB',
         );
         if (body == null || body.trim().isEmpty) continue;
@@ -459,6 +514,7 @@ class AmllTtmlDbSource extends HttpLyricsSource {
           source: id.name,
         );
         if (doc.isNotEmpty) {
+          _preferredRawMirror = idx;
           return LyricSourceHelpers.enrichDocumentMetadata(
             doc,
             candidate,

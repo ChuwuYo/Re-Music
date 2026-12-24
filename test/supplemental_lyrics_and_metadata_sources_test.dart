@@ -8,7 +8,9 @@ import 'package:http/testing.dart';
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
+import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/joox_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lrcapi_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyric_source_registry.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -1048,6 +1050,189 @@ void main() {
         );
         expect(rejectedByHeader, isNull);
         expect(canceled, isTrue);
+      },
+    );
+  });
+
+  group('LrcApiLyricsSource', () {
+    const sampleTtml =
+        '<tt xmlns="http://www.w3.org/ns/ttml" '
+        'xmlns:itunes="http://music.apple.com/lyric-ttml-internal" '
+        'itunes:timing="Word"><body><div>'
+        '<p begin="1.000" end="2.500">'
+        '<span begin="1.000" end="1.800">Hello </span>'
+        '<span begin="1.800" end="2.500">World</span>'
+        '</p></div></body></tt>';
+
+    test(
+      'parses TTML verbatim candidate, upgrades cover URL, and derives fallback',
+      () async {
+        late Uri requestedUri;
+        final source = LrcApiLyricsSource(
+          client: MockClient((request) async {
+            requestedUri = request.url;
+            return jsonHttpResponse([
+              {
+                'id': '1721460924',
+                'title': '稻香',
+                'artist': '周杰伦',
+                'album': '魔杰座',
+                'duration': 223.453,
+                'cover': 'http://p1.music.126.net/example/cover.jpg',
+                'cover_format':
+                    'https://is1-ssl.mzstatic.com/image/{w}x{h}bb.jpg',
+                'lrc_ttml': sampleTtml,
+                'lrc': '[00:01.00]Fallback line',
+              },
+            ]);
+          }),
+        );
+        addTearDown(source.close);
+
+        final results = await source.search(
+          const LyricSearchQuery(title: '稻香', artists: ['周杰伦'], album: '魔杰座'),
+        );
+        expect(requestedUri.host, 'api.lrc.cx');
+        expect(requestedUri.path, '/jsonapi');
+        expect(requestedUri.queryParameters['title'], '稻香');
+        expect(requestedUri.queryParameters['artist'], '周杰伦');
+        expect(requestedUri.queryParameters['album'], '魔杰座');
+
+        expect(results, hasLength(1));
+        final candidate = results.single;
+        expect(candidate.sourceId, LyricSourceId.lrcapi);
+        expect(candidate.durationMs, 223453);
+        expect(candidate.hasVerbatimHint, isTrue);
+        expect(
+          candidate.extra['coverUrl'],
+          'https://p1.music.126.net/example/cover.jpg',
+        );
+        expect(
+          candidate.extra['coverFallbackUrl'],
+          'https://is1-ssl.mzstatic.com/image/600x600bb.jpg',
+        );
+
+        final doc = await source.fetchLyrics(candidate);
+        expect(doc, isNotNull);
+        expect(doc!.metadata.rawFormat, LyricFormat.ttml);
+        expect(doc.lines.single.originalText, 'Hello World');
+      },
+    );
+
+    test(
+      'falls back from untimed TTML to LRC and strips [!text] prefix',
+      () async {
+        final source = LrcApiLyricsSource(
+          client: MockClient((_) async {
+            return jsonHttpResponse([
+              {
+                'hash': 'abc123',
+                'title': 'Plain Song',
+                'artist': 'Artist A / Artist B',
+                'lrc_ttml':
+                    '<tt xmlns="http://www.w3.org/ns/ttml" '
+                    'xmlns:itunes="http://music.apple.com/lyric-ttml-internal" '
+                    'itunes:timing="None"><body><div>'
+                    '<p><span begin="0:01.000" end="0:02.000">Untimed</span></p>'
+                    '</div></body></tt>',
+                'lrc': '[!text]First line\nSecond line',
+                'duration': 1e308,
+                'cover': 'https://user:pass@evil.example/cover.jpg',
+                'cover_format': '//cdn.example.com/art/{w}x{h}bb.jpg',
+              },
+            ]);
+          }),
+        );
+        addTearDown(source.close);
+
+        final results = await source.search(
+          const LyricSearchQuery(title: 'Plain Song'),
+        );
+        expect(results, hasLength(1));
+        expect(results.single.hasVerbatimHint, isFalse);
+        expect(results.single.artists, ['Artist A', 'Artist B']);
+        expect(results.single.durationMs, isNull);
+        expect(
+          results.single.extra['coverUrl'],
+          'https://cdn.example.com/art/600x600bb.jpg',
+        );
+        expect(results.single.extra['coverFallbackUrl'], isNull);
+
+        final doc = await source.fetchLyrics(results.single);
+        expect(doc, isNotNull);
+        expect(doc!.lines.first.originalText, 'First line');
+
+        final emptyDoc = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.lrcapi,
+            id: 'empty',
+            title: 'Empty',
+            artists: [],
+            extra: {'lrcTtml': '<tt></tt>', 'lrc': '   '},
+          ),
+        );
+        expect(emptyDoc, isNull);
+      },
+    );
+
+    test(
+      'handles non-list JSON safely and throws SourceHttpException on 503',
+      () async {
+        final nonListSource = LrcApiLyricsSource(
+          client: MockClient((_) async => jsonHttpResponse({'error': 'none'})),
+        );
+        addTearDown(nonListSource.close);
+        expect(
+          await nonListSource.search(const LyricSearchQuery(title: 'Test')),
+          isEmpty,
+        );
+
+        final failingSource = LrcApiLyricsSource(
+          client: MockClient((_) async => http.Response('unavailable', 503)),
+        );
+        addTearDown(failingSource.close);
+        await expectLater(
+          failingSource.search(const LyricSearchQuery(title: 'Test')),
+          throwsA(isA<SourceHttpException>()),
+        );
+      },
+    );
+
+    test(
+      'registers LrcApi in MetadataSourceRegistry as default-disabled lyricBacked source',
+      () async {
+        final descriptor = MetadataSourceRegistry.descriptorOf(
+          MetadataSourceId.lrcapi,
+        );
+        expect(descriptor.defaultEnabled, isFalse);
+
+        final metaSource = descriptor.create(
+          client: MockClient((_) async {
+            return jsonHttpResponse([
+              {
+                'id': '42',
+                'title': 'Song',
+                'artist': 'Singer',
+                'album': 'Album',
+                'cover': 'http://cdn.example.com/cover.jpg',
+                'cover_format': 'https://cdn.example.com/{w}x{h}bb.jpg',
+                'lrc': '[00:01.00]Line',
+              },
+            ]);
+          }),
+        );
+        addTearDown(metaSource.close);
+
+        final results = await metaSource.search(
+          const MetadataSearchQuery(title: 'Song'),
+        );
+        expect(results, hasLength(1));
+        expect(results.single.sourceId, MetadataSourceId.lrcapi);
+        expect(results.single.coverUrl, 'https://cdn.example.com/cover.jpg');
+        expect(
+          results.single.coverFallbackUrl,
+          'https://cdn.example.com/600x600bb.jpg',
+        );
       },
     );
   });

@@ -816,5 +816,218 @@ void main() {
         expect(results, isEmpty);
       },
     );
+
+    test(
+      'remembers working raw mirror across fetches and wraps around on failure',
+      () async {
+        final hosts = <String>[];
+        var mirror1Alive = true;
+        var mirror0Alive = false;
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            hosts.add(request.url.host);
+            if (request.url.host == 'raw-0.test') {
+              return mirror0Alive
+                  ? http.Response.bytes(utf8.encode(_ttml), 200)
+                  : http.Response('down', 503);
+            }
+            if (request.url.host == 'raw-1.test') {
+              return mirror1Alive
+                  ? http.Response.bytes(utf8.encode(_ttml), 200)
+                  : http.Response('down', 503);
+            }
+            return http.Response('unexpected', 404);
+          }),
+          indexUrls: const ['https://index.test/index'],
+          rawLyricBaseUrls: const [
+            'https://raw-0.test/',
+            'https://raw-1.test/',
+          ],
+          enableDiskCache: false,
+        );
+        const candidate = LyricCandidate(
+          sourceId: LyricSourceId.amll,
+          id: '100-song.ttml',
+          title: 'Hello',
+          artists: ['Artist'],
+          extra: {'rawLyricFile': '100-song.ttml'},
+        );
+
+        // First fetch: mirror 0 fails -> falls back to mirror 1 and sticks.
+        expect(await source.fetchLyrics(candidate), isNotNull);
+        expect(hosts, ['raw-0.test', 'raw-1.test']);
+
+        // Second fetch: hits sticky mirror 1 directly without retrying mirror 0.
+        hosts.clear();
+        expect(await source.fetchLyrics(candidate), isNotNull);
+        expect(hosts, ['raw-1.test']);
+
+        // Third fetch: mirror 1 goes down, mirror 0 recovers -> wraps around.
+        hosts.clear();
+        mirror1Alive = false;
+        mirror0Alive = true;
+        expect(await source.fetchLyrics(candidate), isNotNull);
+        expect(hosts, ['raw-1.test', 'raw-0.test']);
+      },
+    );
+
+    test(
+      'default AMLL mirror lists are paired HTTPS URLs with domestic mirrors first',
+      () {
+        expect(AppConstants.amllIndexUrls.length, greaterThanOrEqualTo(5));
+        expect(
+          AppConstants.amllRawLyricBaseUrls,
+          hasLength(AppConstants.amllIndexUrls.length),
+        );
+        for (var i = 0; i < AppConstants.amllIndexUrls.length; i++) {
+          final indexUri = Uri.parse(AppConstants.amllIndexUrls[i]);
+          final rawUri = Uri.parse(AppConstants.amllRawLyricBaseUrls[i]);
+          expect(indexUri.scheme, 'https');
+          expect(rawUri.scheme, 'https');
+          expect(rawUri.host, indexUri.host);
+          expect(rawUri.path, endsWith('/'));
+        }
+        expect(
+          AppConstants.amllIndexUrls.last,
+          contains('raw.githubusercontent.com'),
+        );
+      },
+    );
+
+    test(
+      'remembers working index mirror across TTL refreshes and wraps around on failure',
+      () async {
+        var now = DateTime(2026, 1, 1);
+        final hosts = <String>[];
+        var mirror0Alive = false;
+        var mirror1Alive = true;
+        final indexBody = jsonEncode({
+          'rawLyricFile': '100-song.ttml',
+          'metadata': [
+            [
+              'musicName',
+              ['Hello'],
+            ],
+            [
+              'artists',
+              ['Artist'],
+            ],
+          ],
+        });
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            hosts.add(request.url.host);
+            if (request.url.host == 'index-0.test') {
+              return mirror0Alive
+                  ? http.Response.bytes(utf8.encode('$indexBody\n'), 200)
+                  : http.Response('down', 503);
+            }
+            if (request.url.host == 'index-1.test') {
+              return mirror1Alive
+                  ? http.Response.bytes(utf8.encode('$indexBody\n'), 200)
+                  : http.Response('down', 503);
+            }
+            return http.Response('unexpected', 404);
+          }),
+          indexUrls: const [
+            'https://index-0.test/index',
+            'https://index-1.test/index',
+          ],
+          rawLyricBaseUrls: const ['https://raw.test/'],
+          enableDiskCache: false,
+          cacheTtl: const Duration(minutes: 5),
+          clock: () => now,
+        );
+
+        // Cold load: mirror 0 fails -> falls back to mirror 1 and sticks.
+        expect(
+          await source.search(const LyricSearchQuery(title: 'Hello')),
+          hasLength(1),
+        );
+        expect(hosts, ['index-0.test', 'index-1.test']);
+
+        // After TTL expiry: hits sticky mirror 1 directly.
+        hosts.clear();
+        now = now.add(const Duration(minutes: 6));
+        expect(
+          await source.search(const LyricSearchQuery(title: 'Hello')),
+          hasLength(1),
+        );
+        expect(hosts, ['index-1.test']);
+
+        // Mirror 1 goes down, mirror 0 recovers -> wraps around to mirror 0.
+        hosts.clear();
+        mirror1Alive = false;
+        mirror0Alive = true;
+        now = now.add(const Duration(minutes: 6));
+        expect(
+          await source.search(const LyricSearchQuery(title: 'Hello')),
+          hasLength(1),
+        );
+        expect(hosts, ['index-1.test', 'index-0.test']);
+      },
+    );
+
+    test(
+      'fails over across five mirrors with three hanging hosts within a single shared timeout budget',
+      () async {
+        final indexBody = jsonEncode({
+          'rawLyricFile': '100-song.ttml',
+          'metadata': [
+            [
+              'musicName',
+              ['Hello'],
+            ],
+            [
+              'artists',
+              ['Artist'],
+            ],
+          ],
+        });
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            if (request.url.host.startsWith('hung-')) {
+              return Completer<http.Response>().future;
+            }
+            if (request.url.host.startsWith('down-')) {
+              return http.Response('unavailable', 503);
+            }
+            if (request.url.host == 'index-ok.test') {
+              return http.Response.bytes(utf8.encode('$indexBody\n'), 200);
+            }
+            if (request.url.host == 'raw-ok.test') {
+              return http.Response.bytes(utf8.encode(_ttml), 200);
+            }
+            return http.Response('unexpected', 404);
+          }),
+          indexUrls: const [
+            'https://hung-index-0.test/index',
+            'https://hung-index-1.test/index',
+            'https://hung-index-2.test/index',
+            'https://down-index-3.test/index',
+            'https://index-ok.test/index',
+          ],
+          rawLyricBaseUrls: const [
+            'https://hung-raw-0.test/',
+            'https://hung-raw-1.test/',
+            'https://hung-raw-2.test/',
+            'https://down-raw-3.test/',
+            'https://raw-ok.test/',
+          ],
+          enableDiskCache: false,
+          timeout: const Duration(milliseconds: 250),
+        );
+
+        final results = await source
+            .search(const LyricSearchQuery(title: 'Hello'))
+            .timeout(const Duration(seconds: 2));
+        expect(results, hasLength(1));
+
+        final doc = await source
+            .fetchLyrics(results.single)
+            .timeout(const Duration(seconds: 2));
+        expect(doc, isNotNull);
+      },
+    );
   });
 }

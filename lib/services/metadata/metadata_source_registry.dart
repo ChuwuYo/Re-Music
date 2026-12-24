@@ -106,6 +106,10 @@ class MetadataSourceRegistry {
               MusicBrainzMetadataSource(client: client, timeout: timeout),
           labelBuilder: (l10n) => l10n.metadataSourceMusicBrainz,
         ),
+        MetadataSourceDescriptor.lyricBacked(
+          id: MetadataSourceId.lrcapi,
+          lyricSourceId: LyricSourceId.lrcapi,
+        ),
       ]);
 
   static final Map<MetadataSourceId, MetadataSourceDescriptor> _byId = {
