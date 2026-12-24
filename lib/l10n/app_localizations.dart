@@ -1796,6 +1796,12 @@ abstract class AppLocalizations {
   /// **'JOOX'**
   String get lyricsSourceJoox;
 
+  /// No description provided for @lyricsSourceLrcapi.
+  ///
+  /// In en, this message translates to:
+  /// **'LrcApi'**
+  String get lyricsSourceLrcapi;
+
   /// No description provided for @lyricsCheckSources.
   ///
   /// In en, this message translates to:
@@ -2063,7 +2069,7 @@ abstract class AppLocalizations {
   /// No description provided for @lyricsSourceDisclaimerBody.
   ///
   /// In en, this message translates to:
-  /// **'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db) and LRCLIB (lrclib.net).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.'**
+  /// **'Selected decryption and translation layout conventions reference open-source projects including LDDC, WXRIW/QQMusicDecoder, 163MusicLyrics, and MusicPlayer2; community lyrics come from AMLL-TTML-DB (amll-dev/amll-ttml-db), LRCLIB (lrclib.net), and LrcApi (HisAtri/LrcApi).\n\nThird-party platform APIs (NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX) and all lyric copyrights belong to their respective owners and platforms. BragiMint has no official affiliation with them, hosts or stores no lyrics, and is strictly for personal study and managing local audio you own.'**
   String get lyricsSourceDisclaimerBody;
 
   /// No description provided for @metadataSavedSuccess.
@@ -2591,7 +2597,7 @@ abstract class AppLocalizations {
   /// No description provided for @metadataSourceDisclaimerBody.
   ///
   /// In en, this message translates to:
-  /// **'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, iTunes Search API, Deezer Public API, and MusicBrainz / Cover Art Archive. All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.'**
+  /// **'Single-track online metadata and cover matching runs on demand only (never in batch). Results come from public and third-party endpoints: NetEase Cloud Music, QQ Music, Kugou Music, Kuwo Music, Migu Music, Qianqian Music, JOOX, iTunes Search API, Deezer Public API, MusicBrainz / Cover Art Archive, and LrcApi (HisAtri/LrcApi). All metadata and artwork copyrights belong to their respective owners and platforms; for personal local library use only.'**
   String get metadataSourceDisclaimerBody;
 
   /// No description provided for @coverCarrierEmbedded.

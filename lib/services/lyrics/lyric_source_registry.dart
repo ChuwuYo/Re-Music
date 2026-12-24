@@ -6,6 +6,7 @@ import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
 import 'package:bragimint/services/lyrics/joox_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/kuwo_lyrics_source.dart';
+import 'package:bragimint/services/lyrics/lrcapi_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lrclib_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/services/lyrics/migu_lyrics_source.dart';
@@ -111,6 +112,14 @@ class LyricSourceRegistry {
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           LrclibLyricsSource(client: client, timeout: timeout),
       labelBuilder: (l10n) => l10n.lyricsSourceLrclib,
+    ),
+    LyricSourceDescriptor(
+      id: LyricSourceId.lrcapi,
+      defaultEnabled: false,
+      healthCheckQuery: chineseQuery,
+      create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
+          LrcApiLyricsSource(client: client, timeout: timeout),
+      labelBuilder: (l10n) => l10n.lyricsSourceLrcapi,
     ),
   ]);
 

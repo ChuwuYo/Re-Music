@@ -97,6 +97,7 @@ enum LyricSourceId {
   qianqian,
   joox,
   amll,
+  lrcapi,
 }
 
 /// Supported online metadata providers for single-track manual matching.
@@ -111,6 +112,7 @@ enum MetadataSourceId {
   itunes,
   deezer,
   musicbrainz,
+  lrcapi,
 }
 
 /// 歌词任务单项状态

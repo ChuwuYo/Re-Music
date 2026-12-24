@@ -816,5 +816,81 @@ void main() {
         expect(results, isEmpty);
       },
     );
+
+    test(
+      'remembers working raw mirror across fetches and wraps around on failure',
+      () async {
+        final hosts = <String>[];
+        var mirror1Alive = true;
+        var mirror0Alive = false;
+        final source = AmllTtmlDbSource(
+          client: MockClient((request) async {
+            hosts.add(request.url.host);
+            if (request.url.host == 'raw-0.test') {
+              return mirror0Alive
+                  ? http.Response.bytes(utf8.encode(_ttml), 200)
+                  : http.Response('down', 503);
+            }
+            if (request.url.host == 'raw-1.test') {
+              return mirror1Alive
+                  ? http.Response.bytes(utf8.encode(_ttml), 200)
+                  : http.Response('down', 503);
+            }
+            return http.Response('unexpected', 404);
+          }),
+          indexUrls: const ['https://index.test/index'],
+          rawLyricBaseUrls: const [
+            'https://raw-0.test/',
+            'https://raw-1.test/',
+          ],
+          enableDiskCache: false,
+        );
+        const candidate = LyricCandidate(
+          sourceId: LyricSourceId.amll,
+          id: '100-song.ttml',
+          title: 'Hello',
+          artists: ['Artist'],
+          extra: {'rawLyricFile': '100-song.ttml'},
+        );
+
+        // First fetch: mirror 0 fails -> falls back to mirror 1 and sticks.
+        expect(await source.fetchLyrics(candidate), isNotNull);
+        expect(hosts, ['raw-0.test', 'raw-1.test']);
+
+        // Second fetch: hits sticky mirror 1 directly without retrying mirror 0.
+        hosts.clear();
+        expect(await source.fetchLyrics(candidate), isNotNull);
+        expect(hosts, ['raw-1.test']);
+
+        // Third fetch: mirror 1 goes down, mirror 0 recovers -> wraps around.
+        hosts.clear();
+        mirror1Alive = false;
+        mirror0Alive = true;
+        expect(await source.fetchLyrics(candidate), isNotNull);
+        expect(hosts, ['raw-1.test', 'raw-0.test']);
+      },
+    );
+
+    test(
+      'default AMLL mirror lists are paired HTTPS URLs with domestic mirrors first',
+      () {
+        expect(AppConstants.amllIndexUrls.length, greaterThanOrEqualTo(5));
+        expect(
+          AppConstants.amllRawLyricBaseUrls,
+          hasLength(AppConstants.amllIndexUrls.length),
+        );
+        for (var i = 0; i < AppConstants.amllIndexUrls.length; i++) {
+          final indexUri = Uri.parse(AppConstants.amllIndexUrls[i]);
+          final rawUri = Uri.parse(AppConstants.amllRawLyricBaseUrls[i]);
+          expect(indexUri.scheme, 'https');
+          expect(rawUri.scheme, 'https');
+          expect(rawUri.host, indexUri.host);
+        }
+        expect(
+          AppConstants.amllIndexUrls.last,
+          contains('raw.githubusercontent.com'),
+        );
+      },
+    );
   });
 }

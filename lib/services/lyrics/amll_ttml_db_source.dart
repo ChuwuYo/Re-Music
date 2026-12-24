@@ -55,6 +55,16 @@ class AmllTtmlDbSource extends HttpLyricsSource {
   Future<List<_AmllIndexEntry>>? _inFlightIndexLoad;
   DateTime? _lastFailedAt;
   LyricSourceIssue? _lastIndexIssue;
+  int _preferredIndexMirror = 0;
+  int _preferredRawMirror = 0;
+
+  static Iterable<int> _orderedMirrorIndices(int count, int preferred) sync* {
+    if (count <= 0) return;
+    final start = preferred >= 0 && preferred < count ? preferred : 0;
+    for (var offset = 0; offset < count; offset++) {
+      yield (start + offset) % count;
+    }
+  }
 
   @override
   LyricSourceId get id => LyricSourceId.amll;
@@ -208,7 +218,11 @@ class AmllTtmlDbSource extends HttpLyricsSource {
     }
 
     LyricSourceIssue? lastMirrorIssue;
-    for (final indexUrl in _indexUrls) {
+    for (final idx in _orderedMirrorIndices(
+      _indexUrls.length,
+      _preferredIndexMirror,
+    )) {
+      final indexUrl = _indexUrls[idx];
       try {
         final fetched = await _fetchIndexBytes(Uri.parse(indexUrl));
         if (fetched.statusCode != 200) {
@@ -230,6 +244,7 @@ class AmllTtmlDbSource extends HttpLyricsSource {
           );
           continue;
         }
+        _preferredIndexMirror = idx;
         _cachedEntries = entries;
         _cachedAt = _clock();
         _lastFailedAt = null;
@@ -442,7 +457,11 @@ class AmllTtmlDbSource extends HttpLyricsSource {
         .map((url) => Uri.tryParse(url)?.host.toLowerCase() ?? '')
         .where((host) => host.isNotEmpty)
         .toSet();
-    for (final base in _rawLyricBaseUrls) {
+    for (final idx in _orderedMirrorIndices(
+      _rawLyricBaseUrls.length,
+      _preferredRawMirror,
+    )) {
+      final base = _rawLyricBaseUrls[idx];
       try {
         final body = await LyricSourceHelpers.fetchTrustedText(
           client,
@@ -459,6 +478,7 @@ class AmllTtmlDbSource extends HttpLyricsSource {
           source: id.name,
         );
         if (doc.isNotEmpty) {
+          _preferredRawMirror = idx;
           return LyricSourceHelpers.enrichDocumentMetadata(
             doc,
             candidate,

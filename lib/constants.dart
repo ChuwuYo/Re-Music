@@ -64,6 +64,7 @@ class AppConstants {
     LyricSourceId.joox,
     LyricSourceId.amll,
     LyricSourceId.lrclib,
+    LyricSourceId.lrcapi,
   ];
   static const Duration lyricRequestTimeout = Duration(seconds: 10);
   static const int lyricTextMaxBytes = 4 * 1024 * 1024;
@@ -77,6 +78,7 @@ class AppConstants {
   static const String appUserAgent =
       '$appName/$appVersion (https://github.com/ChuwuYo/BragiMint)';
   static const String lrclibUserAgent = appUserAgent;
+  static const String lrcApiJsonEndpoint = 'https://api.lrc.cx/jsonapi';
   static const String kuwoDecryptKey = 'yeelion';
   static const String kuwoSearchEndpoint = 'https://search.kuwo.cn/r.s';
   static const String kuwoNewLyricEndpoint =
@@ -146,12 +148,18 @@ class AppConstants {
   ];
   static const String krcMagicHeader = 'krc1';
   static const List<String> amllIndexUrls = [
-    'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/metadata/raw-lyrics-index.jsonl',
+    'https://amlldb.bikonoo.com/metadata/raw-lyrics-index.jsonl',
+    'https://amll-ttml-db.gbclstudio.cn/metadata/raw-lyrics-index.jsonl',
+    'https://fastly.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/metadata/raw-lyrics-index.jsonl',
     'https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/metadata/raw-lyrics-index.jsonl',
+    'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/metadata/raw-lyrics-index.jsonl',
   ];
   static const List<String> amllRawLyricBaseUrls = [
-    'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/raw-lyrics/',
+    'https://amlldb.bikonoo.com/raw-lyrics/',
+    'https://amll-ttml-db.gbclstudio.cn/raw-lyrics/',
+    'https://fastly.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/raw-lyrics/',
     'https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/raw-lyrics/',
+    'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/raw-lyrics/',
   ];
   static const Duration amllIndexCacheTtl = Duration(hours: 24);
   static const Duration amllIndexFailureCooldown = Duration(seconds: 60);

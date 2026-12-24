@@ -902,6 +902,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricsSourceJoox => 'JOOX';
 
   @override
+  String get lyricsSourceLrcapi => 'LrcApi';
+
+  @override
   String get lyricsCheckSources => '检测可用性';
 
   @override
@@ -1061,7 +1064,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsSourceDisclaimerBody =>
-      '部分解码方案与翻译排版规范参考自开源项目：LDDC、WXRIW/QQMusicDecoder、163MusicLyrics 与 MusicPlayer2；社区歌词数据来自开源库 AMLL-TTML-DB (amll-dev/amll-ttml-db) 与开放歌词库 LRCLIB (lrclib.net)。\n\n第三方平台接口（网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、咪咕音乐、千千音乐、JOOX）及词曲著作权均归原版权方与对应平台所有；本软件与上述项目及平台无官方关联，不托管、不存储亦不分发任何歌词内容，仅限个人学习与整理本地自有音频使用。';
+      '部分解码方案与翻译排版规范参考自开源项目：LDDC、WXRIW/QQMusicDecoder、163MusicLyrics 与 MusicPlayer2；社区歌词数据来自开源库 AMLL-TTML-DB (amll-dev/amll-ttml-db)、开放歌词库 LRCLIB (lrclib.net) 与开源公益接口 LrcApi (HisAtri/LrcApi)。\n\n第三方平台接口（网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、咪咕音乐、千千音乐、JOOX）及词曲著作权均归原版权方与对应平台所有；本软件与上述项目及平台无官方关联，不托管、不存储亦不分发任何歌词内容，仅限个人学习与整理本地自有音频使用。';
 
   @override
   String get metadataSavedSuccess => '标签已保存';
@@ -1346,7 +1349,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get metadataSourceDisclaimerBody =>
-      '单曲在线元数据与封面检索仅限手动按需使用（不用于批量扫库）。数据来源于公开与第三方接口：网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、咪咕音乐、千千音乐、JOOX、iTunes Search API、Deezer Public API 以及 MusicBrainz / Cover Art Archive（社区开放库）。相关元数据与封面著作权归原权利人及对应平台所有，仅限个人整理本地自有音频使用。';
+      '单曲在线元数据与封面检索仅限手动按需使用（不用于批量扫库）。数据来源于公开与第三方接口：网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、咪咕音乐、千千音乐、JOOX、iTunes Search API、Deezer Public API、MusicBrainz / Cover Art Archive（社区开放库）以及 LrcApi (HisAtri/LrcApi)。相关元数据与封面著作权归原权利人及对应平台所有，仅限个人整理本地自有音频使用。';
 
   @override
   String get coverCarrierEmbedded => '内嵌封面';
