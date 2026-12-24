@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
@@ -177,63 +176,34 @@ class ProbeService {
     List<String> arguments,
   ) async {
     final filePath = arguments.isNotEmpty ? arguments.last : '<unknown>';
-    Process? process;
-    Future<int>? exitCodeFuture;
-    Future<List<int>>? stdoutFuture;
-    Future<List<int>>? stderrFuture;
-    void ignorePendingFutures() {
-      exitCodeFuture?.ignore();
-      stdoutFuture?.ignore();
-      stderrFuture?.ignore();
-    }
-
-    var timedOut = false;
     try {
-      final startFuture = _processStarter(executable, arguments);
-      unawaited(
-        startFuture.then((lateProcess) {
-          if (timedOut) {
-            unawaited(
-              terminateProcess(lateProcess, gracePeriod: _killGracePeriod),
-            );
-          }
-        }, onError: (Object _) {}),
+      final result = await runProcessWithTimeout(
+        executable,
+        arguments,
+        timeout: _timeout,
+        killGracePeriod: _killGracePeriod,
+        captureStdout: true,
+        captureStderr: true,
+        startProcess: _processStarter,
       );
-      process = await startFuture.timeout(_timeout);
-      try {
-        process.stdin.close().ignore();
-      } on Object {
-        // Best-effort close so ffprobe never waits on stdin.
-      }
-      exitCodeFuture = process.exitCode;
-      stdoutFuture = _collectBytes(process.stdout);
-      stderrFuture = _collectBytes(process.stderr);
-
-      final results = await Future.wait<Object?>([
-        exitCodeFuture,
-        stdoutFuture,
-        stderrFuture,
-      ]).timeout(_timeout);
-
-      final exitCode = results[0] as int;
-      final stdoutText = _decodeProcessOutput(results[1]);
-      final stderrText = _decodeProcessOutput(results[2]).trim();
-      if (exitCode != 0) {
+      final stdoutText = _decodeProcessOutput(result.stdoutBytes);
+      final stderrText = _decodeProcessOutput(result.stderrBytes).trim();
+      if (result.exitCode != 0) {
         _appendProbeErrorLog(
           filePath: filePath,
           stage: 'ffprobe',
-          message: 'Exit code $exitCode',
+          message: 'Exit code ${result.exitCode}',
           rawOutput: stderrText,
         );
-        throw ProcessException(executable, arguments, stderrText, exitCode);
+        throw ProcessException(
+          executable,
+          arguments,
+          stderrText,
+          result.exitCode,
+        );
       }
       return stdoutText;
     } on TimeoutException {
-      timedOut = true;
-      ignorePendingFutures();
-      if (process != null) {
-        await terminateProcess(process, gracePeriod: _killGracePeriod);
-      }
       _appendProbeErrorLog(
         filePath: filePath,
         stage: 'ffprobe_timeout',
@@ -242,14 +212,6 @@ class ProbeService {
       );
       rethrow;
     }
-  }
-
-  static Future<List<int>> _collectBytes(Stream<List<int>> stream) async {
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in stream) {
-      builder.add(chunk);
-    }
-    return builder.takeBytes();
   }
 
   static String _decodeProcessOutput(Object? raw) {

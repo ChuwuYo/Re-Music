@@ -58,6 +58,7 @@ class TranscodeTaskQueue {
   final RegExp _progressPattern = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)');
   final Set<TranscodeProcessHandle> _activeProcesses = {};
   final Map<TranscodeProcessHandle, Future<void>> _terminatingProcesses = {};
+  Completer<void>? _cancelSignal;
   bool _cancelled = false;
 
   bool get isCancelled => _cancelled;
@@ -75,6 +76,10 @@ class TranscodeTaskQueue {
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
+    final cancelSignal = _cancelSignal;
+    if (cancelSignal != null && !cancelSignal.isCompleted) {
+      cancelSignal.complete();
+    }
     for (final process in List<TranscodeProcessHandle>.of(_activeProcesses)) {
       unawaited(_terminateHandle(process));
     }
@@ -100,6 +105,7 @@ class TranscodeTaskQueue {
     required void Function(TranscodeItem item) onItemUpdated,
   }) async {
     _cancelled = false;
+    _cancelSignal = Completer<void>();
     _activeProcesses.clear();
     _terminatingProcesses.clear();
     final runnable = items.where((item) => item.canRun).toList(growable: false);
@@ -230,10 +236,18 @@ class TranscodeTaskQueue {
         StreamSubscription<List<int>>? stderrSubscription;
         Timer? idleTimer;
         Timer? maxTimer;
+        final stdoutDone = Completer<void>();
+        final stderrDone = Completer<void>();
+        void completeStreams() {
+          if (!stdoutDone.isCompleted) stdoutDone.complete();
+          if (!stderrDone.isCompleted) stderrDone.complete();
+        }
+
         void triggerTimeout(String reason) {
           if (_cancelled || timedOut) return;
           timedOut = true;
           timeoutReason = reason;
+          completeStreams();
           unawaited(_terminateHandle(process));
         }
 
@@ -261,7 +275,6 @@ class TranscodeTaskQueue {
             );
           }
 
-          final stdoutDone = Completer<void>();
           stdoutSubscription = process.stdout.listen(
             (_) => resetIdleTimer(),
             onDone: () {
@@ -271,7 +284,6 @@ class TranscodeTaskQueue {
               if (!stdoutDone.isCompleted) stdoutDone.complete();
             },
           );
-          final stderrDone = Completer<void>();
 
           stderrSubscription = process.stderr.listen(
             (chunk) {
@@ -294,8 +306,19 @@ class TranscodeTaskQueue {
           if (_cancelled || timedOut) {
             await _terminatingProcesses[process];
           } else {
-            await stdoutDone.future;
-            await stderrFuture;
+            final drainFuture = Future.wait<void>([
+              stdoutDone.future,
+              stderrFuture,
+            ]);
+            final cancelFuture = _cancelSignal?.future;
+            if (cancelFuture != null) {
+              await Future.any<void>([drainFuture, cancelFuture]);
+              if (_cancelled || timedOut) {
+                await _terminatingProcesses[process];
+              }
+            } else {
+              await drainFuture;
+            }
           }
         } finally {
           idleTimer?.cancel();

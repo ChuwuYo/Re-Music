@@ -93,13 +93,15 @@ void main() async {
     transcodeProvider.setEnableDither(settings.enableTranscodeDither);
     transcodeProvider.setOutputMode(settings.transcodeOutputMode);
     transcodeProvider.setOutputDirectory(settings.transcodeOutputDirectory);
-    unawaited(
-      transcodeProvider.setCustomBinaryPaths(
-        ffmpegPath: settings.ffmpegPath,
-        ffprobePath: settings.ffprobePath,
-        validateExecutable: true,
-      ),
-    );
+    if (settings.ffmpegPath != null || settings.ffprobePath != null) {
+      unawaited(
+        transcodeProvider.setCustomBinaryPaths(
+          ffmpegPath: settings.ffmpegPath,
+          ffprobePath: settings.ffprobePath,
+          validateExecutable: true,
+        ),
+      );
+    }
     transcodeProvider.setConcurrency(settings.transcodeConcurrency);
     transcodeProvider.setSortCriteria(settings.transcodeSortCriteria);
     transcodeProvider.setSortAscending(settings.transcodeSortAscending);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:bragimint/services/ffmpeg_binary_service.dart';
+import 'package:bragimint/services/process_utils.dart';
 
 import 'support/process_fakes.dart';
 
@@ -132,5 +134,96 @@ void main() {
         ProcessSignal.sigkill,
       ]);
     });
+  });
+
+  group('system PATH lookup and shared timeout helper', () {
+    test(
+      'resolveDetailed resolves binaries from async PATH lookup and handles timeout',
+      () async {
+        const isolatedService = FfmpegBinaryService(candidateDirectories: []);
+        final found = await isolatedService.resolveDetailed(
+          startProcess: (_, args) async {
+            final target = args.single.contains('ffprobe')
+                ? fakeFfprobe.path
+                : fakeFfmpeg.path;
+            return FakeProcess(
+              exitCode: 0,
+              stdoutBytes: utf8.encode('$target\n'),
+            );
+          },
+        );
+        expect(found.isFound, isTrue);
+        expect(found.paths?.ffmpegSource, FfmpegBinarySource.systemPath);
+        expect(found.paths?.ffprobeSource, FfmpegBinarySource.systemPath);
+
+        final hungProcesses = <FakeProcess>[];
+        final timedOut = await isolatedService.resolveDetailed(
+          pathLookupTimeout: const Duration(milliseconds: 20),
+          startProcess: (_, _) async {
+            final process = FakeProcess(hang: true);
+            hungProcesses.add(process);
+            return process;
+          },
+        );
+        expect(timedOut.isFound, isFalse);
+        expect(timedOut.errorKind, FfmpegBinaryErrorKind.missing);
+        expect(hungProcesses, hasLength(2));
+        for (final process in hungProcesses) {
+          expect(process.killSignals, [
+            ProcessSignal.sigterm,
+            ProcessSignal.sigkill,
+          ]);
+        }
+      },
+    );
+
+    test(
+      'runProcessWithTimeout enforces a single deadline and cleans up late starters',
+      () async {
+        final hungProcess = FakeProcess(hang: true);
+        final stopwatch = Stopwatch()..start();
+        await expectLater(
+          runProcessWithTimeout(
+            'ffmpeg',
+            const ['-version'],
+            timeout: const Duration(milliseconds: 50),
+            killGracePeriod: const Duration(milliseconds: 10),
+            captureStdout: false,
+            captureStderr: false,
+            startProcess: (_, _) async {
+              await Future<void>.delayed(const Duration(milliseconds: 30));
+              return hungProcess;
+            },
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        stopwatch.stop();
+        expect(hungProcess.killSignals, [
+          ProcessSignal.sigterm,
+          ProcessSignal.sigkill,
+        ]);
+
+        final lateStarter = Completer<Process>();
+        final lateProcess = FakeProcess(hang: true);
+        await expectLater(
+          runProcessWithTimeout(
+            'ffmpeg',
+            const ['-version'],
+            timeout: const Duration(milliseconds: 20),
+            killGracePeriod: const Duration(milliseconds: 10),
+            captureStdout: false,
+            captureStderr: false,
+            startProcess: (_, _) => lateStarter.future,
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        lateStarter.complete(lateProcess);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(lateProcess.killSignals, [
+          ProcessSignal.sigterm,
+          ProcessSignal.sigkill,
+        ]);
+      },
+    );
   });
 }

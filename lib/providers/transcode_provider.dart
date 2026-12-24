@@ -386,9 +386,11 @@ class TranscodeProvider extends ChangeNotifier {
     if (_isBusy || _disposed) return;
     final nextFfmpeg = FfmpegBinaryService.normalizeOptionalPath(ffmpegPath);
     final nextFfprobe = FfmpegBinaryService.normalizeOptionalPath(ffprobePath);
+    final shouldValidate =
+        validateExecutable && (nextFfmpeg != null || nextFfprobe != null);
     if (nextFfmpeg == _customFfmpegPath &&
         nextFfprobe == _customFfprobePath &&
-        !validateExecutable) {
+        !shouldValidate) {
       return;
     }
     if (nextFfmpeg != _customFfmpegPath) {
@@ -407,7 +409,7 @@ class TranscodeProvider extends ChangeNotifier {
     _customFfmpegPath = nextFfmpeg;
     _customFfprobePath = nextFfprobe;
     _customFfmpegPathNotifier?.value = _customFfmpegPath;
-    await refreshBinaryStatus(validateCustom: validateExecutable);
+    await refreshBinaryStatus(validateCustom: shouldValidate);
   }
 
   Future<void> resetCustomBinaryPaths() {

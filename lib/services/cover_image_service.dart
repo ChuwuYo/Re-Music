@@ -781,42 +781,19 @@ Future<Uint8List> _encodeJpeg(
       '$q',
       output.path,
     ];
-    Process? process;
-    Future<int>? exitCodeFuture;
-    Future<void>? stdoutFuture;
-    Future<void>? stderrFuture;
     try {
-      process = await Process.start(
+      final result = await runProcessWithTimeout(
         ffmpegPath,
         args,
-      ).timeout(AppConstants.coverFfmpegTimeout);
-      try {
-        process.stdin.close().ignore();
-      } on Object {
-        // Best-effort close so ffmpeg never waits on stdin.
-      }
-      exitCodeFuture = process.exitCode;
-      stdoutFuture = process.stdout.drain<void>();
-      stderrFuture = process.stderr.drain<void>();
-      final results = await Future.wait<Object?>([
-        exitCodeFuture,
-        stdoutFuture,
-        stderrFuture,
-      ]).timeout(AppConstants.coverFfmpegTimeout);
-      final exitCode = results[0] as int;
-      if (exitCode != 0 || !output.existsSync()) {
+        timeout: AppConstants.coverFfmpegTimeout,
+        killGracePeriod: AppConstants.shortProcessKillGracePeriod,
+        captureStdout: false,
+        captureStderr: false,
+      );
+      if (result.exitCode != 0 || !output.existsSync()) {
         throw StateError('Unable to compress cover image');
       }
     } on TimeoutException {
-      exitCodeFuture?.ignore();
-      stdoutFuture?.ignore();
-      stderrFuture?.ignore();
-      if (process != null) {
-        await terminateProcess(
-          process,
-          gracePeriod: AppConstants.shortProcessKillGracePeriod,
-        );
-      }
       throw StateError('Unable to compress cover image');
     }
     final bytes = output.readAsBytesSync();

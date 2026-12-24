@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -43,36 +42,22 @@ class SystemFontService {
   /// 读取系统字体族列表；任何失败均返回空列表（调用方回退到内置字体）。
   Future<List<String>> loadFamilies() async {
     if (_processStarter == null && !Platform.isWindows) return const [];
-    Process? process;
-    Future<String>? stdoutFuture;
-    Future<void>? stderrFuture;
-    Future<int>? exitCodeFuture;
     try {
-      process = await (_processStarter ?? _defaultProcessStarter)(
+      final result = await runProcessWithTimeout(
         'powershell.exe',
         ['-NoProfile', '-NonInteractive', '-Command', _enumerateScript],
-      ).timeout(_timeout);
-      process.stdin.close().ignore();
-      stderrFuture = process.stderr.drain<void>();
-      stderrFuture.ignore();
-      stdoutFuture = process.stdout
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join();
-      exitCodeFuture = process.exitCode;
-      final (stdout, exitCode) = await (
-        stdoutFuture,
-        exitCodeFuture,
-      ).wait.timeout(_timeout);
-      if (exitCode != 0) return const [];
+        timeout: _timeout,
+        killGracePeriod: _killGracePeriod,
+        captureStdout: true,
+        captureStderr: false,
+        startProcess: _processStarter ?? _defaultProcessStarter,
+      );
+      if (result.exitCode != 0) return const [];
+      final stdout = const Utf8Decoder(
+        allowMalformed: true,
+      ).convert(result.stdoutBytes);
       return parseFamilies(stdout);
     } on Object {
-      // 超时或异常时忽略残余流异常并升级强杀子进程，避免残留 PowerShell。
-      stdoutFuture?.ignore();
-      stderrFuture?.ignore();
-      exitCodeFuture?.ignore();
-      if (process != null) {
-        await terminateProcess(process, gracePeriod: _killGracePeriod);
-      }
       return const [];
     }
   }

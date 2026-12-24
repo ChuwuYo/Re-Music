@@ -9,6 +9,7 @@ import 'package:bragimint/models/audio_probe_info.dart';
 import 'package:bragimint/models/transcode_decision.dart';
 import 'package:bragimint/models/transcode_item.dart';
 import 'package:bragimint/models/transcode_request.dart';
+import 'package:bragimint/services/file_task_coordinator.dart';
 import 'package:bragimint/services/probe_service.dart';
 import 'package:bragimint/services/transcode_command_builder.dart';
 import 'package:bragimint/services/transcode_task_queue.dart';
@@ -819,6 +820,162 @@ void main() {
         await dir.delete(recursive: true);
       }
     });
+
+    test(
+      'resets idle timer on output and enforces maxTimeout with kill escalation',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
+        Timer? pulse;
+        try {
+          final inputPath = p.join(dir.path, 'source.flac');
+          await File(inputPath).writeAsString('input');
+          final hungExit = Completer<int>();
+          final hungStderr = StreamController<List<int>>();
+          late FakeProcessHandle handle;
+          handle = FakeProcessHandle(
+            stderr: hungStderr.stream,
+            exitCodeFuture: hungExit.future,
+            onKill: () {
+              if (handle.killSignals.contains(ProcessSignal.sigkill) &&
+                  !hungExit.isCompleted) {
+                pulse?.cancel();
+                hungExit.complete(-9);
+                hungStderr.close();
+              }
+            },
+          );
+
+          final queue = TranscodeTaskQueue(
+            ffmpegExecutablePath: 'ffmpeg',
+            probeService: ProbeService(ffprobeExecutablePath: 'ffprobe'),
+            commandBuilder: const TranscodeCommandBuilder(),
+            idleTimeout: const Duration(milliseconds: 45),
+            maxTimeout: const Duration(milliseconds: 100),
+            killGracePeriod: const Duration(milliseconds: 15),
+            processStarter: (_, _) async {
+              pulse = Timer.periodic(const Duration(milliseconds: 20), (_) {
+                if (!hungStderr.isClosed) {
+                  hungStderr.add(utf8.encode('time=00:00:01.00\n'));
+                }
+              });
+              return handle;
+            },
+          );
+
+          final item = TranscodeItem(
+            inputPath: inputPath,
+            probeInfo: _inputProbe(
+              path: inputPath,
+              kind: AudioEncodingKind.flac,
+              sampleRate: 96000,
+              bitDepth: 24,
+              durationSeconds: 10,
+            ),
+            decision: const TranscodeDecision(
+              shouldTranscode: true,
+              outputFormat: TranscodeOutputFormat.mp3,
+              targetSampleRate: 44100,
+              targetBitDepth: null,
+              targetBitRateKbps: 320,
+              requiresFormatChange: true,
+              requiresSampleRateChange: true,
+              requiresBitDepthChange: false,
+            ),
+            status: TranscodeItemStatus.ready,
+          );
+
+          final results = await queue.run(
+            items: [item],
+            request: _request(outputFormat: TranscodeOutputFormat.mp3),
+            onItemUpdated: (_) {},
+          );
+
+          expect(results, hasLength(1));
+          expect(item.status, TranscodeItemStatus.error);
+          expect(item.message, contains('max duration'));
+          expect(handle.killSignals, [
+            ProcessSignal.sigterm,
+            ProcessSignal.sigkill,
+          ]);
+        } finally {
+          pulse?.cancel();
+          await dir.delete(recursive: true);
+        }
+      },
+    );
+
+    test(
+      'cancel unblocks post-exit open stdio streams and releases lock after exit',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_queue_');
+        final openStderr = StreamController<List<int>>();
+        try {
+          final inputPath = p.join(dir.path, 'source.flac');
+          await File(inputPath).writeAsString('input');
+          final coordinator = FileTaskCoordinator();
+          final started = Completer<void>();
+          final handle = FakeProcessHandle(
+            stderr: openStderr.stream,
+            exitCodeFuture: Future<int>.value(0),
+          );
+
+          final queue = TranscodeTaskQueue(
+            ffmpegExecutablePath: 'ffmpeg',
+            probeService: ProbeService(ffprobeExecutablePath: 'ffprobe'),
+            commandBuilder: const TranscodeCommandBuilder(),
+            coordinator: coordinator,
+            idleTimeout: const Duration(seconds: 5),
+            killGracePeriod: const Duration(milliseconds: 15),
+            processStarter: (_, args) async {
+              await File(args.last).writeAsString('partial');
+              if (!started.isCompleted) started.complete();
+              return handle;
+            },
+          );
+
+          final item = TranscodeItem(
+            inputPath: inputPath,
+            probeInfo: _inputProbe(
+              path: inputPath,
+              kind: AudioEncodingKind.flac,
+              sampleRate: 96000,
+              bitDepth: 24,
+              durationSeconds: 10,
+            ),
+            decision: const TranscodeDecision(
+              shouldTranscode: true,
+              outputFormat: TranscodeOutputFormat.mp3,
+              targetSampleRate: 44100,
+              targetBitDepth: null,
+              targetBitRateKbps: 320,
+              requiresFormatChange: true,
+              requiresSampleRateChange: true,
+              requiresBitDepthChange: false,
+            ),
+            status: TranscodeItemStatus.ready,
+          );
+
+          final runFuture = queue.run(
+            items: [item],
+            request: _request(outputFormat: TranscodeOutputFormat.mp3),
+            onItemUpdated: (_) {},
+          );
+          await started.future;
+          await Future<void>.delayed(const Duration(milliseconds: 15));
+
+          queue.cancel();
+          final results = await runFuture.timeout(const Duration(seconds: 2));
+
+          expect(results, isEmpty);
+          expect(item.status, TranscodeItemStatus.ready);
+          expect(File(p.join(dir.path, 'source.mp3')).existsSync(), isFalse);
+          expect(coordinator.isFileLocked(inputPath), isFalse);
+        } finally {
+          await openStderr.close();
+          await dir.delete(recursive: true);
+        }
+      },
+    );
   });
 }
 

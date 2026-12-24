@@ -97,7 +97,11 @@ class FfmpegBinaryResolution {
 }
 
 class FfmpegBinaryService {
-  const FfmpegBinaryService();
+  const FfmpegBinaryService({
+    @visibleForTesting List<String>? candidateDirectories,
+  }) : _candidateDirectoriesOverride = candidateDirectories;
+
+  final List<String>? _candidateDirectoriesOverride;
 
   static String executableName(String baseName) =>
       AppConstants.executableNameFor(baseName, isWindows: Platform.isWindows);
@@ -231,55 +235,28 @@ class FfmpegBinaryService {
     if (normalized == null || !await _isExistingFile(normalized)) {
       return false;
     }
-    Process? process;
-    Future<int>? exitCodeFuture;
-    Future<String>? stdoutFuture;
-    Future<void>? stderrFuture;
-    void ignorePendingFutures() {
-      exitCodeFuture?.ignore();
-      stdoutFuture?.ignore();
-      stderrFuture?.ignore();
-    }
-
     try {
-      process = await (startProcess ?? Process.start)(normalized, ['-version']);
-      try {
-        process.stdin.close().ignore();
-      } on Object {
-        // Best-effort close so binaries waiting on stdin do not hang.
-      }
-      exitCodeFuture = process.exitCode;
-      stdoutFuture = const Utf8Decoder(
-        allowMalformed: true,
-      ).bind(process.stdout).join();
-      stderrFuture = process.stderr.drain<void>();
-
-      final results = await Future.wait<Object?>([
-        exitCodeFuture,
-        stdoutFuture,
-        stderrFuture,
-      ]).timeout(timeout);
-
-      final exitCode = results[0] as int;
-      final stdout = (results[1] as String).toLowerCase();
-      if (exitCode != 0) {
+      final result = await runProcessWithTimeout(
+        normalized,
+        ['-version'],
+        timeout: timeout,
+        killGracePeriod: AppConstants.shortProcessKillGracePeriod,
+        captureStdout: true,
+        captureStderr: false,
+        startProcess: startProcess,
+      );
+      if (result.exitCode != 0) {
         return false;
       }
+      final stdout = const Utf8Decoder(
+        allowMalformed: true,
+      ).convert(result.stdoutBytes).toLowerCase();
       return stdout.contains('${expectedTool.toLowerCase()} version');
     } on TimeoutException {
-      ignorePendingFutures();
-      if (process != null) {
-        await terminateProcess(
-          process,
-          gracePeriod: AppConstants.shortProcessKillGracePeriod,
-        );
-      }
       return false;
     } on ProcessException {
-      ignorePendingFutures();
       return false;
     } on Exception {
-      ignorePendingFutures();
       return false;
     }
   }
@@ -436,60 +413,35 @@ class FfmpegBinaryService {
     Future<Process> Function(String executable, List<String> arguments)?
     startProcess,
   }) async {
-    Process? process;
-    Future<int>? exitCodeFuture;
-    Future<String>? stdoutFuture;
-    Future<void>? stderrFuture;
-    void ignorePendingFutures() {
-      exitCodeFuture?.ignore();
-      stdoutFuture?.ignore();
-      stderrFuture?.ignore();
-    }
-
     try {
       final command = Platform.isWindows ? 'where' : 'which';
-      process = await (startProcess ?? Process.start)(command, [
-        name,
-      ]).timeout(timeout);
-      try {
-        process.stdin.close().ignore();
-      } on Object {
-        // Best-effort close.
-      }
-      exitCodeFuture = process.exitCode;
-      stdoutFuture = const Utf8Decoder(
-        allowMalformed: true,
-      ).bind(process.stdout).join();
-      stderrFuture = process.stderr.drain<void>();
-      final results = await Future.wait<Object?>([
-        exitCodeFuture,
-        stdoutFuture,
-        stderrFuture,
-      ]).timeout(timeout);
-      final exitCode = results[0] as int;
-      final stdout = results[1] as String;
-      if (exitCode == 0) {
+      final result = await runProcessWithTimeout(
+        command,
+        [name],
+        timeout: timeout,
+        killGracePeriod: AppConstants.shortProcessKillGracePeriod,
+        captureStdout: true,
+        captureStderr: false,
+        startProcess: startProcess,
+      );
+      if (result.exitCode == 0) {
+        final stdout = const Utf8Decoder(
+          allowMalformed: true,
+        ).convert(result.stdoutBytes);
         final firstLine = stdout.trim().split('\n').first.trim();
         if (firstLine.isNotEmpty && await _isExistingFile(firstLine)) {
           return firstLine;
         }
       }
-    } on TimeoutException {
-      ignorePendingFutures();
-      if (process != null) {
-        await terminateProcess(
-          process,
-          gracePeriod: AppConstants.shortProcessKillGracePeriod,
-        );
-      }
     } catch (_) {
-      ignorePendingFutures();
       // Fallback lookup is best-effort.
     }
     return null;
   }
 
   List<String> _candidateDirectories() {
+    final override = _candidateDirectoriesOverride;
+    if (override != null) return override;
     final exeDir = File(Platform.resolvedExecutable).parent.path;
     final currentDir = Directory.current.path;
     final platformDir = platformDirectoryName();

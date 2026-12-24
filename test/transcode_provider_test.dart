@@ -390,7 +390,127 @@ void main() {
         expect(provider.items.map((e) => e.inputPath), ['a.flac']);
       },
     );
+
+    test(
+      'setCustomBinaryPaths with null paths and validateExecutable skips redundant refresh',
+      () async {
+        var resolveCalls = 0;
+        final service = _SequencedBinaryService(() {
+          resolveCalls++;
+          return Future.value(
+            const FfmpegBinaryResolution.found(
+              FfmpegBinaryPaths(ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe'),
+            ),
+          );
+        });
+        final provider = TranscodeProvider(binaryService: service);
+        addTearDown(provider.dispose);
+        await Future<void>.delayed(Duration.zero);
+        expect(resolveCalls, 1);
+
+        await provider.setCustomBinaryPaths(
+          ffmpegPath: null,
+          ffprobePath: null,
+          validateExecutable: true,
+        );
+        expect(resolveCalls, 1);
+      },
+    );
+
+    test(
+      'ordinary refresh during in-flight custom validation still enforces invalid result',
+      () async {
+        final validationGate = Completer<bool>();
+        final service = _GatedValidatingBinaryService(validationGate.future);
+        final provider = TranscodeProvider(binaryService: service);
+        addTearDown(provider.dispose);
+        await Future<void>.delayed(Duration.zero);
+
+        final setFuture = provider.setCustomBinaryPaths(
+          ffmpegPath: 'C:/custom/ffmpeg.exe',
+          validateExecutable: true,
+        );
+        await Future<void>.delayed(Duration.zero);
+        final ordinaryRefresh = provider.refreshBinaryStatus();
+
+        validationGate.complete(false);
+        await Future.wait([setFuture, ordinaryRefresh]);
+
+        expect(
+          provider.binaryErrorKind,
+          FfmpegBinaryErrorKind.customFfmpegInvalid,
+        );
+        expect(provider.binaryPaths, isNull);
+      },
+    );
+
+    test(
+      'pickAndScanDirectory and startTranscoding reserve busy ownership before first await',
+      () async {
+        final dirGate = Completer<String?>();
+        var pickCalls = 0;
+        final provider = TranscodeProvider(
+          binaryService: const FakeBinaryService.found(),
+          pickDirectory: () {
+            pickCalls++;
+            return dirGate.future;
+          },
+        );
+        addTearDown(provider.dispose);
+        await Future<void>.delayed(Duration.zero);
+
+        final firstPick = provider.pickAndScanDirectory();
+        expect(provider.isBusy, isTrue);
+        final concurrentPick = await provider.pickAndScanDirectory();
+        final concurrentStart = await provider.startTranscoding();
+
+        expect(concurrentPick.cancelled, isTrue);
+        expect(concurrentStart.succeeded, 0);
+        expect(pickCalls, 1);
+
+        dirGate.complete(null);
+        await firstPick;
+        expect(provider.isBusy, isFalse);
+      },
+    );
   });
+}
+
+class _GatedValidatingBinaryService extends FfmpegBinaryService {
+  _GatedValidatingBinaryService(this._validationResult);
+
+  final Future<bool> _validationResult;
+
+  @override
+  Future<FfmpegBinaryResolution> resolveDetailed({
+    String? customFfmpegPath,
+    String? customFfprobePath,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+    Duration pathLookupTimeout = AppConstants.ffmpegPathLookupTimeout,
+  }) async {
+    return FfmpegBinaryResolution.found(
+      FfmpegBinaryPaths(
+        ffmpegPath: customFfmpegPath ?? 'auto_ffmpeg',
+        ffprobePath: customFfprobePath ?? 'auto_ffprobe',
+        ffmpegSource: customFfmpegPath != null
+            ? FfmpegBinarySource.custom
+            : FfmpegBinarySource.systemPath,
+        ffprobeSource: customFfprobePath != null
+            ? FfmpegBinarySource.custom
+            : FfmpegBinarySource.systemPath,
+      ),
+    );
+  }
+
+  @override
+  Future<bool> validateBinary(
+    String path, {
+    required String expectedTool,
+    Duration timeout = AppConstants.ffmpegValidationTimeout,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+  }) => _validationResult;
 }
 
 class _MutableValidatingBinaryService extends FfmpegBinaryService {
