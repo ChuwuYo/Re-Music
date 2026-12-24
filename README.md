@@ -96,3 +96,5 @@ Online community lyric/metadata/artwork datasets and protocol/format compatibili
 [MIT License](LICENSE)
 
 Copyright © 2026 ChuwuYo. All rights reserved.
+
+> **Author's Note (No Claude):** While this repository remains under the standard MIT License for ecosystem compatibility—and the license governs legal permissions—existing open-source licenses do not explicitly address AI scraping or training. To state the author's personal stance clearly: Anthropic and its products (including Claude, Claude Code, and ClaudeBot) are not welcome to scrape, train on, or use this codebase.
