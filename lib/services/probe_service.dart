@@ -1,25 +1,40 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../constants.dart';
 import '../models/audio_probe_info.dart';
+import 'process_utils.dart';
 
 typedef ProbeCommandRunner =
     Future<String> Function(String executable, List<String> arguments);
 
+typedef ProbeProcessStarter =
+    Future<Process> Function(String executable, List<String> arguments);
+
 class ProbeService {
   final String ffprobeExecutablePath;
-  final ProbeCommandRunner _runner;
+  final ProbeCommandRunner? _runner;
+  final Duration _timeout;
+  final Duration _killGracePeriod;
+  final ProbeProcessStarter _processStarter;
 
   ProbeService({
     required this.ffprobeExecutablePath,
     ProbeCommandRunner? runner,
-  }) : _runner = runner ?? _defaultRunner;
+    Duration timeout = AppConstants.probeTimeout,
+    Duration killGracePeriod = AppConstants.shortProcessKillGracePeriod,
+    @visibleForTesting ProbeProcessStarter? processStarter,
+  }) : _runner = runner,
+       _timeout = timeout,
+       _killGracePeriod = killGracePeriod,
+       _processStarter = processStarter ?? Process.start;
 
   Future<AudioProbeInfo> probeFile(String filePath) async {
-    final probeText = await _runner(ffprobeExecutablePath, [
+    final arguments = [
       '-v',
       'error',
       '-select_streams',
@@ -29,7 +44,10 @@ class ProbeService {
       '-of',
       'default=noprint_wrappers=1:nokey=0',
       filePath,
-    ]);
+    ];
+    final probeText = _runner != null
+        ? await _runner(ffprobeExecutablePath, arguments)
+        : await _defaultRunner(ffprobeExecutablePath, arguments);
     try {
       // Writer-aware parsing: prefer explicit format detection over
       // exception-driven fallback for predictable control flow.
@@ -153,34 +171,47 @@ class ProbeService {
     );
   }
 
-  static Future<String> _defaultRunner(
+  Future<String> _defaultRunner(
     String executable,
     List<String> arguments,
   ) async {
-    final result = await Process.run(
-      executable,
-      arguments,
-      stdoutEncoding: null,
-      stderrEncoding: null,
-    );
-    final stdoutText = _decodeProcessOutput(result.stdout);
-    final stderrText = _decodeProcessOutput(result.stderr).trim();
-    if (result.exitCode != 0) {
-      final filePath = arguments.isNotEmpty ? arguments.last : '<unknown>';
-      _appendProbeErrorLog(
-        filePath: filePath,
-        stage: 'ffprobe',
-        message: 'Exit code ${result.exitCode}',
-        rawOutput: stderrText,
-      );
-      throw ProcessException(
+    final filePath = arguments.isNotEmpty ? arguments.last : '<unknown>';
+    try {
+      final result = await runProcessWithTimeout(
         executable,
         arguments,
-        stderrText,
-        result.exitCode,
+        timeout: _timeout,
+        killGracePeriod: _killGracePeriod,
+        captureStdout: true,
+        captureStderr: true,
+        startProcess: _processStarter,
       );
+      final stdoutText = _decodeProcessOutput(result.stdoutBytes);
+      final stderrText = _decodeProcessOutput(result.stderrBytes).trim();
+      if (result.exitCode != 0) {
+        _appendProbeErrorLog(
+          filePath: filePath,
+          stage: 'ffprobe',
+          message: 'Exit code ${result.exitCode}',
+          rawOutput: stderrText,
+        );
+        throw ProcessException(
+          executable,
+          arguments,
+          stderrText,
+          result.exitCode,
+        );
+      }
+      return stdoutText;
+    } on TimeoutException {
+      _appendProbeErrorLog(
+        filePath: filePath,
+        stage: 'ffprobe_timeout',
+        message: 'Timed out after ${_timeout.inMilliseconds}ms',
+        rawOutput: '',
+      );
+      rethrow;
     }
-    return stdoutText;
   }
 
   static String _decodeProcessOutput(Object? raw) {

@@ -519,6 +519,15 @@ class AppConstants {
   static String executableNameFor(String baseName, {required bool isWindows}) =>
       isWindows ? '$baseName.exe' : baseName;
   static const Duration ffmpegValidationTimeout = Duration(seconds: 5);
+  static const Duration ffmpegPathLookupTimeout = Duration(seconds: 5);
+  static const Duration processKillGracePeriod = Duration(seconds: 2);
+  static const Duration shortProcessKillGracePeriod = Duration(
+    milliseconds: 500,
+  );
+  static const Duration probeTimeout = Duration(seconds: 30);
+  static const Duration coverFfmpegTimeout = Duration(seconds: 30);
+  static const Duration transcodeIdleTimeout = Duration(minutes: 5);
+  static const Duration transcodeMaxTimeout = Duration(minutes: 30);
   static const String replaceTempFileMarker = '.bragimint-transcoding';
   static const String ffmpegWindowsDownloadUrl =
       'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.7z';

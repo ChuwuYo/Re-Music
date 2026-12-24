@@ -69,8 +69,10 @@ class TranscodeControlPanel extends StatelessWidget {
       );
     }
 
-    void handleRefreshBinaryStatus() {
-      context.read<TranscodeProvider>().refreshBinaryStatus();
+    Future<void> handleRefreshBinaryStatus() async {
+      await context.read<TranscodeProvider>().refreshBinaryStatus(
+        validateCustom: true,
+      );
       if (!context.mounted) return;
       final message = ErrorMessageMapper.formatBinaryRefreshMessage(
         l10n,

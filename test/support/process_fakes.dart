@@ -47,10 +47,13 @@ class FakeBinaryService extends FfmpegBinaryService {
   final List<String>? expectedTools;
 
   @override
-  FfmpegBinaryResolution resolveDetailed({
+  Future<FfmpegBinaryResolution> resolveDetailed({
     String? customFfmpegPath,
     String? customFfprobePath,
-  }) {
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+    Duration pathLookupTimeout = AppConstants.ffmpegPathLookupTimeout,
+  }) async {
     if (resolveCallback != null) {
       return resolveCallback!(customFfmpegPath, customFfprobePath);
     }
@@ -70,9 +73,9 @@ class FakeBinaryService extends FfmpegBinaryService {
   }
 
   @override
-  ({String? ffmpegPath, String? ffprobePath}) matchBinariesInDirectory(
+  Future<({String? ffmpegPath, String? ffprobePath})> matchBinariesInDirectory(
     String directoryPath,
-  ) => folderMatch;
+  ) async => folderMatch;
 }
 
 class FakeProcess implements Process {
@@ -193,6 +196,7 @@ class FakeProcessHandle implements TranscodeProcessHandle {
   final Stream<List<int>> _stderr;
   final Future<int> _exitCode;
   final void Function()? _onKill;
+  final List<ProcessSignal> killSignals = [];
   bool killed = false;
 
   @override
@@ -205,8 +209,9 @@ class FakeProcessHandle implements TranscodeProcessHandle {
   Future<int> get exitCode => _exitCode;
 
   @override
-  bool kill() {
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
     killed = true;
+    killSignals.add(signal);
     _onKill?.call();
     return true;
   }

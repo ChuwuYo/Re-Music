@@ -614,6 +614,10 @@ void main() {
             LyricSourceRegistry.descriptorOf(descriptor.id),
             same(descriptor),
           );
+          expect(
+            descriptor.defaultEnabled,
+            AppConstants.defaultLyricSourceOrder.contains(descriptor.id),
+          );
           expect(descriptor.healthCheckQuery.keyword, isNotEmpty);
         }
 

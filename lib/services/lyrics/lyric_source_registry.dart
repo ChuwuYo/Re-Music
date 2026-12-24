@@ -18,17 +18,17 @@ import 'package:bragimint/services/lyrics/qq_music_lyrics_source.dart';
 class LyricSourceDescriptor {
   const LyricSourceDescriptor({
     required this.id,
-    required this.defaultEnabled,
     required this.healthCheckQuery,
     required this.create,
     required this.labelBuilder,
   });
 
   final LyricSourceId id;
-  final bool defaultEnabled;
   final LyricSearchQuery healthCheckQuery;
   final LyricsSource Function({http.Client? client, Duration timeout}) create;
   final String Function(AppLocalizations l10n) labelBuilder;
+
+  bool get defaultEnabled => AppConstants.defaultLyricSourceOrder.contains(id);
 }
 
 class LyricSourceRegistry {
@@ -43,7 +43,6 @@ class LyricSourceRegistry {
   static final List<LyricSourceDescriptor> descriptors = List.unmodifiable([
     LyricSourceDescriptor(
       id: LyricSourceId.netease,
-      defaultEnabled: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           NeteaseLyricsSource(client: client, timeout: timeout),
@@ -51,7 +50,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.qq,
-      defaultEnabled: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           QqMusicLyricsSource(client: client, timeout: timeout),
@@ -59,7 +57,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.kugou,
-      defaultEnabled: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           KugouLyricsSource(client: client, timeout: timeout),
@@ -67,7 +64,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.kuwo,
-      defaultEnabled: true,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           KuwoLyricsSource(client: client, timeout: timeout),
@@ -75,7 +71,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.migu,
-      defaultEnabled: false,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           MiguLyricsSource(client: client, timeout: timeout),
@@ -83,7 +78,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.qianqian,
-      defaultEnabled: false,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           QianqianLyricsSource(client: client, timeout: timeout),
@@ -91,7 +85,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.joox,
-      defaultEnabled: false,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           JooxLyricsSource(client: client, timeout: timeout),
@@ -99,7 +92,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.amll,
-      defaultEnabled: true,
       healthCheckQuery: internationalQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           AmllTtmlDbSource(client: client, timeout: timeout),
@@ -107,7 +99,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.lrclib,
-      defaultEnabled: true,
       healthCheckQuery: internationalQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           LrclibLyricsSource(client: client, timeout: timeout),
@@ -115,7 +106,6 @@ class LyricSourceRegistry {
     ),
     LyricSourceDescriptor(
       id: LyricSourceId.lrcapi,
-      defaultEnabled: false,
       healthCheckQuery: chineseQuery,
       create: ({client, timeout = AppConstants.lyricRequestTimeout}) =>
           LrcApiLyricsSource(client: client, timeout: timeout),
@@ -135,11 +125,8 @@ class LyricSourceRegistry {
   static List<LyricSourceId> get allIds =>
       List.unmodifiable(descriptors.map((descriptor) => descriptor.id));
 
-  static List<LyricSourceId> get defaultEnabledIds => List.unmodifiable(
-    descriptors
-        .where((descriptor) => descriptor.defaultEnabled)
-        .map((descriptor) => descriptor.id),
-  );
+  static List<LyricSourceId> get defaultEnabledIds =>
+      AppConstants.defaultLyricSourceOrder;
 
   static LyricsSource create(
     LyricSourceId id, {
