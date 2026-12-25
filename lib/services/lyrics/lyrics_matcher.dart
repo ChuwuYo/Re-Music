@@ -41,15 +41,19 @@ class PreparedLyricQuery {
 }
 
 List<Set<String>> _buildArtistVariantSets(List<String> artists) {
-  final seen = <String>{};
-  final variants = <Set<String>>[];
+  final byNormalized = <String, Set<String>>{};
   for (final rawArtist in artists) {
     final norm = LyricsMatcher.normalizeText(rawArtist);
-    if (norm.isNotEmpty && seen.add(norm)) {
-      variants.add(LyricsMatcher._artistVariants(rawArtist, norm));
+    if (norm.isEmpty) continue;
+    final variants = LyricsMatcher._artistVariants(rawArtist, norm);
+    final existing = byNormalized[norm];
+    if (existing == null) {
+      byNormalized[norm] = variants;
+    } else {
+      existing.addAll(variants);
     }
   }
-  return variants;
+  return byNormalized.values.toList(growable: false);
 }
 
 /// Pre-normalized candidate fields for reuse across searches (e.g. AMLL index).
@@ -109,9 +113,9 @@ class LyricsMatcher {
   static const double _albumWeight = 0.05;
 
   static final RegExp _versionMarker = RegExp(
-    r'\blive\b|\bremix\b|\bdj\b|\binstrumental\b|\binst\b|off\s*vocal|'
+    r'\blive\b|\bremix\b|\bdj\b|\binstrumental\b|\binst\b|\boff\s*vocal\b|'
     r'伴奏|纯音乐|翻唱|\bcover\b|\bacoustic\b|演唱会|现场|'
-    r'tv\s*size|tvサイズ|\bkaraoke\b|卡拉\s*ok|\bdemo\b',
+    r'\btv\s*size\b|tvサイズ|\bkaraoke\b|卡拉\s*ok|\bdemo\b',
     caseSensitive: false,
   );
   static final RegExp _artistAliasParens = RegExp(
@@ -321,29 +325,50 @@ class LyricsMatcher {
     if (queryArtists.isEmpty && candidateArtists.isEmpty) return 1.0;
     if (queryArtists.isEmpty || candidateArtists.isEmpty) return 0.0;
 
-    final unmatchedCandidateIndices = <int>{
-      for (var i = 0; i < candidateArtists.length; i++) i,
-    };
-    final remainingQuery = <int>[];
-    var matches = 0.0;
-    // Match exact artist names (including parenthesized aliases) first so
-    // fuzzy matching cannot steal them.
-    for (var q = 0; q < queryArtists.length; q++) {
+    // Build exact-match adjacency (including parenthesized aliases) and find a
+    // maximum-cardinality matching so greedy order cannot steal exact pairs.
+    final exactEdges = List<List<int>>.generate(queryArtists.length, (q) {
       final qVars = queryArtists[q];
-      int? exactCandidateIdx;
-      for (final c in unmatchedCandidateIndices) {
-        if (qVars.any(candidateArtists[c].contains)) {
-          exactCandidateIdx = c;
-          break;
+      return [
+        for (var c = 0; c < candidateArtists.length; c++)
+          if (qVars.any(candidateArtists[c].contains)) c,
+      ];
+    });
+    final matchedQueryForCandidate = List<int>.filled(
+      candidateArtists.length,
+      -1,
+    );
+    final matchedCandidateForQuery = List<int>.filled(queryArtists.length, -1);
+
+    bool tryAugment(int q, List<bool> visited) {
+      for (final c in exactEdges[q]) {
+        if (visited[c]) continue;
+        visited[c] = true;
+        final prevQ = matchedQueryForCandidate[c];
+        if (prevQ == -1 || tryAugment(prevQ, visited)) {
+          matchedQueryForCandidate[c] = q;
+          matchedCandidateForQuery[q] = c;
+          return true;
         }
       }
-      if (exactCandidateIdx != null) {
-        unmatchedCandidateIndices.remove(exactCandidateIdx);
-        matches += 1.0;
-      } else {
-        remainingQuery.add(q);
-      }
+      return false;
     }
+
+    for (var q = 0; q < queryArtists.length; q++) {
+      if (exactEdges[q].isEmpty) continue;
+      final visited = List<bool>.filled(candidateArtists.length, false);
+      tryAugment(q, visited);
+    }
+
+    final unmatchedCandidateIndices = <int>{
+      for (var c = 0; c < candidateArtists.length; c++)
+        if (matchedQueryForCandidate[c] == -1) c,
+    };
+    final remainingQuery = <int>[
+      for (var q = 0; q < queryArtists.length; q++)
+        if (matchedCandidateForQuery[q] == -1) q,
+    ];
+    var matches = (queryArtists.length - remainingQuery.length).toDouble();
     if (remainingQuery.isNotEmpty && unmatchedCandidateIndices.isNotEmpty) {
       final pairs = <({int qIndex, int cIndex, double similarity})>[];
       for (final q in remainingQuery) {

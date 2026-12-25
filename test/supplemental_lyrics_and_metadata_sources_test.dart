@@ -1179,6 +1179,33 @@ void main() {
         );
         expect(singleQuotedDoc!.lines.single.originalText, 'Fallback');
 
+        const commentedTtml =
+            "<!-- itunes:timing='none' -->"
+            '<tt itunes:timing="Word"><body><div>'
+            '<p begin="1s" end="2s"><span begin="1s" end="2s">Timed</span></p>'
+            '</div></body></tt>';
+        final commentedSource = LrcApiLyricsSource(
+          client: MockClient(
+            (_) async => jsonHttpResponse([
+              {
+                'id': 'commented',
+                'title': 'Timed Song',
+                'lrc_ttml': commentedTtml,
+                'lrc': '[00:01.00]Fallback',
+              },
+            ]),
+          ),
+        );
+        addTearDown(commentedSource.close);
+        final commentedResults = await commentedSource.search(
+          const LyricSearchQuery(title: 'Timed Song'),
+        );
+        expect(commentedResults.single.hasVerbatimHint, isTrue);
+        final commentedDoc = await commentedSource.fetchLyrics(
+          commentedResults.single,
+        );
+        expect(commentedDoc!.lines.single.originalText, 'Timed');
+
         final emptyDoc = await source.fetchLyrics(
           const LyricCandidate(
             sourceId: LyricSourceId.lrcapi,

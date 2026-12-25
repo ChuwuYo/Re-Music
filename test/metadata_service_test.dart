@@ -1692,63 +1692,123 @@ void main() {
       },
     );
 
-    test('VorbisArtistTagParser skips oversized FLAC Vorbis comment block', () {
+    test('VorbisArtistTagParser enforces comment block size bounds', () {
       final tempDir = Directory.systemTemp.createTempSync(
         'vorbis_bounds_test_',
       );
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final oversizedLen = AppConstants.vorbisCommentMaxBytes + 1;
-      final flacFile = File('${tempDir.path}/oversized.flac');
-      flacFile.writeAsBytesSync([
-        0x66, 0x4C, 0x61, 0x43, // fLaC
-        0x84, // isLast=1, blockType=4 (VORBIS_COMMENT)
-        (oversizedLen >> 16) & 0xFF,
-        (oversizedLen >> 8) & 0xFF,
-        oversizedLen & 0xFF,
-      ]);
-      final parsed = VorbisArtistTagParser.readArtists(flacFile.path);
-      expect(parsed[AppConstants.tagArtistTrackKey], isEmpty);
-      expect(parsed[AppConstants.tagArtistAlbumKey], isEmpty);
 
-      // Multi-page Ogg OpusTags exceeding vorbisCommentMaxBytes stops safely.
-      final oggFile = File('${tempDir.path}/oversized.ogg');
-      final ogg = BytesBuilder();
-      void writeOggPage(List<int> payload) {
-        final fullSegs = payload.length ~/ 255;
-        final rem = payload.length % 255;
-        final segCount = fullSegs + (rem > 0 ? 1 : 0);
-        ogg
-          ..add(utf8.encode('OggS'))
-          ..add(Uint8List(22))
-          ..addByte(segCount)
-          ..add(List<int>.filled(fullSegs, 255));
-        if (rem > 0) ogg.addByte(rem);
-        ogg.add(payload);
+      Uint8List buildCommentPayload(int padLen) {
+        final padComment = BytesBuilder()
+          ..add(utf8.encode('PAD='))
+          ..add(Uint8List(padLen)..fillRange(0, padLen, 0x61));
+        final padBytes = padComment.toBytes();
+        final artistBytes = utf8.encode('ARTIST=Alice');
+        List<int> u32le(int v) => [
+          v & 0xFF,
+          (v >> 8) & 0xFF,
+          (v >> 16) & 0xFF,
+          (v >> 24) & 0xFF,
+        ];
+        return (BytesBuilder()
+              ..add(u32le(0)) // vendorLen
+              ..add(u32le(2)) // commentCount
+              ..add(u32le(padBytes.length))
+              ..add(padBytes)
+              ..add(u32le(artistBytes.length))
+              ..add(artistBytes))
+            .toBytes();
       }
 
-      final page1 = BytesBuilder()
-        ..add(utf8.encode('OpusTags'))
-        ..add([0, 0, 0, 0]) // vendorLen = 0
-        ..add([1, 0, 0, 0]) // commentCount = 1
-        ..add([
-          oversizedLen & 0xFF,
-          (oversizedLen >> 8) & 0xFF,
-          (oversizedLen >> 16) & 0xFF,
-          (oversizedLen >> 24) & 0xFF,
-        ]);
-      writeOggPage(page1.toBytes());
-      final chunk = Uint8List(255 * 255);
-      for (
-        var written = 0;
-        written <= AppConstants.vorbisCommentMaxBytes;
-        written += chunk.length
-      ) {
-        writeOggPage(chunk);
+      void writeFlac(File file, Uint8List payload) {
+        final len = payload.length;
+        file.writeAsBytesSync(
+          (BytesBuilder()
+                ..add([
+                  0x66, 0x4C, 0x61, 0x43, // fLaC
+                  0x84, // isLast=1, blockType=4 (VORBIS_COMMENT)
+                  (len >> 16) & 0xFF,
+                  (len >> 8) & 0xFF,
+                  len & 0xFF,
+                ])
+                ..add(payload))
+              .toBytes(),
+        );
       }
-      oggFile.writeAsBytesSync(ogg.toBytes());
-      final oggParsed = VorbisArtistTagParser.readArtists(oggFile.path);
+
+      void writeOgg(File file, Uint8List payload, {required int pageSize}) {
+        final ogg = BytesBuilder();
+        void writePage(List<int> pagePayload) {
+          final fullSegs = pagePayload.length ~/ 255;
+          final rem = pagePayload.length % 255;
+          final segCount = fullSegs + (rem > 0 ? 1 : 0);
+          ogg
+            ..add(utf8.encode('OggS'))
+            ..add(Uint8List(22))
+            ..addByte(segCount)
+            ..add(List<int>.filled(fullSegs, 255));
+          if (rem > 0) ogg.addByte(rem);
+          ogg.add(pagePayload);
+        }
+
+        final fullStream =
+            (BytesBuilder()
+                  ..add(utf8.encode('OpusTags'))
+                  ..add(payload))
+                .toBytes();
+        for (var off = 0; off < fullStream.length; off += pageSize) {
+          final end = (off + pageSize < fullStream.length)
+              ? off + pageSize
+              : fullStream.length;
+          writePage(fullStream.sublist(off, end));
+        }
+        file.writeAsBytesSync(ogg.toBytes());
+      }
+
+      // 1) Below-limit control: complete artist-bearing payloads preserve Alice.
+      final validPayload = buildCommentPayload(64);
+      final validFlac = File('${tempDir.path}/valid.flac');
+      writeFlac(validFlac, validPayload);
+      expect(
+        VorbisArtistTagParser.readArtists(
+          validFlac.path,
+        )[AppConstants.tagArtistTrackKey],
+        ['Alice'],
+      );
+      final validOgg = File('${tempDir.path}/valid.ogg');
+      writeOgg(validOgg, validPayload, pageSize: 32);
+      expect(
+        VorbisArtistTagParser.readArtists(
+          validOgg.path,
+        )[AppConstants.tagArtistTrackKey],
+        ['Alice'],
+      );
+
+      // 2) Above-limit complete artist-bearing payloads are rejected by size cap.
+      final oversizedPayload = buildCommentPayload(
+        AppConstants.vorbisCommentMaxBytes,
+      );
+      final oversizedFlac = File('${tempDir.path}/oversized.flac');
+      writeFlac(oversizedFlac, oversizedPayload);
+      final flacParsed = VorbisArtistTagParser.readArtists(oversizedFlac.path);
+      expect(flacParsed[AppConstants.tagArtistTrackKey], isEmpty);
+      expect(flacParsed[AppConstants.tagArtistAlbumKey], isEmpty);
+
+      final oversizedOgg = File('${tempDir.path}/oversized.ogg');
+      writeOgg(oversizedOgg, oversizedPayload, pageSize: 255 * 255);
+      final oggParsed = VorbisArtistTagParser.readArtists(oversizedOgg.path);
       expect(oggParsed[AppConstants.tagArtistTrackKey], isEmpty);
       expect(oggParsed[AppConstants.tagArtistAlbumKey], isEmpty);
+
+      // 3) Truncated FLAC header with no payload still fails safely.
+      final truncatedFlac = File('${tempDir.path}/truncated.flac');
+      truncatedFlac.writeAsBytesSync([0x66, 0x4C, 0x61, 0x43, 0x84, 0, 0, 32]);
+      expect(
+        VorbisArtistTagParser.readArtists(
+          truncatedFlac.path,
+        )[AppConstants.tagArtistTrackKey],
+        isEmpty,
+      );
     });
   });
 }

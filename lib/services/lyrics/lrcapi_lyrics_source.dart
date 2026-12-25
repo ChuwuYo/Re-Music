@@ -21,8 +21,13 @@ class LrcApiLyricsSource extends HttpLyricsSource {
     r'<\s*span\b[^>]*\bbegin\s*=',
     caseSensitive: false,
   );
-  static final RegExp _untimedTtmlPattern = RegExp(
-    r'''itunes:timing\s*=\s*["']none["']''',
+  static final RegExp _xmlComment = RegExp(r'<!--[\s\S]*?-->');
+  static final RegExp _ttmlRootTag = RegExp(
+    r'<\s*(?:[a-z0-9_-]+:)?tt\b([^>]*)>',
+    caseSensitive: false,
+  );
+  static final RegExp _untimedTtmlAttr = RegExp(
+    r'''(?:^|\s)itunes:timing\s*=\s*(?:"\s*none\s*"|'\s*none\s*')(?=\s|/|$)''',
     caseSensitive: false,
   );
   static final RegExp _plainTextPrefix = RegExp(
@@ -132,7 +137,7 @@ class LrcApiLyricsSource extends HttpLyricsSource {
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
     final ttml = LyricSourceHelpers.nonEmptyString(candidate.extra['lrcTtml']);
-    if (ttml.isNotEmpty && !_untimedTtmlPattern.hasMatch(ttml)) {
+    if (ttml.isNotEmpty && !_isUntimedTtml(ttml.replaceAll(_xmlComment, ''))) {
       final doc = LyricParser.parse(
         ttml,
         formatHint: LyricFormat.ttml,
@@ -162,9 +167,15 @@ class LrcApiLyricsSource extends HttpLyricsSource {
     return null;
   }
 
+  static bool _isUntimedTtml(String withoutComments) {
+    final root = _ttmlRootTag.firstMatch(withoutComments);
+    return root != null && _untimedTtmlAttr.hasMatch(root.group(1)!);
+  }
+
   static bool _hasTimedTtml(String ttml) {
-    if (_untimedTtmlPattern.hasMatch(ttml)) return false;
-    return _ttmlWordSpan.hasMatch(ttml);
+    final withoutComments = ttml.replaceAll(_xmlComment, '');
+    if (_isUntimedTtml(withoutComments)) return false;
+    return _ttmlWordSpan.hasMatch(withoutComments);
   }
 
   static List<String> _parseArtists(Map<String, dynamic> item) {

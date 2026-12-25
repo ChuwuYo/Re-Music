@@ -398,6 +398,78 @@ void main() {
           ),
           1.0,
         );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: 'Idol', artists: []),
+            candidate(title: 'Idol (TV Size)', artists: []),
+          ),
+          lessThan(0.4),
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: 'Vocalists Off', artists: []),
+            candidate(title: 'Off Vocalists', artists: []),
+          ),
+          1.0,
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: 'Sized TV', artists: []),
+            candidate(title: 'TV Sized', artists: []),
+          ),
+          1.0,
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: '晴天', artists: ['周杰伦']),
+            candidate(
+              title: '晴天',
+              artists: ['周杰伦 Jay Chou', '周杰伦 (Jay Chou)'],
+              album: '',
+              durationMs: null,
+            ),
+          ),
+          1.0,
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(
+              title: '晴天',
+              artists: ['周杰伦 Jay Chou', '周杰伦 (Jay Chou)'],
+            ),
+            candidate(
+              title: '晴天',
+              artists: ['周杰伦'],
+              album: '',
+              durationMs: null,
+            ),
+          ),
+          1.0,
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: 'Duet', artists: ['A (B)', 'A']),
+            candidate(
+              title: 'Duet',
+              artists: ['A', 'B'],
+              album: '',
+              durationMs: null,
+            ),
+          ),
+          1.0,
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: 'Duet', artists: ['A', 'A (B)']),
+            candidate(
+              title: 'Duet',
+              artists: ['B', 'A'],
+              album: '',
+              durationMs: null,
+            ),
+          ),
+          1.0,
+        );
       },
     );
   });
