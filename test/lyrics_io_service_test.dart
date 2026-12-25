@@ -351,6 +351,32 @@ void main() {
             ),
           ),
         );
+
+        // 4. When pre-write snapshot read fails, does not wipe embedded lyrics on rollback.
+        final snapshotFailWrites = <String?>[];
+        final snapshotFailService = LyricsIoService(
+          embeddedReader: (_) async =>
+              throw const FileSystemException('Read failed'),
+          embeddedWriter: (_, text) async => snapshotFailWrites.add(text),
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Sidecar locked'),
+        );
+        await expectLater(
+          snapshotFailService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(
+            isA<LyricPartialSaveException>().having(
+              (e) => e.embeddedSaved,
+              'embeddedSaved',
+              isTrue,
+            ),
+          ),
+        );
+        expect(snapshotFailWrites, ['[00:01.00]New lyrics']);
       },
     );
 
@@ -375,20 +401,67 @@ void main() {
         );
         expect(inspection.sidecarPath, isNull);
         expect(inspection.syncType, LyricSyncType.none);
+        await expectLater(
+          service.inspectLocalLyrics(
+            audioPath,
+            hasPreloadedEmbeddedLyrics: true,
+            throwOnReadError: true,
+          ),
+          throwsFormatException,
+        );
+
+        final failingEmbeddedService = LyricsIoService(
+          embeddedReader: (_) async => throw const PathAccessException(
+            '/a.flac',
+            OSError('Access denied', 5),
+          ),
+        );
+        final bestEffort = await failingEmbeddedService.inspectLocalLyrics(
+          audioPath,
+        );
+        expect(bestEffort.hasEmbeddedLyric, isFalse);
+        await expectLater(
+          failingEmbeddedService.inspectLocalLyrics(
+            audioPath,
+            throwOnReadError: true,
+          ),
+          throwsA(isA<PathAccessException>()),
+        );
       },
     );
 
     test('ErrorMessageMapper unwraps LyricPartialSaveException cause', () {
       final l10n = AppLocalizationsEn();
-      final mapped = ErrorMessageMapper.format(
-        const LyricPartialSaveException(
-          FileSystemException('Access denied', '/a.lrc'),
-          embeddedSaved: true,
+      expect(
+        ErrorMessageMapper.format(
+          const LyricPartialSaveException(
+            PathAccessException('/a.lrc', OSError('Access denied', 5)),
+            embeddedSaved: true,
+          ),
+          l10n,
         ),
-        l10n,
+        l10n.errorPermissionDenied,
       );
-      expect(mapped, isNot(contains('LyricPartialSaveException')));
-      expect(mapped, isNotEmpty);
+      expect(
+        ErrorMessageMapper.format(
+          const LyricPartialSaveException(
+            FormatException('corrupt'),
+            embeddedSaved: true,
+          ),
+          l10n,
+        ),
+        l10n.errorInvalidFormat,
+      );
+      expect(
+        ErrorMessageMapper.format(
+          const LyricPartialSaveException(
+            SocketException('offline'),
+            embeddedSaved: true,
+          ),
+          l10n,
+        ),
+        l10n.errorNetworkFailed,
+      );
     });
   });
 }

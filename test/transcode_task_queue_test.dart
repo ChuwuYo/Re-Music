@@ -989,7 +989,10 @@ void main() {
           final coordinator = FileTaskCoordinator();
           final lockEntered = Completer<void>();
           final releaseLock = Completer<void>();
+          bool? lockedNewOutputInFfmpeg;
+          bool? lockedCompetingTargetInFfmpeg;
 
+          late final TranscodeItem item;
           final queue = TranscodeTaskQueue(
             ffmpegExecutablePath: 'ffmpeg',
             coordinator: coordinator,
@@ -1004,6 +1007,12 @@ void main() {
             ),
             commandBuilder: const TranscodeCommandBuilder(),
             processStarter: (_, arguments) async {
+              lockedNewOutputInFfmpeg = coordinator.isFileLocked(
+                item.plannedOutputPath!,
+              );
+              lockedCompetingTargetInFfmpeg = coordinator.isFileLocked(
+                competingTarget,
+              );
               await File(arguments.last).writeAsString('transcoded-flac');
               return FakeProcessHandle(
                 stderr: const Stream.empty(),
@@ -1012,7 +1021,7 @@ void main() {
             },
           );
 
-          final item = TranscodeItem(
+          item = TranscodeItem(
             inputPath: inputPath,
             probeInfo: _inputProbe(
               path: inputPath,
@@ -1055,6 +1064,8 @@ void main() {
           final results = await runFuture;
 
           expect(results.single.isSuccess, isTrue);
+          expect(lockedNewOutputInFfmpeg, isTrue);
+          expect(lockedCompetingTargetInFfmpeg, isFalse);
           expect(await File(competingTarget).readAsString(), 'existing-flac');
           expect(item.actualOutputPath, isNot(competingTarget));
           expect(

@@ -598,5 +598,12 @@ void main() {
           (encrypted.endsWith('00') ? '01' : '00');
       expect(() => QrcDecryptor.decryptHex(damaged), throwsFormatException);
     });
+
+    test('rejects oversized decompressed QRC payloads', () {
+      final bombHex = QrcDecryptor.encryptToHex(
+        'a' * (AppConstants.lyricTextMaxBytes + 1024),
+      );
+      expect(() => QrcDecryptor.decryptHex(bombHex), throwsFormatException);
+    });
   });
 }

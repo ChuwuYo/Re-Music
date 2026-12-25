@@ -133,6 +133,7 @@ class FakeLyricsIoService extends LyricsIoService {
     bool hasPreloadedEmbeddedLyrics = false,
     String? preloadedEmbeddedLyrics,
     String? sidecarDirectory,
+    bool throwOnReadError = false,
   }) async {
     inspectCalls++;
     if (onInspect != null) {

@@ -66,6 +66,7 @@ class LyricsIoService {
     bool hasPreloadedEmbeddedLyrics = false,
     String? preloadedEmbeddedLyrics,
     String? sidecarDirectory,
+    bool throwOnReadError = false,
   }) async {
     String? embeddedText;
     if (hasPreloadedEmbeddedLyrics) {
@@ -75,9 +76,10 @@ class LyricsIoService {
       }
     } else {
       try {
-        embeddedText = await MetadataService.readEmbeddedLyrics(audioFilePath);
+        embeddedText = await _readEmbedded(audioFilePath);
       } catch (error) {
         debugPrint('Failed to read embedded lyrics for $audioFilePath: $error');
+        if (throwOnReadError) rethrow;
       }
     }
 
@@ -110,6 +112,7 @@ class LyricsIoService {
           }
         } catch (error) {
           debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
+          if (throwOnReadError) rethrow;
         }
       }
       // Configured sidecarDirectory takes precedence over audioDir fallback

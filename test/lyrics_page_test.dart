@@ -748,6 +748,7 @@ class _FlakyInspectLyricsIoService extends FakeLyricsIoService {
     bool hasPreloadedEmbeddedLyrics = false,
     String? preloadedEmbeddedLyrics,
     String? sidecarDirectory,
+    bool throwOnReadError = false,
   }) async {
     if (shouldFail()) {
       throw const FileSystemException('Read error');
