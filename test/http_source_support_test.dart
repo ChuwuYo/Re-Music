@@ -239,6 +239,38 @@ void main() {
           await fetch(slowSend, timeout: const Duration(milliseconds: 20)),
           BoundedFetchFailure.timeout,
         );
+
+        // Late StreamedResponse arriving after send timeout must be cancelled.
+        var lateCancelled = false;
+        final lateSendGate = Completer<http.StreamedResponse>();
+        final lateClient = MockClient.streaming((_, _) => lateSendGate.future);
+        expectRejected(
+          await fetch(lateClient, timeout: const Duration(milliseconds: 20)),
+          BoundedFetchFailure.timeout,
+        );
+        final lateController = StreamController<List<int>>(
+          onCancel: () => lateCancelled = true,
+        );
+        lateSendGate.complete(
+          http.StreamedResponse(lateController.stream, 200),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(lateCancelled, isTrue);
+
+        // Late send error after timeout must not leak an unhandled exception.
+        final lateErrorGate = Completer<http.StreamedResponse>();
+        final lateErrorClient = MockClient.streaming(
+          (_, _) => lateErrorGate.future,
+        );
+        expectRejected(
+          await fetch(
+            lateErrorClient,
+            timeout: const Duration(milliseconds: 20),
+          ),
+          BoundedFetchFailure.timeout,
+        );
+        lateErrorGate.completeError(const SocketException('late failure'));
+        await Future<void>.delayed(Duration.zero);
       },
     );
 

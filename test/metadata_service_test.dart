@@ -1152,10 +1152,19 @@ void main() {
             ...comment.codeUnits,
           ],
         ];
+        // Valid 34-byte STREAMINFO (44100 Hz, 2ch, 16-bit, 44100 samples) so
+        // audio_metadata_reader does not divide by zero on sampleRate == 0.
+        final streamInfo = List<int>.filled(34, 0)
+          ..[10] = 0x0A
+          ..[11] = 0xC4
+          ..[12] = 0x42
+          ..[13] = 0xF0
+          ..[16] = 0xAC
+          ..[17] = 0x44;
         await file.writeAsBytes(
           buildFlac(
             blocks: [
-              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 0, isLast: false, payload: streamInfo),
               (type: 4, isLast: true, payload: vorbisPayload),
             ],
           ),
@@ -1213,10 +1222,19 @@ void main() {
             ...comment.codeUnits,
           ],
         ];
+        // Valid 34-byte STREAMINFO (44100 Hz, 2ch, 16-bit, 44100 samples) so
+        // audio_metadata_reader does not divide by zero on sampleRate == 0.
+        final streamInfo = List<int>.filled(34, 0)
+          ..[10] = 0x0A
+          ..[11] = 0xC4
+          ..[12] = 0x42
+          ..[13] = 0xF0
+          ..[16] = 0xAC
+          ..[17] = 0x44;
         await file.writeAsBytes(
           buildFlac(
             blocks: [
-              (type: 0, isLast: false, payload: List<int>.filled(34, 0)),
+              (type: 0, isLast: false, payload: streamInfo),
               (type: 4, isLast: true, payload: vorbisPayload),
             ],
           ),
@@ -1297,6 +1315,89 @@ void main() {
         );
 
         expect(enriched?.trackArtist, 'Artist One; Artist Two');
+      },
+    );
+
+    test(
+      'getTagDetails preserves structured multi-value artists containing delimiters',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'BragiMint-flac-structured-artists-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/multi.flac');
+
+        List<int> le32(int value) => [
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ];
+        const comments = [
+          'ARTIST=AC/DC',
+          'ARTIST=22/7',
+          'ALBUMARTIST=A/B',
+          'ALBUMARTIST=C;D',
+        ];
+        final vorbisPayload = <int>[
+          ...le32(4),
+          ...('test'.codeUnits),
+          ...le32(comments.length),
+          for (final comment in comments) ...[
+            ...le32(comment.length),
+            ...comment.codeUnits,
+          ],
+        ];
+        // Valid 34-byte STREAMINFO (44100 Hz, 2ch, 16-bit, 44100 samples) so
+        // audio_metadata_reader does not divide by zero on sampleRate == 0.
+        final streamInfo = List<int>.filled(34, 0)
+          ..[10] = 0x0A
+          ..[11] = 0xC4
+          ..[12] = 0x42
+          ..[13] = 0xF0
+          ..[16] = 0xAC
+          ..[17] = 0x44;
+        await file.writeAsBytes(
+          buildFlac(
+            blocks: [
+              (type: 0, isLast: false, payload: streamInfo),
+              (type: 4, isLast: true, payload: vorbisPayload),
+            ],
+          ),
+          flush: true,
+        );
+
+        final details = await MetadataService.getTagDetails(file.path);
+        expect(details?.artists?.rawTrackArtists, ['AC/DC', '22/7']);
+        expect(details?.artists?.trackArtist, 'AC/DC; 22/7');
+        expect(details?.artists?.rawAlbumArtists, ['A/B', 'C;D']);
+        expect(details?.artists?.albumArtist, 'A/B; C;D');
+      },
+    );
+
+    test(
+      'writeEmbeddedLyrics with null clears lyrics while preserving other tags',
+      () async {
+        at.Tag? writtenTag;
+        await MetadataService.writeEmbeddedLyrics(
+          'dummy.flac',
+          null,
+          reader: (_) async => at.Tag(
+            title: 'Song',
+            trackArtist: 'Artist',
+            album: 'Album',
+            lyrics: '[00:01.00]Initial',
+            pictures: const [],
+          ),
+          writer: (_, tag) async => writtenTag = tag,
+          repairer: (_) async => false,
+        );
+
+        expect(writtenTag, isNotNull);
+        expect(writtenTag!.lyrics, isNull);
+        expect(writtenTag!.title, 'Song');
+        expect(writtenTag!.trackArtist, 'Artist');
+        expect(writtenTag!.album, 'Album');
       },
     );
 

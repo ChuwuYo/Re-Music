@@ -976,6 +976,108 @@ void main() {
         }
       },
     );
+
+    test(
+      'replaceOriginal cross-format rechecks target existence under lock and avoids overwriting',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('BRAGIMINT_rep_');
+        try {
+          final inputPath = p.join(dir.path, 'song.wav');
+          final competingTarget = p.join(dir.path, 'song.flac');
+          await File(inputPath).writeAsString('wav-input');
+
+          final coordinator = FileTaskCoordinator();
+          final lockEntered = Completer<void>();
+          final releaseLock = Completer<void>();
+          bool? lockedNewOutputInFfmpeg;
+          bool? lockedCompetingTargetInFfmpeg;
+
+          late final TranscodeItem item;
+          final queue = TranscodeTaskQueue(
+            ffmpegExecutablePath: 'ffmpeg',
+            coordinator: coordinator,
+            probeService: ProbeService(
+              ffprobeExecutablePath: 'ffprobe',
+              runner: (_, _) async => _probeJson(
+                codecName: 'flac',
+                sampleRate: 44100,
+                bitDepth: 16,
+                durationSeconds: 10,
+              ),
+            ),
+            commandBuilder: const TranscodeCommandBuilder(),
+            processStarter: (_, arguments) async {
+              lockedNewOutputInFfmpeg = coordinator.isFileLocked(
+                item.plannedOutputPath!,
+              );
+              lockedCompetingTargetInFfmpeg = coordinator.isFileLocked(
+                competingTarget,
+              );
+              await File(arguments.last).writeAsString('transcoded-flac');
+              return FakeProcessHandle(
+                stderr: const Stream.empty(),
+                exitCode: 0,
+              );
+            },
+          );
+
+          item = TranscodeItem(
+            inputPath: inputPath,
+            probeInfo: _inputProbe(
+              path: inputPath,
+              kind: AudioEncodingKind.wav,
+              sampleRate: 44100,
+              bitDepth: 16,
+              durationSeconds: 10,
+            ),
+            decision: const TranscodeDecision(
+              shouldTranscode: true,
+              outputFormat: TranscodeOutputFormat.flac,
+              targetSampleRate: 44100,
+              targetBitDepth: 16,
+              targetBitRateKbps: null,
+              requiresFormatChange: true,
+              requiresSampleRateChange: false,
+              requiresBitDepthChange: false,
+            ),
+            status: TranscodeItemStatus.ready,
+          );
+
+          final blocker = coordinator.withFileLock(competingTarget, () async {
+            lockEntered.complete();
+            await releaseLock.future;
+            await File(competingTarget).writeAsString('existing-flac');
+          });
+          await lockEntered.future;
+
+          final runFuture = queue.run(
+            items: [item],
+            request: _request(
+              outputFormat: TranscodeOutputFormat.flac,
+              outputMode: TranscodeOutputMode.replaceOriginal,
+            ),
+            onItemUpdated: (_) {},
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          releaseLock.complete();
+          await blocker;
+          final results = await runFuture;
+
+          expect(results.single.isSuccess, isTrue);
+          expect(lockedNewOutputInFfmpeg, isTrue);
+          expect(lockedCompetingTargetInFfmpeg, isFalse);
+          expect(await File(competingTarget).readAsString(), 'existing-flac');
+          expect(item.actualOutputPath, isNot(competingTarget));
+          expect(
+            await File(item.actualOutputPath!).readAsString(),
+            'transcoded-flac',
+          );
+          expect(await File(inputPath).exists(), isFalse);
+        } finally {
+          await dir.delete(recursive: true);
+        }
+      },
+    );
   });
 }
 

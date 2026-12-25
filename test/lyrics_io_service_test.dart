@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/l10n/app_localizations_en.dart';
+import 'package:bragimint/services/error_message_mapper.dart';
 import 'package:bragimint/services/lyrics/lyrics_io_service.dart';
 
 void main() {
@@ -72,7 +74,7 @@ void main() {
         expect(bomLoaded.text, '[00:01.00]你好');
         expect(bomLoaded.hasDecodingWarning, isFalse);
 
-        // Legacy GBK / invalid UTF-8 bytes
+        // Legacy GBK bytes for "[00:02.00]你好": decoded cleanly on Windows via GB18030.
         final gbkAudio = p.join(dir.path, 'gbk.mp3');
         await File(
           p.join(dir.path, 'gbk.lrc'),
@@ -83,7 +85,24 @@ void main() {
         );
         expect(gbkResult.syncType, LyricSyncType.line);
         expect(gbkResult.sidecarPath, p.join(dir.path, 'gbk.lrc'));
-        expect(gbkResult.hasDecodingWarning, isTrue);
+        if (Platform.isWindows) {
+          expect(gbkResult.sidecarText, '[00:02.00]你好');
+          expect(gbkResult.hasDecodingWarning, isFalse);
+        } else {
+          expect(gbkResult.hasDecodingWarning, isTrue);
+        }
+
+        // Truly malformed non-UTF-8 / non-GB18030 bytes always warn.
+        final badAudio = p.join(dir.path, 'bad.mp3');
+        await File(
+          p.join(dir.path, 'bad.lrc'),
+        ).writeAsBytes([...utf8.encode('[00:03.00]'), 0xFF, 0xFF, 0x80]);
+        final badResult = await service.inspectLocalLyrics(
+          badAudio,
+          hasPreloadedEmbeddedLyrics: true,
+        );
+        expect(badResult.syncType, LyricSyncType.line);
+        expect(badResult.hasDecodingWarning, isTrue);
 
         // UTF-16 BE BOM
         final utf16BeAudio = p.join(dir.path, 'utf16be.mp3');
@@ -258,5 +277,254 @@ void main() {
         expect(await existingSidecar.readAsString(), '[00:00.50]Existing');
       },
     );
+
+    test(
+      'writeLyrics in both mode rolls back embedded lyrics when sidecar replace fails',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('lyrics_rollback_');
+        addTearDown(() => dir.delete(recursive: true));
+        final audioPath = p.join(dir.path, 'song.flac');
+
+        // 1. Rollback restores previous embedded lyrics and rethrows original error.
+        final writes = <String?>[];
+        final rollbackService = LyricsIoService(
+          embeddedReader: (_) async => '[00:00.50]Old embedded',
+          embeddedWriter: (_, text) async => writes.add(text),
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Disk full'),
+        );
+        await expectLater(
+          rollbackService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(writes, ['[00:01.00]New lyrics', '[00:00.50]Old embedded']);
+
+        // 2. Rollback clears embedded lyrics (writes null) when none existed before.
+        final clearWrites = <String?>[];
+        final clearRollbackService = LyricsIoService(
+          embeddedReader: (_) async => null,
+          embeddedWriter: (_, text) async => clearWrites.add(text),
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Disk full'),
+        );
+        await expectLater(
+          clearRollbackService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(clearWrites, ['[00:01.00]New lyrics', null]);
+
+        // 3a. Rollback throws before mutating disk -> re-read confirms new lyrics remain saved.
+        var writeCalls = 0;
+        String? diskEmbedded = '[00:00.50]Old embedded';
+        final failedRollbackService = LyricsIoService(
+          embeddedReader: (_) async => diskEmbedded,
+          embeddedWriter: (_, text) async {
+            writeCalls++;
+            if (writeCalls == 2) {
+              throw const FileSystemException('Rollback failed');
+            }
+            diskEmbedded = text;
+          },
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Sidecar locked'),
+        );
+        await expectLater(
+          failedRollbackService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(
+            isA<LyricPartialSaveException>().having(
+              (e) => e.embeddedSaved,
+              'embeddedSaved',
+              isTrue,
+            ),
+          ),
+        );
+
+        // 3b. Rollback restores old lyrics on disk then throws (e.g. post-write FLAC repair)
+        // -> re-read confirms rollback succeeded and rethrows original sidecar error.
+        var repairWriteCalls = 0;
+        String? repairDiskEmbedded = '[00:00.50]Old embedded';
+        final repairFailRollbackService = LyricsIoService(
+          embeddedReader: (_) async => repairDiskEmbedded,
+          embeddedWriter: (_, text) async {
+            repairWriteCalls++;
+            repairDiskEmbedded = text;
+            if (repairWriteCalls == 2) {
+              throw const FileSystemException('FLAC repair out of space');
+            }
+          },
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Sidecar locked'),
+        );
+        await expectLater(
+          repairFailRollbackService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+
+        // 3c. Rollback fails and post-failure re-read also throws
+        // -> reports unknown state (embeddedSaved: false).
+        var unknownReadCalls = 0;
+        var unknownWriteCalls = 0;
+        final unknownRollbackService = LyricsIoService(
+          embeddedReader: (_) async {
+            unknownReadCalls++;
+            if (unknownReadCalls == 1) return '[00:00.50]Old embedded';
+            throw const FileSystemException('Verify read failed');
+          },
+          embeddedWriter: (_, _) async {
+            unknownWriteCalls++;
+            if (unknownWriteCalls == 2) {
+              throw const FileSystemException('Rollback failed');
+            }
+          },
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Sidecar locked'),
+        );
+        await expectLater(
+          unknownRollbackService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(
+            isA<LyricPartialSaveException>().having(
+              (e) => e.embeddedSaved,
+              'embeddedSaved',
+              isFalse,
+            ),
+          ),
+        );
+
+        // 4. When pre-write snapshot read fails, does not wipe embedded lyrics on rollback.
+        final snapshotFailWrites = <String?>[];
+        final snapshotFailService = LyricsIoService(
+          embeddedReader: (_) async =>
+              throw const FileSystemException('Read failed'),
+          embeddedWriter: (_, text) async => snapshotFailWrites.add(text),
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Sidecar locked'),
+        );
+        await expectLater(
+          snapshotFailService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(
+            isA<LyricPartialSaveException>().having(
+              (e) => e.embeddedSaved,
+              'embeddedSaved',
+              isTrue,
+            ),
+          ),
+        );
+        expect(snapshotFailWrites, ['[00:01.00]New lyrics']);
+      },
+    );
+
+    test(
+      'readLyricFile rejects files exceeding lyricTextMaxBytes and inspectLocalLyrics skips them',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('lyrics_size_cap_');
+        addTearDown(() => dir.delete(recursive: true));
+        final audioPath = p.join(dir.path, 'huge.flac');
+        final lrcFile = File(p.join(dir.path, 'huge.lrc'));
+        final raf = await lrcFile.open(mode: FileMode.write);
+        await raf.truncate(AppConstants.lyricTextMaxBytes + 1);
+        await raf.close();
+
+        await expectLater(
+          service.readLyricFile(lrcFile.path),
+          throwsFormatException,
+        );
+        final inspection = await service.inspectLocalLyrics(
+          audioPath,
+          hasPreloadedEmbeddedLyrics: true,
+        );
+        expect(inspection.sidecarPath, isNull);
+        expect(inspection.syncType, LyricSyncType.none);
+        await expectLater(
+          service.inspectLocalLyrics(
+            audioPath,
+            hasPreloadedEmbeddedLyrics: true,
+            throwOnReadError: true,
+          ),
+          throwsFormatException,
+        );
+
+        final failingEmbeddedService = LyricsIoService(
+          embeddedReader: (_) async => throw const PathAccessException(
+            '/a.flac',
+            OSError('Access denied', 5),
+          ),
+        );
+        final bestEffort = await failingEmbeddedService.inspectLocalLyrics(
+          audioPath,
+        );
+        expect(bestEffort.hasEmbeddedLyric, isFalse);
+        await expectLater(
+          failingEmbeddedService.inspectLocalLyrics(
+            audioPath,
+            throwOnReadError: true,
+          ),
+          throwsA(isA<PathAccessException>()),
+        );
+      },
+    );
+
+    test('ErrorMessageMapper unwraps LyricPartialSaveException cause', () {
+      final l10n = AppLocalizationsEn();
+      expect(
+        ErrorMessageMapper.format(
+          const LyricPartialSaveException(
+            PathAccessException('/a.lrc', OSError('Access denied', 5)),
+            embeddedSaved: true,
+          ),
+          l10n,
+        ),
+        l10n.errorPermissionDenied,
+      );
+      expect(
+        ErrorMessageMapper.format(
+          const LyricPartialSaveException(
+            FormatException('corrupt'),
+            embeddedSaved: true,
+          ),
+          l10n,
+        ),
+        l10n.errorInvalidFormat,
+      );
+      expect(
+        ErrorMessageMapper.format(
+          const LyricPartialSaveException(
+            SocketException('offline'),
+            embeddedSaved: true,
+          ),
+          l10n,
+        ),
+        l10n.errorNetworkFailed,
+      );
+    });
   });
 }

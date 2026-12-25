@@ -650,6 +650,7 @@ class LyricsProvider with ChangeNotifier {
     return _ioService.inspectLocalLyrics(
       filePath,
       sidecarDirectory: _sidecarDirectory,
+      throwOnReadError: true,
     );
   }
 

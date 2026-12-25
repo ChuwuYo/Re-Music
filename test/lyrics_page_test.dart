@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +16,7 @@ import 'package:bragimint/services/lyrics/lyrics_repository.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/widgets/common/app_menu_selector.dart';
 import 'package:bragimint/widgets/common/smart_menu_anchor.dart';
+import 'package:bragimint/widgets/lyrics/lyrics_editor_dialog.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_search_dialog.dart';
 
 import 'support/lyrics_fakes.dart';
@@ -549,4 +553,206 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
     },
   );
+
+  testWidgets(
+    'LyricsEditorDialog stays read-only on inspect failure and recovers on Retry',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var failInspect = true;
+      final io = _FlakyInspectLyricsIoService(
+        shouldFail: () => failInspect,
+        inspection: const LocalLyricInspection(
+          syncType: LyricSyncType.line,
+          hasEmbeddedLyric: true,
+          rawText: '[00:01.00]Recovered',
+          embeddedText: '[00:01.00]Recovered',
+        ),
+      );
+      final lyricsProvider = LyricsProvider(
+        repository: LyricsRepository(sources: const []),
+        ioService: io,
+      );
+      addTearDown(lyricsProvider.dispose);
+      await lyricsProvider.addFiles(['/music/flaky.flac']);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: lyricsProvider,
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: LyricsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('View / edit local lyrics'));
+      await tester.pumpAndSettle();
+
+      // Failed load: shows Retry button, no editable TextField, Save disabled.
+      expect(find.text('Retry'), findsOneWidget);
+      final saveButton = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Save (Embedded tag)'),
+      );
+      expect(saveButton.onPressed, isNull);
+
+      // Retry succeeds and populates the editor.
+      failInspect = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('[00:01.00]Recovered'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'LyricsEditorDialog guards import re-entrancy while file picker is pending',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var pickCalls = 0;
+      final pickCompleter = Completer<List<String>>();
+      final io = FakeLyricsIoService(const {}, const {
+        '/music/import_guard.flac': LocalLyricInspection(
+          syncType: LyricSyncType.line,
+          hasEmbeddedLyric: true,
+          rawText: '[00:01.00]Hello',
+          embeddedText: '[00:01.00]Hello',
+        ),
+      });
+      final provider = LyricsProvider(
+        repository: LyricsRepository(sources: const []),
+        ioService: io,
+        pickFiles: ({List<String>? allowedExtensions}) {
+          pickCalls++;
+          return pickCompleter.future;
+        },
+      );
+      addTearDown(provider.dispose);
+      await provider.addFiles(['/music/import_guard.flac']);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: LyricsEditorDialog(item: provider.items.first),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Import file'));
+      await tester.pump();
+      expect(pickCalls, 1);
+
+      final importButton = tester.widget<OutlinedButton>(
+        find.ancestor(
+          of: find.text('Import file'),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(importButton.onPressed, isNull);
+
+      pickCompleter.complete(const []);
+      await tester.pumpAndSettle();
+
+      final restoredButton = tester.widget<OutlinedButton>(
+        find.ancestor(
+          of: find.text('Import file'),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(restoredButton.onPressed, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'LyricsEditorDialog shows error snackbar when saveRawLyricsToItem returns false',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final io = FakeLyricsIoService(const {}, const {
+        '/music/orphan_editor.flac': LocalLyricInspection(
+          syncType: LyricSyncType.line,
+          hasEmbeddedLyric: true,
+          rawText: '[00:01.00]Hello',
+          embeddedText: '[00:01.00]Hello',
+        ),
+      });
+      final provider = LyricsProvider(
+        repository: LyricsRepository(sources: const []),
+        ioService: io,
+      );
+      addTearDown(provider.dispose);
+      const orphanItem = LyricTaskItem(
+        filePath: '/music/orphan_editor.flac',
+        fileName: 'orphan_editor.flac',
+        title: 'Orphan',
+        artists: ['Artist'],
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: LyricsEditorDialog(item: orphanItem)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Save (Embedded tag)'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LyricsEditorDialog), findsOneWidget);
+      expect(
+        find.text('Operation failed. Check logs for details.'),
+        findsOneWidget,
+      );
+    },
+  );
+}
+
+class _FlakyInspectLyricsIoService extends FakeLyricsIoService {
+  _FlakyInspectLyricsIoService({
+    required this.shouldFail,
+    required this.inspection,
+  });
+
+  final bool Function() shouldFail;
+  final LocalLyricInspection inspection;
+
+  @override
+  Future<LocalLyricInspection> inspectLocalLyrics(
+    String audioFilePath, {
+    bool hasPreloadedEmbeddedLyrics = false,
+    String? preloadedEmbeddedLyrics,
+    String? sidecarDirectory,
+    bool throwOnReadError = false,
+  }) async {
+    if (shouldFail()) {
+      throw const FileSystemException('Read error');
+    }
+    return inspection;
+  }
 }

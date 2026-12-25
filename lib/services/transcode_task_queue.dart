@@ -194,23 +194,31 @@ class TranscodeTaskQueue {
         return null;
       }
       var activePlan = plan;
+      bool rebuildPlanIfTargetExists() {
+        if (FileService.canonicalPathKey(activePlan.finalOutputPath) ==
+                FileService.canonicalPathKey(item.inputPath) ||
+            !File(activePlan.finalOutputPath).existsSync()) {
+          return false;
+        }
+        final previousOutputKey = FileService.canonicalPathKey(
+          activePlan.finalOutputPath,
+        );
+        _unreservePaths(activePlan, reservedOutputPaths);
+        activePlan = commandBuilder.build(
+          probeInfo: item.probeInfo ?? probeInfo,
+          decision: decision,
+          request: request,
+          reservedOutputPaths: reservedOutputPaths,
+        );
+        plan = activePlan;
+        return FileService.canonicalPathKey(activePlan.finalOutputPath) !=
+            previousOutputKey;
+      }
+
       Future<TranscodeResult?> executePlan() async {
         if (_cancelled) {
           _unreservePaths(activePlan, reservedOutputPaths);
           return null;
-        }
-        if (request.outputMode != TranscodeOutputMode.replaceOriginal &&
-            FileService.canonicalPathKey(activePlan.finalOutputPath) !=
-                FileService.canonicalPathKey(item.inputPath) &&
-            File(activePlan.finalOutputPath).existsSync()) {
-          _unreservePaths(activePlan, reservedOutputPaths);
-          activePlan = commandBuilder.build(
-            probeInfo: item.probeInfo ?? probeInfo,
-            decision: decision,
-            request: request,
-            reservedOutputPaths: reservedOutputPaths,
-          );
-          plan = activePlan;
         }
         item.plannedOutputPath = activePlan.finalOutputPath;
         item.tempOutputPath = activePlan.commandOutputPath;
@@ -489,11 +497,37 @@ class TranscodeTaskQueue {
 
       final activeCoordinator = coordinator;
       if (activeCoordinator != null) {
-        return await activeCoordinator.withFileLocks([
-          item.inputPath,
+        const maxRelockAttempts = 8;
+        for (var attempt = 0; attempt < maxRelockAttempts; attempt++) {
+          var needsRelock = false;
+          final result = await activeCoordinator.withFileLocks(
+            [item.inputPath, activePlan.finalOutputPath],
+            () async {
+              if (_cancelled) {
+                _unreservePaths(activePlan, reservedOutputPaths);
+                return null;
+              }
+              if (rebuildPlanIfTargetExists()) {
+                needsRelock = true;
+                return null;
+              }
+              return await executePlan();
+            },
+          );
+          if (!needsRelock) {
+            return result;
+          }
+        }
+        throw FileSystemException(
+          'Target output path kept conflicting during transcode lock retry',
           activePlan.finalOutputPath,
-        ], executePlan);
+        );
       }
+      if (_cancelled) {
+        _unreservePaths(activePlan, reservedOutputPaths);
+        return null;
+      }
+      rebuildPlanIfTargetExists();
       return await executePlan();
     } catch (error) {
       final failedPlan = plan;

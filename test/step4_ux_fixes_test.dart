@@ -13,6 +13,7 @@ import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/l10n/app_localizations_en.dart';
 import 'package:bragimint/l10n/app_localizations_zh.dart';
 import 'package:bragimint/models/audio_probe_info.dart';
+import 'package:bragimint/models/lyric_document.dart';
 import 'package:bragimint/models/lyric_task_item.dart';
 import 'package:bragimint/models/transcode_item.dart';
 import 'package:bragimint/providers/audio_provider.dart';
@@ -24,14 +25,17 @@ import 'package:bragimint/providers/transcode_provider.dart';
 import 'package:bragimint/services/error_message_mapper.dart';
 import 'package:bragimint/services/file_service.dart';
 import 'package:bragimint/services/lyrics/lyrics_repository.dart';
+import 'package:bragimint/services/lyrics/lyrics_source.dart';
 import 'package:bragimint/widgets/common/app_dropdown_menu.dart';
 import 'package:bragimint/widgets/common/left_sidebar.dart';
 import 'package:bragimint/widgets/common/list_state.dart';
+import 'package:bragimint/widgets/common/selectable_card.dart';
 import 'package:bragimint/widgets/common/smart_menu_anchor.dart';
 import 'package:bragimint/widgets/home/rename_control_panel.dart';
 import 'package:bragimint/widgets/home/file_list_item.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_bottom_panel.dart';
 import 'package:bragimint/widgets/lyrics/lyrics_search_dialog.dart';
+import 'package:bragimint/widgets/settings/rename_settings.dart';
 import 'package:bragimint/widgets/transcode/transcode_item_card.dart';
 
 import 'support/lyrics_fakes.dart';
@@ -718,6 +722,113 @@ duration=120.0
         await tester.pump();
         expect(find.text('Enter a search keyword'), findsOneWidget);
         expect(spySource.searchAttempts, callsAfterOpen);
+      },
+    );
+
+    test(
+      'AudioProvider.renameAll removes already-correct files even on partial failure',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('bragimint_renall_');
+        addTearDown(() => dir.delete(recursive: true));
+        final alreadyCorrect = p.join(dir.path, 'Correct.mp3');
+        final missingSource = p.join(dir.path, 'Missing.mp3');
+        await File(alreadyCorrect).writeAsBytes(const [1]);
+        await File(missingSource).writeAsBytes(const [2]);
+
+        final provider = AudioProvider();
+        await provider.addFiles([alreadyCorrect, missingSource]);
+        for (final f in provider.files) {
+          f.status = ProcessingStatus.success;
+          f.metadata = AudioMetadata(file: File(f.path))
+            ..title = p.basenameWithoutExtension(f.path);
+        }
+        provider.setPattern('{title}');
+        final missingItem = provider.files.firstWhere(
+          (f) => f.path == missingSource,
+        );
+        missingItem.newFileName = 'Renamed.mp3';
+        // Delete missingSource before renameAll so it fails while alreadyCorrect needs no rename.
+        await File(missingSource).delete();
+
+        final result = await provider.renameAll();
+        expect(result.renamed, 0);
+        expect(result.failed, 1);
+        expect(provider.files.map((f) => f.path), [missingSource]);
+      },
+    );
+
+    testWidgets(
+      'RenameSettings passes onTap: null for the last locked artist separator',
+      (WidgetTester tester) async {
+        final audioProvider = AudioProvider();
+        addTearDown(audioProvider.dispose);
+        expect(audioProvider.allowedArtistSeparators, ['_']);
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AudioProvider>.value(
+            value: audioProvider,
+            child: _wrapApp(
+              const SingleChildScrollView(child: RenameSettings()),
+            ),
+          ),
+        );
+
+        final lockedCard = tester.widget<SelectableCard>(
+          find.ancestor(
+            of: find.text('_'),
+            matching: find.byType(SelectableCard),
+          ),
+        );
+        expect(lockedCard.isSelected, isTrue);
+        expect(lockedCard.onTap, isNull);
+      },
+    );
+
+    testWidgets(
+      'LyricsSearchDialog shows error snackbar when applyDocumentToItem returns false',
+      (WidgetTester tester) async {
+        const candidate = LyricCandidate(
+          sourceId: LyricSourceId.netease,
+          id: 'c1',
+          title: 'Initial Song',
+          artists: ['Artist A'],
+        );
+        const doc = LyricDocument(
+          lines: [LyricLine(startMs: 1000, originalText: 'Line 1')],
+        );
+        final spySource = StubLyricsSource(
+          candidates: const [candidate],
+          documents: const {'c1': doc},
+        );
+        final provider = LyricsProvider(
+          ioService: FakeLyricsIoService(),
+          repository: LyricsRepository(sources: [spySource]),
+        );
+        addTearDown(provider.dispose);
+        // Item is NOT in provider.items, so applyDocumentToItem returns false.
+        const item = LyricTaskItem(
+          filePath: 'C:/music/orphan.flac',
+          fileName: 'orphan.flac',
+          title: 'Initial Song',
+          artists: ['Artist A'],
+        );
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: provider,
+            child: _wrapApp(const LyricsSearchDialog(item: item)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Apply & Save'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LyricsSearchDialog), findsOneWidget);
+        expect(
+          find.text('Operation failed. Check logs for details.'),
+          findsOneWidget,
+        );
       },
     );
   });

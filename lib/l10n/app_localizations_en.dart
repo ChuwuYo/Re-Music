@@ -1183,6 +1183,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Operation failed. Check logs for details.';
 
   @override
+  String get retry => 'Retry';
+
+  @override
   String get transcodeOutputDirectoryMissing =>
       'Selected output folder no longer exists';
 

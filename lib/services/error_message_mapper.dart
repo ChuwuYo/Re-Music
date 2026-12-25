@@ -4,6 +4,7 @@ import 'dart:io';
 import '../constants.dart';
 import '../l10n/app_localizations.dart';
 import 'ffmpeg_binary_service.dart';
+import 'lyrics/lyrics_io_service.dart';
 
 /// Converts internal errors and structured keys into safe localized UI text.
 class ErrorMessageMapper {
@@ -55,6 +56,7 @@ class ErrorMessageMapper {
       };
 
   static String format(Object error, AppLocalizations l10n) {
+    if (error is LyricPartialSaveException) return format(error.cause, l10n);
     if (error is PathAccessException) return l10n.errorPermissionDenied;
     if (error is PathNotFoundException) return l10n.errorFileNotFound;
     if (error is SocketException || error is TlsException) {

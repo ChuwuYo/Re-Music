@@ -222,6 +222,10 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog>
       if (!mounted) return;
       if (!applied) {
         setState(() => _isSaving = false);
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.errorOperationFailed,
+        );
         return;
       }
       BragiMintSnackBar.showFloating(
@@ -249,7 +253,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog>
     }
     _isConfirmingDiscard = true;
     try {
-      final shouldDiscard = await confirmDiscardLyricChanges(
+      final shouldDiscard = await confirmDiscardChanges(
         context,
         AppLocalizations.of(context)!,
       );

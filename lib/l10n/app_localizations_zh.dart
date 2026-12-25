@@ -1142,6 +1142,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get errorOperationFailed => '操作失败，请查看日志了解详情';
 
   @override
+  String get retry => '重试';
+
+  @override
   String get transcodeOutputDirectoryMissing => '所选输出文件夹不存在或已被删除';
 
   @override

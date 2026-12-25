@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/services/http_source_support.dart';
 import 'package:bragimint/services/lyrics/amll_ttml_db_source.dart';
+import 'package:bragimint/services/lyrics/bounded_zlib.dart';
 import 'package:bragimint/services/lyrics/krc_decryptor.dart';
 import 'package:bragimint/services/lyrics/kugou_lyrics_source.dart';
 import 'package:bragimint/services/lyrics/lyrics_source.dart';
@@ -123,6 +124,32 @@ void main() {
             contains('Failed to decompress KRC payload'),
           ),
         ),
+      );
+    });
+
+    test('boundedZlibDecode enforces maxOutputBytes and blocks KRC bombs', () {
+      expect(
+        () => boundedZlibDecode(const [], maxOutputBytes: 0),
+        throwsArgumentError,
+      );
+      final exact = zlib.encode(List<int>.filled(64, 0x41));
+      expect(boundedZlibDecode(exact, maxOutputBytes: 64).length, 64);
+      expect(
+        () => boundedZlibDecode(exact, maxOutputBytes: 63),
+        throwsFormatException,
+      );
+
+      final bombCompressed = zlib.encode(
+        List<int>.filled(AppConstants.lyricTextMaxBytes + 1024, 0),
+      );
+      final xored = <int>[
+        for (var i = 0; i < bombCompressed.length; i++)
+          bombCompressed[i] ^
+              AppConstants.krcDecryptKey[i % AppConstants.krcDecryptKey.length],
+      ];
+      expect(
+        () => KrcDecryptor.decryptBytes([...'krc1'.codeUnits, ...xored]),
+        throwsFormatException,
       );
     });
   });

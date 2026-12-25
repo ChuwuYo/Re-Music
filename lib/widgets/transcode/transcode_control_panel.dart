@@ -19,9 +19,44 @@ class TranscodeControlPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final provider = context.watch<TranscodeProvider>();
-    final outputMode = provider.outputMode;
-    final controlsLocked = provider.isBusy;
+    final state = context
+        .select<
+          TranscodeProvider,
+          ({
+            TranscodeOutputMode outputMode,
+            bool isBusy,
+            String? binaryError,
+            String? binaryErrorPath,
+            TranscodeItemFilter filter,
+            String sortCriteria,
+            bool sortAscending,
+            String? outputDirectory,
+            bool isOutputDirectoryMissing,
+            TranscodeOutputFormat outputFormat,
+            int mp3BitRateKbps,
+            TranscodeLosslessPreset losslessPreset,
+            int concurrency,
+          })
+        >(
+          (p) => (
+            outputMode: p.outputMode,
+            isBusy: p.isBusy,
+            binaryError: p.binaryError,
+            binaryErrorPath: p.binaryErrorPath,
+            filter: p.filter,
+            sortCriteria: p.sortCriteria,
+            sortAscending: p.sortAscending,
+            outputDirectory: p.outputDirectory,
+            isOutputDirectoryMissing: p.isOutputDirectoryMissing,
+            outputFormat: p.outputFormat,
+            mp3BitRateKbps: p.mp3BitRateKbps,
+            losslessPreset: p.losslessPreset,
+            concurrency: p.concurrency,
+          ),
+        );
+    final provider = context.read<TranscodeProvider>();
+    final outputMode = state.outputMode;
+    final controlsLocked = state.isBusy;
     final colorScheme = Theme.of(context).colorScheme;
 
     Future<void> handleAddFiles() async {
@@ -85,7 +120,7 @@ class TranscodeControlPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (provider.binaryError != null)
+          if (state.binaryError != null)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(AppConstants.spacingMediumSmall),
@@ -118,20 +153,17 @@ class TranscodeControlPanel extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _localizedBinaryMessage(
-                                l10n,
-                                provider.binaryError!,
-                              ),
+                              _localizedBinaryMessage(l10n, state.binaryError!),
                               style: TextStyle(
                                 color: colorScheme.error,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            if (provider.binaryErrorPath != null)
+                            if (state.binaryErrorPath != null)
                               Tooltip(
-                                message: provider.binaryErrorPath!,
+                                message: state.binaryErrorPath!,
                                 child: Text(
-                                  provider.binaryErrorPath!,
+                                  state.binaryErrorPath!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.bodySmall
@@ -191,13 +223,13 @@ class TranscodeControlPanel extends StatelessWidget {
                 ],
               ),
             ),
-          if (provider.binaryError != null)
+          if (state.binaryError != null)
             const SizedBox(height: AppConstants.spacingMedium),
           Row(
             children: [
               Expanded(
                 child: FileImportButtonGroup(
-                  enabled: !controlsLocked && provider.binaryError == null,
+                  enabled: !controlsLocked && state.binaryError == null,
                   onAddFiles: handleAddFiles,
                   onScanDirectory: handleScanDirectory,
                   extraActions: [
@@ -214,7 +246,7 @@ class TranscodeControlPanel extends StatelessWidget {
               ),
               FilterMenuButton<TranscodeItemFilter>(
                 tooltip: l10n.filter,
-                currentValue: provider.filter,
+                currentValue: state.filter,
                 defaultValue: TranscodeItemFilter.all,
                 options: [
                   MenuOption(
@@ -243,7 +275,7 @@ class TranscodeControlPanel extends StatelessWidget {
               const SizedBox(width: AppConstants.spacingSmall),
               SortMenuButton(
                 tooltip: l10n.sort,
-                currentCriteria: provider.sortCriteria,
+                currentCriteria: state.sortCriteria,
                 options: [
                   MenuOption(value: 'name', label: l10n.transcodeSortByName),
                   MenuOption(
@@ -263,11 +295,10 @@ class TranscodeControlPanel extends StatelessWidget {
               ),
               const SizedBox(width: AppConstants.spacingSmall),
               SortOrderButton(
-                ascending: provider.sortAscending,
+                ascending: state.sortAscending,
                 ascendingTooltip: l10n.sortAscending,
                 descendingTooltip: l10n.sortDescending,
-                onToggle: () =>
-                    provider.setSortAscending(!provider.sortAscending),
+                onToggle: () => provider.setSortAscending(!state.sortAscending),
               ),
             ],
           ),
@@ -276,20 +307,20 @@ class TranscodeControlPanel extends StatelessWidget {
               padding: const EdgeInsets.only(top: AppConstants.spacingSmall),
               child: Tooltip(
                 message:
-                    provider.outputDirectory ??
+                    state.outputDirectory ??
                     l10n.transcodeOutputDirectoryRequired,
                 child: Text(
-                  provider.outputDirectory == null
+                  state.outputDirectory == null
                       ? l10n.transcodeOutputDirectoryRequired
-                      : provider.isOutputDirectoryMissing
-                      ? '${l10n.transcodeOutputDirectoryMissing}: ${provider.outputDirectory!}'
-                      : provider.outputDirectory!,
+                      : state.isOutputDirectoryMissing
+                      ? '${l10n.transcodeOutputDirectoryMissing}: ${state.outputDirectory!}'
+                      : state.outputDirectory!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color:
-                        provider.outputDirectory == null ||
-                            provider.isOutputDirectoryMissing
+                        state.outputDirectory == null ||
+                            state.isOutputDirectoryMissing
                         ? Theme.of(context).colorScheme.error
                         : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -305,7 +336,7 @@ class TranscodeControlPanel extends StatelessWidget {
               AppDropdownMenu<TranscodeOutputFormat>(
                 width: AppConstants.transcodeSettingFieldWidth,
                 label: Text(l10n.transcodeOutputFormat),
-                initialSelection: provider.outputFormat,
+                initialSelection: state.outputFormat,
                 enabled: !controlsLocked,
                 entries: [
                   DropdownMenuEntry(
@@ -331,11 +362,11 @@ class TranscodeControlPanel extends StatelessWidget {
                   }
                 },
               ),
-              if (provider.outputFormat == TranscodeOutputFormat.mp3)
+              if (state.outputFormat == TranscodeOutputFormat.mp3)
                 AppDropdownMenu<int>(
                   width: AppConstants.transcodeSettingFieldWidth,
                   label: Text(l10n.transcodeMp3Bitrate),
-                  initialSelection: provider.mp3BitRateKbps,
+                  initialSelection: state.mp3BitRateKbps,
                   enabled: !controlsLocked,
                   entries: [
                     for (final bitrate
@@ -357,7 +388,7 @@ class TranscodeControlPanel extends StatelessWidget {
                 AppDropdownMenu<TranscodeLosslessPreset>(
                   width: AppConstants.transcodeSettingFieldWidth,
                   label: Text(l10n.transcodePreset),
-                  initialSelection: provider.losslessPreset,
+                  initialSelection: state.losslessPreset,
                   enabled: !controlsLocked,
                   entries: [
                     DropdownMenuEntry(
@@ -386,7 +417,7 @@ class TranscodeControlPanel extends StatelessWidget {
                   AppConstants.transcodeConcurrencyMin,
                   AppConstants.transcodeConcurrencyMax,
                 ),
-                value: provider.concurrency,
+                value: state.concurrency,
                 errorText: l10n.transcodeInvalidNumber,
                 enabled: !controlsLocked,
                 maxDigits: 2,
@@ -399,7 +430,7 @@ class TranscodeControlPanel extends StatelessWidget {
           _buildOutputModeSelector(
             context: context,
             l10n: l10n,
-            provider: provider,
+            outputMode: outputMode,
             controlsLocked: controlsLocked,
           ),
         ],
@@ -410,7 +441,7 @@ class TranscodeControlPanel extends StatelessWidget {
   Widget _buildOutputModeSelector({
     required BuildContext context,
     required AppLocalizations l10n,
-    required TranscodeProvider provider,
+    required TranscodeOutputMode outputMode,
     required bool controlsLocked,
   }) {
     return LayoutBuilder(
@@ -419,7 +450,7 @@ class TranscodeControlPanel extends StatelessWidget {
         if (useDropdown) {
           return AppDropdownMenu<TranscodeOutputMode>(
             label: Text(l10n.transcodeTaskOutput),
-            initialSelection: provider.outputMode,
+            initialSelection: outputMode,
             leadingIcon: const Icon(Icons.folder_copy_outlined),
             enabled: !controlsLocked,
             entries: [
@@ -462,7 +493,7 @@ class TranscodeControlPanel extends StatelessWidget {
               icon: const Icon(Icons.folder_copy_outlined),
             ),
           ],
-          selected: {provider.outputMode},
+          selected: {outputMode},
           onSelectionChanged: controlsLocked
               ? null
               : (selection) {

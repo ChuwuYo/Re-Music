@@ -164,6 +164,19 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('rejects oversized decompressed Kuwo payloads', () {
+      final bombCompressed = zlib.encode(
+        List<int>.filled(AppConstants.lyricTextMaxBytes + 1024, 0x41),
+      );
+      expect(
+        () => KuwoLrcxDecryptor.decryptResponseBytes([
+          ...utf8.encode('tp=content\r\nlrcx=0\r\n\r\n'),
+          ...bombCompressed,
+        ]),
+        throwsFormatException,
+      );
+    });
   });
 
   group('KuwoLrcxDecryptor.parseLrcx', () {

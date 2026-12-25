@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/main.dart';
 import 'package:bragimint/providers/audio_provider.dart';
 import 'package:bragimint/providers/locale_provider.dart';
@@ -92,4 +93,55 @@ void main() {
     expect(find.text('FFmpeg binaries are missing'), findsNothing);
     expect(find.text('FFmpeg binaries detected'), findsOneWidget);
   });
+
+  testWidgets(
+    'TranscodeControlPanel skips rebuilds on unrelated TranscodeProvider notifications',
+    (WidgetTester tester) async {
+      final transcodeProvider = _NotifyingTranscodeProvider();
+      addTearDown(transcodeProvider.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<TranscodeProvider>.value(
+              value: transcodeProvider,
+            ),
+            ChangeNotifierProvider(create: (_) => NavigationController()),
+          ],
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: TranscodeControlPanel()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      var panelBuilds = 0;
+      final previousRebuildHook = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (Element element, bool builtOnce) {
+        if (element.widget is TranscodeControlPanel) {
+          panelBuilds++;
+        }
+        previousRebuildHook?.call(element, builtOnce);
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previousRebuildHook);
+
+      transcodeProvider.triggerUnrelatedNotification();
+      await tester.pump();
+      expect(panelBuilds, 0);
+
+      transcodeProvider.setOutputFormat(TranscodeOutputFormat.mp3);
+      await tester.pump();
+      expect(panelBuilds, 1);
+    },
+  );
+}
+
+class _NotifyingTranscodeProvider extends TranscodeProvider {
+  _NotifyingTranscodeProvider()
+    : super(binaryService: const FakeBinaryService.found());
+
+  void triggerUnrelatedNotification() => notifyListeners();
 }

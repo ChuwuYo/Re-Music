@@ -182,7 +182,7 @@ class MetadataService {
   /// embedded pictures).
   static Future<void> writeEmbeddedLyrics(
     String filePath,
-    String lyrics, {
+    String? lyrics, {
     @visibleForTesting Future<at.Tag?> Function(String path)? reader,
     @visibleForTesting Future<void> Function(String path, at.Tag tag)? writer,
     @visibleForTesting Future<bool> Function(String path)? repairer,
@@ -442,12 +442,8 @@ class MetadataService {
       TagArtists? artists;
       if (rawTrackArtists.isNotEmpty || rawAlbumArtists.isNotEmpty) {
         artists = TagArtists(
-          trackArtist: ArtistNameService.joinArtists(
-            ArtistNameService.splitArtistValues(rawTrackArtists),
-          ),
-          albumArtist: ArtistNameService.joinArtists(
-            ArtistNameService.splitArtistValues(rawAlbumArtists),
-          ),
+          trackArtist: _formatTagArtistDisplay(rawTrackArtists),
+          albumArtist: _formatTagArtistDisplay(rawAlbumArtists),
           rawTrackArtists: rawTrackArtists,
           rawAlbumArtists: rawAlbumArtists,
         );
@@ -472,6 +468,16 @@ class MetadataService {
       debugPrint('Error reading tag details for $filePath: $e');
       return null;
     }
+  }
+
+  static String _formatTagArtistDisplay(List<String> rawValues) {
+    final values = ArtistNameService.splitArtistValues(
+      rawValues,
+      delimiters: rawValues.length > 1
+          ? const []
+          : AppConstants.defaultArtistSplitDelimiters,
+    );
+    return ArtistNameService.joinArtists(values);
   }
 
   static Map<String, dynamic> _readStructuredMetadataIsolate(String filePath) {

@@ -10,6 +10,7 @@ import '../../models/lyric_task_item.dart';
 import '../artist_name_service.dart';
 import '../file_service.dart';
 import '../metadata_service.dart';
+import 'kuwo_lrcx_decryptor.dart';
 import 'lyric_parser.dart';
 
 /// 本地音频内嵌与同目录外挂歌词探测结果。
@@ -34,16 +35,27 @@ class LocalLyricInspection {
   final bool hasDecodingWarning;
 }
 
+typedef EmbeddedLyricReader = Future<String?> Function(String audioFilePath);
+
 typedef EmbeddedLyricWriter =
-    Future<void> Function(String audioFilePath, String formattedText);
+    Future<void> Function(String audioFilePath, String? formattedText);
+
+typedef AtomicFileReplacer =
+    Future<void> Function(String sourcePath, String targetPath);
 
 /// 歌词本地 I/O 服务：读取内嵌/外挂歌词状态、加载曲目信息、写入内嵌标签或外挂文件。
 class LyricsIoService {
   const LyricsIoService({
+    @visibleForTesting EmbeddedLyricReader? embeddedReader,
     @visibleForTesting EmbeddedLyricWriter? embeddedWriter,
-  }) : _embeddedWriter = embeddedWriter;
+    @visibleForTesting AtomicFileReplacer? fileReplacer,
+  }) : _embeddedReader = embeddedReader,
+       _embeddedWriter = embeddedWriter,
+       _fileReplacer = fileReplacer;
 
+  final EmbeddedLyricReader? _embeddedReader;
   final EmbeddedLyricWriter? _embeddedWriter;
+  final AtomicFileReplacer? _fileReplacer;
 
   static int _tempWriteCounter = 0;
 
@@ -54,6 +66,7 @@ class LyricsIoService {
     bool hasPreloadedEmbeddedLyrics = false,
     String? preloadedEmbeddedLyrics,
     String? sidecarDirectory,
+    bool throwOnReadError = false,
   }) async {
     String? embeddedText;
     if (hasPreloadedEmbeddedLyrics) {
@@ -63,9 +76,10 @@ class LyricsIoService {
       }
     } else {
       try {
-        embeddedText = await MetadataService.readEmbeddedLyrics(audioFilePath);
+        embeddedText = await _readEmbedded(audioFilePath);
       } catch (error) {
         debugPrint('Failed to read embedded lyrics for $audioFilePath: $error');
+        if (throwOnReadError) rethrow;
       }
     }
 
@@ -98,6 +112,7 @@ class LyricsIoService {
           }
         } catch (error) {
           debugPrint('Failed to read sidecar lyric ${candidate.path}: $error');
+          if (throwOnReadError) rethrow;
         }
       }
       // Configured sidecarDirectory takes precedence over audioDir fallback
@@ -139,7 +154,18 @@ class LyricsIoService {
   static Future<({String text, bool hasDecodingWarning})> _readSidecarText(
     File file,
   ) async {
+    final length = await file.length();
+    if (length > AppConstants.lyricTextMaxBytes) {
+      throw FormatException(
+        'Lyric file exceeds maximum size of ${AppConstants.lyricTextMaxBytes} bytes',
+      );
+    }
     final bytes = await file.readAsBytes();
+    if (bytes.length > AppConstants.lyricTextMaxBytes) {
+      throw FormatException(
+        'Lyric file exceeds maximum size of ${AppConstants.lyricTextMaxBytes} bytes',
+      );
+    }
     if (bytes.length >= 2) {
       if (bytes[0] == 0xFF && bytes[1] == 0xFE) {
         final hasOddTrailingByte = (bytes.length - 2).isOdd;
@@ -166,7 +192,15 @@ class LyricsIoService {
         );
       }
     }
-    var text = utf8.decode(bytes, allowMalformed: true);
+    String text;
+    try {
+      text = utf8.decode(bytes, allowMalformed: false);
+    } on FormatException {
+      final gbDecoded = Platform.isWindows
+          ? KuwoLrcxDecryptor.decodeWindowsGb18030(bytes, allowMalformed: false)
+          : null;
+      text = gbDecoded ?? utf8.decode(bytes, allowMalformed: true);
+    }
     if (text.startsWith('\uFEFF')) {
       text = text.substring(1);
     }
@@ -285,6 +319,16 @@ class LyricsIoService {
         writtenSidecarPath,
         formattedText,
       );
+      var canRollbackEmbedded = false;
+      String? previousEmbedded;
+      try {
+        previousEmbedded = await _readEmbedded(audioFilePath);
+        canRollbackEmbedded = true;
+      } catch (error) {
+        debugPrint(
+          'Failed to snapshot embedded lyrics before both-mode write for $audioFilePath: $error',
+        );
+      }
       try {
         await _writeEmbedded(audioFilePath, formattedText);
       } catch (_) {
@@ -292,12 +336,46 @@ class LyricsIoService {
         rethrow;
       }
       try {
-        await FileService.replaceFileAtomically(
-          stagedTemp.path,
-          writtenSidecarPath,
-        );
+        await _replaceFileAtomically(stagedTemp.path, writtenSidecarPath);
       } catch (error) {
         await _bestEffortDelete(stagedTemp);
+        if (canRollbackEmbedded) {
+          var rolledBack = false;
+          try {
+            await _writeEmbedded(audioFilePath, previousEmbedded);
+            rolledBack = true;
+          } catch (rollbackError) {
+            debugPrint(
+              'Failed to roll back embedded lyrics for $audioFilePath: $rollbackError',
+            );
+            String? verifiedEmbedded;
+            var verified = false;
+            try {
+              verifiedEmbedded = await _readEmbedded(audioFilePath);
+              verified = true;
+            } catch (verifyError) {
+              debugPrint(
+                'Failed to verify embedded lyrics after rollback failure for $audioFilePath: $verifyError',
+              );
+            }
+            if (!verified) {
+              throw LyricPartialSaveException(error, embeddedSaved: false);
+            }
+            if (verifiedEmbedded == previousEmbedded) {
+              rolledBack = true;
+            } else {
+              final expectedNew = formattedText.trim().isNotEmpty
+                  ? formattedText
+                  : null;
+              if (verifiedEmbedded != expectedNew) {
+                throw LyricPartialSaveException(error, embeddedSaved: false);
+              }
+            }
+          }
+          if (rolledBack) {
+            rethrow;
+          }
+        }
         throw LyricPartialSaveException(error, embeddedSaved: true);
       }
       return writtenSidecarPath;
@@ -317,9 +395,16 @@ class LyricsIoService {
     return writtenSidecarPath;
   }
 
+  Future<String?> _readEmbedded(String audioFilePath) {
+    final reader = _embeddedReader;
+    return reader != null
+        ? reader(audioFilePath)
+        : MetadataService.readEmbeddedLyrics(audioFilePath);
+  }
+
   Future<void> _writeEmbedded(
     String audioFilePath,
-    String formattedText,
+    String? formattedText,
   ) async {
     final writer = _embeddedWriter;
     if (writer != null) {
@@ -327,6 +412,13 @@ class LyricsIoService {
     } else {
       await MetadataService.writeEmbeddedLyrics(audioFilePath, formattedText);
     }
+  }
+
+  Future<void> _replaceFileAtomically(String sourcePath, String targetPath) {
+    final replacer = _fileReplacer;
+    return replacer != null
+        ? replacer(sourcePath, targetPath)
+        : FileService.replaceFileAtomically(sourcePath, targetPath);
   }
 
   static Future<File> _stageTempTextFile(
@@ -356,13 +448,10 @@ class LyricsIoService {
     }
   }
 
-  static Future<void> _writeTextAtomically(
-    String targetPath,
-    String content,
-  ) async {
+  Future<void> _writeTextAtomically(String targetPath, String content) async {
     final tempFile = await _stageTempTextFile(targetPath, content);
     try {
-      await FileService.replaceFileAtomically(tempFile.path, targetPath);
+      await _replaceFileAtomically(tempFile.path, targetPath);
     } catch (_) {
       await _bestEffortDelete(tempFile);
       rethrow;
