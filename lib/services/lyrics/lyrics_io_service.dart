@@ -348,6 +348,29 @@ class LyricsIoService {
             debugPrint(
               'Failed to roll back embedded lyrics for $audioFilePath: $rollbackError',
             );
+            String? verifiedEmbedded;
+            var verified = false;
+            try {
+              verifiedEmbedded = await _readEmbedded(audioFilePath);
+              verified = true;
+            } catch (verifyError) {
+              debugPrint(
+                'Failed to verify embedded lyrics after rollback failure for $audioFilePath: $verifyError',
+              );
+            }
+            if (!verified) {
+              throw LyricPartialSaveException(error, embeddedSaved: false);
+            }
+            if (verifiedEmbedded == previousEmbedded) {
+              rolledBack = true;
+            } else {
+              final expectedNew = formattedText.trim().isNotEmpty
+                  ? formattedText
+                  : null;
+              if (verifiedEmbedded != expectedNew) {
+                throw LyricPartialSaveException(error, embeddedSaved: false);
+              }
+            }
           }
           if (rolledBack) {
             rethrow;

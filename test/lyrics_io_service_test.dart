@@ -323,15 +323,17 @@ void main() {
         );
         expect(clearWrites, ['[00:01.00]New lyrics', null]);
 
-        // 3. When rollback itself fails, throws LyricPartialSaveException(embeddedSaved: true).
+        // 3a. Rollback throws before mutating disk -> re-read confirms new lyrics remain saved.
         var writeCalls = 0;
+        String? diskEmbedded = '[00:00.50]Old embedded';
         final failedRollbackService = LyricsIoService(
-          embeddedReader: (_) async => '[00:00.50]Old embedded',
-          embeddedWriter: (_, _) async {
+          embeddedReader: (_) async => diskEmbedded,
+          embeddedWriter: (_, text) async {
             writeCalls++;
             if (writeCalls == 2) {
               throw const FileSystemException('Rollback failed');
             }
+            diskEmbedded = text;
           },
           fileReplacer: (_, _) async =>
               throw const FileSystemException('Sidecar locked'),
@@ -348,6 +350,67 @@ void main() {
               (e) => e.embeddedSaved,
               'embeddedSaved',
               isTrue,
+            ),
+          ),
+        );
+
+        // 3b. Rollback restores old lyrics on disk then throws (e.g. post-write FLAC repair)
+        // -> re-read confirms rollback succeeded and rethrows original sidecar error.
+        var repairWriteCalls = 0;
+        String? repairDiskEmbedded = '[00:00.50]Old embedded';
+        final repairFailRollbackService = LyricsIoService(
+          embeddedReader: (_) async => repairDiskEmbedded,
+          embeddedWriter: (_, text) async {
+            repairWriteCalls++;
+            repairDiskEmbedded = text;
+            if (repairWriteCalls == 2) {
+              throw const FileSystemException('FLAC repair out of space');
+            }
+          },
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Sidecar locked'),
+        );
+        await expectLater(
+          repairFailRollbackService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+
+        // 3c. Rollback fails and post-failure re-read also throws
+        // -> reports unknown state (embeddedSaved: false).
+        var unknownReadCalls = 0;
+        var unknownWriteCalls = 0;
+        final unknownRollbackService = LyricsIoService(
+          embeddedReader: (_) async {
+            unknownReadCalls++;
+            if (unknownReadCalls == 1) return '[00:00.50]Old embedded';
+            throw const FileSystemException('Verify read failed');
+          },
+          embeddedWriter: (_, _) async {
+            unknownWriteCalls++;
+            if (unknownWriteCalls == 2) {
+              throw const FileSystemException('Rollback failed');
+            }
+          },
+          fileReplacer: (_, _) async =>
+              throw const FileSystemException('Sidecar locked'),
+        );
+        await expectLater(
+          unknownRollbackService.writeLyrics(
+            audioFilePath: audioPath,
+            formattedText: '[00:01.00]New lyrics',
+            saveTarget: LyricSaveTarget.both,
+            outputFormat: LyricOutputFormat.lineLrc,
+          ),
+          throwsA(
+            isA<LyricPartialSaveException>().having(
+              (e) => e.embeddedSaved,
+              'embeddedSaved',
+              isFalse,
             ),
           ),
         );
