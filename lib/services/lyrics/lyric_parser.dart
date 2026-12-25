@@ -349,7 +349,8 @@ class LyricParser {
             continue;
           }
           final diff = (originals[i].startMs - refLine.startMs).abs();
-          if (bestDiff == null || diff < bestDiff) {
+          if (diff <= AppConstants.lyricBridgeMaxDriftMs &&
+              (bestDiff == null || diff < bestDiff)) {
             bestDiff = diff;
             bestOrigIdx = i;
           }
@@ -854,23 +855,30 @@ class LyricParser {
           }
         }
       }
+      final skipEmptyForTrans =
+          translations != null && translations.length < lines.length;
       final skipEmptyForRoman =
           romanizations != null && romanizations.length < lines.length;
+      var transCursor = 0;
       var romanCursor = 0;
       for (var i = 0; i < lines.length; i++) {
-        String? nextRoman = lines[i].romanizationText;
-        if (romanizations != null) {
-          if (!skipEmptyForRoman || lines[i].originalText.trim().isNotEmpty) {
-            if (romanCursor < romanizations.length) {
-              nextRoman = cleanTranslationText(romanizations[romanCursor]);
-            }
-            romanCursor++;
+        final hasOriginal = lines[i].originalText.trim().isNotEmpty;
+        String? nextTrans = lines[i].translationText;
+        if (translations != null && (!skipEmptyForTrans || hasOriginal)) {
+          if (transCursor < translations.length) {
+            nextTrans = cleanTranslationText(translations[transCursor]);
           }
+          transCursor++;
+        }
+        String? nextRoman = lines[i].romanizationText;
+        if (romanizations != null && (!skipEmptyForRoman || hasOriginal)) {
+          if (romanCursor < romanizations.length) {
+            nextRoman = cleanTranslationText(romanizations[romanCursor]);
+          }
+          romanCursor++;
         }
         lines[i] = lines[i].copyWith(
-          translationText: translations != null && i < translations.length
-              ? cleanTranslationText(translations[i])
-              : lines[i].translationText,
+          translationText: nextTrans,
           romanizationText: nextRoman,
         );
       }
@@ -979,23 +987,23 @@ class LyricParser {
         );
       }
 
-      if (attributes['ttm:role'] == 'x-bg') {
+      LyricLine? resolveParagraph(String content, {required bool isBg}) {
         final provisional = _parseTtmlContent(
-          inner,
+          content,
           begin: parsedBegin ?? 0,
           end:
               end ??
               (duration == null || parsedBegin == null
                   ? null
                   : parsedBegin + duration),
-          isBackgroundVocal: true,
+          isBackgroundVocal: isBg,
         );
         final resolvedBegin =
             parsedBegin ??
             (provisional.syllables.isNotEmpty
                 ? provisional.syllables.first.startMs
                 : null);
-        if (resolvedBegin == null) continue;
+        if (resolvedBegin == null) return null;
         final resolvedEnd =
             end ??
             (duration != null
@@ -1003,12 +1011,15 @@ class LyricParser {
                 : (provisional.syllables.isNotEmpty
                       ? provisional.syllables.last.endMs
                       : null));
-        lines.add(
-          attachExt(
-            provisional.copyWith(startMs: resolvedBegin, endMs: resolvedEnd),
-            isBg: true,
-          ),
+        return attachExt(
+          provisional.copyWith(startMs: resolvedBegin, endMs: resolvedEnd),
+          isBg: isBg,
         );
+      }
+
+      if (attributes['ttm:role'] == 'x-bg') {
+        final bgLine = resolveParagraph(inner, isBg: true);
+        if (bgLine != null) lines.add(bgLine);
         continue;
       }
 
@@ -1016,35 +1027,11 @@ class LyricParser {
       final mainSource = backgrounds.isEmpty
           ? inner
           : _removeXmlRanges(inner, backgrounds);
-      final mainProvisional = _parseTtmlContent(
-        mainSource,
-        begin: parsedBegin ?? 0,
-        end:
-            end ??
-            (duration == null || parsedBegin == null
-                ? null
-                : parsedBegin + duration),
-        isBackgroundVocal: false,
-      );
-      final resolvedBegin =
-          parsedBegin ??
-          (mainProvisional.syllables.isNotEmpty
-              ? mainProvisional.syllables.first.startMs
-              : null);
-      if (resolvedBegin == null) continue;
-      final paragraphEnd =
-          end ??
-          (duration != null
-              ? resolvedBegin + duration
-              : (mainProvisional.syllables.isNotEmpty
-                    ? mainProvisional.syllables.last.endMs
-                    : null));
-      lines.add(
-        attachExt(
-          mainProvisional.copyWith(startMs: resolvedBegin, endMs: paragraphEnd),
-          isBg: false,
-        ),
-      );
+      final mainLine = resolveParagraph(mainSource, isBg: false);
+      if (mainLine == null) continue;
+      lines.add(mainLine);
+      final resolvedBegin = mainLine.startMs;
+      final paragraphEnd = mainLine.endMs;
       for (final background in backgrounds) {
         final backgroundAttributes = _readXmlAttributes(
           inner.substring(background.start, background.openEnd),
@@ -1332,6 +1319,21 @@ class LyricParser {
     int? minStart;
     int? maxEnd;
 
+    void recordRubyTextTiming(Map<String, String> attrs) {
+      final b = _parseTtmlTime(attrs['begin']);
+      final e = _parseTtmlTime(attrs['end']);
+      final d = _parseTtmlTime(attrs['dur']);
+      if (b != null) {
+        minStart = minStart == null ? b : math.min(minStart!, b);
+        final resolvedEnd = e ?? (d == null ? null : b + d);
+        if (resolvedEnd != null) {
+          maxEnd = maxEnd == null
+              ? resolvedEnd
+              : math.max(maxEnd!, resolvedEnd);
+        }
+      }
+    }
+
     void collectRubyTiming(String xml) {
       for (final child in _scanTopLevelTtmlTokens(xml)) {
         if (child.attributes == null) continue;
@@ -1340,18 +1342,7 @@ class LyricParser {
         if (rubyRole == 'textContainer') {
           collectRubyTiming(child.innerContent!);
         } else if (rubyRole == 'text') {
-          final b = _parseTtmlTime(attrs['begin']);
-          final e = _parseTtmlTime(attrs['end']);
-          final d = _parseTtmlTime(attrs['dur']);
-          if (b != null) {
-            minStart = minStart == null ? b : math.min(minStart!, b);
-            final resolvedEnd = e ?? (d == null ? null : b + d);
-            if (resolvedEnd != null) {
-              maxEnd = maxEnd == null
-                  ? resolvedEnd
-                  : math.max(maxEnd!, resolvedEnd);
-            }
-          }
+          recordRubyTextTiming(attrs);
         }
       }
     }
@@ -1362,12 +1353,10 @@ class LyricParser {
       final rubyRole = attrs['tts:ruby'];
       if (rubyRole == 'base') {
         baseBuf.write(_stripXmlTags(child.innerContent!));
-      } else if (rubyRole == 'textContainer' || rubyRole == 'text') {
-        collectRubyTiming(
-          rubyRole == 'textContainer'
-              ? child.innerContent!
-              : '<span ${child.attributes!}>${child.innerContent!}</span>',
-        );
+      } else if (rubyRole == 'textContainer') {
+        collectRubyTiming(child.innerContent!);
+      } else if (rubyRole == 'text') {
+        recordRubyTextTiming(attrs);
       }
     }
 

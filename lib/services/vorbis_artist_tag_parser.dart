@@ -232,6 +232,7 @@ class VorbisArtistTagParser {
 
       final key = comment.substring(0, separatorIndex).toUpperCase();
       final value = comment.substring(separatorIndex + 1);
+      if (value.trim().isEmpty) continue;
       if (key == AppConstants.vorbisTrackArtistCommentKey) {
         trackArtists.add(value);
       } else if (key == AppConstants.vorbisAlbumArtistCommentKey) {

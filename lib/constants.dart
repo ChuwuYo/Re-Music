@@ -41,6 +41,7 @@ class AppConstants {
   static const int lyricTimestampPrecisionMin = 2;
   static const int lyricTimestampPrecisionMax = 3;
   static const int lyricTrackMergeToleranceMs = 100;
+  static const int lyricBridgeMaxDriftMs = 15000;
   static const int lyricFallbackLineDurationMs = 3000;
   static const String lyricInlineTranslationSeparator = ' / ';
   static const List<String> supportedSidecarLyricExtensions = ['lrc', 'ttml'];

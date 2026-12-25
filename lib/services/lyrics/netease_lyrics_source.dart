@@ -203,7 +203,11 @@ class NeteaseLyricsSource extends HttpLyricsSource {
     }
     if (tlyricRaw != null || romalrcRaw != null) {
       final lrcRef = useYrc && lrcText != null
-          ? LyricParser.parse(lrcText, source: 'netease')
+          ? LyricParser.parse(
+              lrcText,
+              source: 'netease',
+              splitInlineTranslation: false,
+            )
           : null;
       merged = LyricParser.mergeTracks(
         original: merged,

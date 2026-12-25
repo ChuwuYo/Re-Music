@@ -656,7 +656,7 @@ void main() {
       expect(LyricParser.parseLrcTimestamp(0, 3, '4567'), 3456);
     });
 
-    test('KRC romanization stays aligned across empty original lines', () {
+    test('KRC language tracks stay aligned across empty original lines', () {
       final lang = base64.encode(
         utf8.encode(
           jsonEncode({
@@ -666,6 +666,13 @@ void main() {
                 'lyricContent': [
                   ['yi'],
                   ['er'],
+                ],
+              },
+              {
+                'type': 1,
+                'lyricContent': [
+                  ['one'],
+                  ['two'],
                 ],
               },
             ],
@@ -681,6 +688,9 @@ void main() {
       expect(doc.lines[0].romanizationText, 'yi');
       expect(doc.lines[1].romanizationText, isNull);
       expect(doc.lines[2].romanizationText, 'er');
+      expect(doc.lines[0].translationText, 'one');
+      expect(doc.lines[1].translationText, isNull);
+      expect(doc.lines[2].translationText, 'two');
     });
 
     test(
@@ -720,6 +730,41 @@ void main() {
           referenceOriginal: lrcRef,
         );
         expect(bridged.lines.single.translationText, 'All brave');
+
+        const chorusYrc = LyricDocument(
+          lines: [
+            LyricLine(startMs: 10500, originalText: 'Chorus'),
+            LyricLine(startMs: 90500, originalText: 'Chorus'),
+          ],
+        );
+        const chorusRef = LyricDocument(
+          lines: [
+            LyricLine(startMs: 10000, originalText: 'Chorus'),
+            LyricLine(startMs: 90000, originalText: 'Chorus'),
+          ],
+        );
+        const chorusTrans = LyricDocument(
+          lines: [
+            LyricLine(startMs: 10000, originalText: 'C1'),
+            LyricLine(startMs: 90000, originalText: 'C2'),
+          ],
+        );
+        final repeated = LyricParser.mergeTracks(
+          original: chorusYrc,
+          translation: chorusTrans,
+          referenceOriginal: chorusRef,
+        );
+        expect(repeated.lines[0].translationText, 'C1');
+        expect(repeated.lines[1].translationText, 'C2');
+
+        final missingFirst = LyricParser.mergeTracks(
+          original: const LyricDocument(
+            lines: [LyricLine(startMs: 90500, originalText: 'Chorus')],
+          ),
+          translation: chorusTrans,
+          referenceOriginal: chorusRef,
+        );
+        expect(missingFirst.lines.single.translationText, 'C2');
       },
     );
 

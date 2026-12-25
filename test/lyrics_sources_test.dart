@@ -109,9 +109,13 @@ void main() {
       final client = MockClient((_) async {
         return jsonHttpResponse({
           'code': 200,
-          'yrc': {'lyric': '[1500,1000](1500,500,0)你(2000,500,0)好'},
-          'lrc': {'lyric': '[00:01.00]你好'},
-          'tlyric': {'lyric': '[00:01.00]Hello'},
+          'yrc': {
+            'lyric':
+                '[1500,1000](1500,500,0)你(2000,500,0)好\n'
+                '[3500,1000](3500,1000,0)A / B',
+          },
+          'lrc': {'lyric': '[00:01.00]你好\n[00:03.00]A / B'},
+          'tlyric': {'lyric': '[00:01.00]Hello\n[00:03.00]甲 / 乙'},
           'romalrc': {'lyric': '[00:01.00]ni hao'},
         });
       });
@@ -122,8 +126,9 @@ void main() {
           title: '你好',
         ),
       );
-      expect(doc!.lines.single.translationText, 'Hello');
-      expect(doc.lines.single.romanizationText, 'ni hao');
+      expect(doc!.lines[0].translationText, 'Hello');
+      expect(doc.lines[0].romanizationText, 'ni hao');
+      expect(doc.lines[1].translationText, '甲 / 乙');
     });
 
     test(
