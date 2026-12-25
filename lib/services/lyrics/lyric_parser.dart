@@ -1031,7 +1031,8 @@ class LyricParser {
       if (mainLine == null) continue;
       lines.add(mainLine);
       final resolvedBegin = mainLine.startMs;
-      final paragraphEnd = mainLine.endMs;
+      final explicitParagraphEnd =
+          end ?? (duration != null ? resolvedBegin + duration : null);
       for (final background in backgrounds) {
         final backgroundAttributes = _readXmlAttributes(
           inner.substring(background.start, background.openEnd),
@@ -1049,19 +1050,27 @@ class LyricParser {
           end: null,
           isBackgroundVocal: true,
         );
-        final inferredBegin = backgroundLine.syllables.isNotEmpty
-            ? backgroundLine.syllables.first.startMs
-            : backgroundLine.startMs;
-        final inferredEnd = backgroundLine.syllables.isNotEmpty
-            ? backgroundLine.syllables.last.endMs
-            : bgEnd ?? (bgDur == null ? paragraphEnd : inferredBegin + bgDur);
-        final finalBegin = bgBegin ?? inferredBegin;
+        final finalBegin =
+            bgBegin ??
+            (backgroundLine.syllables.isNotEmpty
+                ? backgroundLine.syllables.first.startMs
+                : backgroundLine.startMs);
+        final fallbackEnd =
+            explicitParagraphEnd != null && explicitParagraphEnd > finalBegin
+            ? explicitParagraphEnd
+            : null;
+        final finalEnd =
+            bgEnd ??
+            (bgDur != null
+                ? finalBegin + bgDur
+                : (backgroundLine.syllables.isNotEmpty
+                      ? backgroundLine.syllables.last.endMs
+                      : fallbackEnd));
         lines.add(
           attachExt(
             backgroundLine.copyWith(
               startMs: finalBegin,
-              endMs:
-                  bgEnd ?? (bgDur == null ? inferredEnd : finalBegin + bgDur),
+              endMs: finalEnd,
               isBackgroundVocal: true,
             ),
             isBg: true,

@@ -447,6 +447,37 @@ void main() {
       expect(background.endMs, 2000);
       expect(background.originalText, 'Echo');
       expect(document.lines.first.originalText, 'Main');
+
+      final untimedBgDoc = parse(
+        '<tt xmlns:ttm="urn:x"><p>'
+        '<span begin="1s" end="2s">Main</span>'
+        '<span ttm:role="x-bg" begin="2.5s">After</span>'
+        '<span ttm:role="x-bg" begin="2s">AtEnd</span>'
+        '</p></tt>',
+      );
+      expect(untimedBgDoc.lines[0].endMs, 2000);
+      final bgAfter = untimedBgDoc.lines.firstWhere(
+        (l) => l.originalText == 'After',
+      );
+      expect(bgAfter.startMs, 2500);
+      expect(bgAfter.endMs, isNull);
+      final bgAtEnd = untimedBgDoc.lines.firstWhere(
+        (l) => l.originalText == 'AtEnd',
+      );
+      expect(bgAtEnd.startMs, 2000);
+      expect(bgAtEnd.endMs, isNull);
+
+      final explicitEndDoc = parse(
+        '<tt xmlns:ttm="urn:x"><p begin="1s" end="5s">'
+        '<span begin="1s" end="2s">Main</span>'
+        '<span ttm:role="x-bg" begin="2.5s">Echo</span>'
+        '</p></tt>',
+      );
+      final explicitBg = explicitEndDoc.lines.firstWhere(
+        (l) => l.isBackgroundVocal,
+      );
+      expect(explicitBg.startMs, 2500);
+      expect(explicitBg.endMs, 5000);
     });
 
     test('preserves inline spaces between English TTML word spans', () {
