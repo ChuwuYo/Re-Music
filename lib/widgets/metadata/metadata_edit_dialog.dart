@@ -67,6 +67,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
   late final Animation<double> _tabAnimation;
 
   bool _isSubmitting = false;
+  bool _isConfirmingDiscard = false;
   bool _isCoverLoading = true;
   bool _isCoverBusy = false;
   bool _isCompressing = false;
@@ -448,6 +449,24 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     });
   }
 
+  Future<void> _confirmClose() async {
+    if (_isBusy || _isConfirmingDiscard) return;
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _isConfirmingDiscard = true;
+    try {
+      final shouldDiscard = await confirmDiscardChanges(
+        context,
+        AppLocalizations.of(context)!,
+      );
+      if (shouldDiscard && mounted) Navigator.of(context).pop();
+    } finally {
+      _isConfirmingDiscard = false;
+    }
+  }
+
   Future<bool> _confirmSharedSidecarMutation(String fileName) =>
       confirmOverwriteSharedSidecar(
         context,
@@ -468,6 +487,10 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
       return;
     }
 
+    setState(() {
+      _isSubmitting = true;
+    });
+
     final provider = context.read<AudioProvider>();
     final mutatesExistingSharedSidecar =
         _sidecarDraft.dirty &&
@@ -475,15 +498,27 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
         _originalSidecarInfo!.isFolderShared;
 
     if (mutatesExistingSharedSidecar) {
-      final confirmed = await _confirmSharedSidecarMutation(
-        _originalSidecarInfo!.fileName,
-      );
-      if (!confirmed || !mounted) return;
+      var confirmed = false;
+      try {
+        confirmed = await _confirmSharedSidecarMutation(
+          _originalSidecarInfo!.fileName,
+        );
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+          });
+        }
+        rethrow;
+      }
+      if (!mounted) return;
+      if (!confirmed) {
+        setState(() {
+          _isSubmitting = false;
+        });
+        return;
+      }
     }
-
-    setState(() {
-      _isSubmitting = true;
-    });
 
     final l10n = AppLocalizations.of(context)!;
     final navigator = Navigator.of(context);
@@ -732,7 +767,10 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
     ];
 
     return PopScope(
-      canPop: !_isBusy,
+      canPop: !_isBusy && !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmClose();
+      },
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(
           horizontal: AppConstants.dialogHorizontalPadding,
@@ -777,9 +815,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
                     ),
                     IconButton(
                       tooltip: l10n.close,
-                      onPressed: _isBusy
-                          ? null
-                          : () => Navigator.of(context).pop(),
+                      onPressed: _isBusy ? null : _confirmClose,
                       icon: const Icon(Icons.close),
                     ),
                   ],
@@ -832,9 +868,7 @@ class _MetadataEditDialogState extends State<MetadataEditDialog>
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     TextButton(
-                      onPressed: _isBusy
-                          ? null
-                          : () => Navigator.of(context).pop(),
+                      onPressed: _isBusy ? null : _confirmClose,
                       child: Text(l10n.cancel),
                     ),
                     const SizedBox(width: AppConstants.spacingSmall),

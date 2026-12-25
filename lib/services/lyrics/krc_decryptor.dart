@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/lyrics/bounded_zlib.dart';
 
 /// Pure Dart decoder for Kugou's KRC container format.
 class KrcDecryptor {
@@ -34,7 +34,7 @@ class KrcDecryptor {
     }
     final List<int> decompressed;
     try {
-      decompressed = zlib.decode(xored);
+      decompressed = boundedZlibDecode(xored);
     } on Object catch (error) {
       throw FormatException('Failed to decompress KRC payload: $error');
     }

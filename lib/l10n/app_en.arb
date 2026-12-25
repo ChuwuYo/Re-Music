@@ -576,6 +576,7 @@
   "errorAudioProcessFailed": "Audio processing failed. Check the file format or logs for details.",
   "errorInvalidFormat": "Unsupported or corrupted file format.",
   "errorOperationFailed": "Operation failed. Check logs for details.",
+  "retry": "Retry",
   "transcodeOutputDirectoryMissing": "Selected output folder no longer exists",
   "lyricsFilteredFilesSummary": "Showing {visible} / {total} tracks (matches all)",
   "@lyricsFilteredFilesSummary": {

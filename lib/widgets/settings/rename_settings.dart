@@ -233,7 +233,7 @@ class _ArtistSeparatorSelector extends StatelessWidget {
               isSelected: isSelected,
               isActive: isActive,
               hint: isLocked ? l10n.artistSeparatorKeepOne : null,
-              onTap: () => toggleArtistSeparator(sep),
+              onTap: isLocked ? null : () => toggleArtistSeparator(sep),
               child: Center(
                 child: Text(
                   sep,

@@ -225,12 +225,11 @@ extension AudioProviderFileOps on AudioProvider {
         }
       }
 
-      if (renamed.length == filesToRename.length) {
-        _files.removeWhere(
-          (f) => renamed.contains(f) || f.status == ProcessingStatus.success,
-        );
-      } else {
-        _files.removeWhere(renamed.contains);
+      _files.removeWhere(
+        (f) => renamed.contains(f) || f.status == ProcessingStatus.success,
+      );
+      if (_files.isNotEmpty) {
+        _updateNewFileNames();
       }
       return (
         renamed: successCount,

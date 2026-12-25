@@ -139,10 +139,17 @@ abstract final class HttpSourceSupport {
       final request = http.Request('GET', currentUri)
         ..followRedirects = false
         ..headers.addAll(headers);
+      final sendFuture = client.send(request);
       final http.StreamedResponse response;
       try {
-        response = await client.send(request).timeout(sendRemaining);
+        response = await sendFuture.timeout(sendRemaining);
       } on TimeoutException {
+        unawaited(
+          sendFuture.then(
+            (lateResponse) => cancelStream(lateResponse.stream),
+            onError: (Object _, StackTrace _) {},
+          ),
+        );
         return const BoundedFetchRejected(BoundedFetchFailure.timeout);
       }
       if (redirectStatusCodes.contains(response.statusCode)) {

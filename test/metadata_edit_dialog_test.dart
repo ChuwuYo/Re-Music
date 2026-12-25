@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:audiotags/audiotags.dart' as at;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:bragimint/l10n/app_localizations.dart';
 import 'package:bragimint/models/audio_file.dart';
 import 'package:bragimint/providers/audio_provider.dart';
+import 'package:bragimint/services/cover_image_service.dart';
 import 'package:bragimint/widgets/metadata/metadata_edit_dialog.dart';
 import 'package:bragimint/widgets/metadata/overflow_text_field.dart';
 
@@ -401,4 +405,243 @@ void main() {
       expect(decimalController.text, '128.5');
     },
   );
+
+  testWidgets(
+    'MetadataEditDialog confirms discarding unsaved changes and closes immediately when clean',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final audioFile = AudioFile(
+        path: 'C:/music/discard_test.flac',
+        extension: '.flac',
+        size: 1024,
+        modified: DateTime.now(),
+      );
+      final testProvider = RecordingAudioProvider();
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AudioProvider>.value(
+          value: testProvider,
+          child: MaterialApp(
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [Locale('en')],
+            locale: const Locale('en'),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => MetadataEditDialog(file: audioFile),
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Clean dialog closes immediately on Cancel without confirmation.
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MetadataEditDialog), findsNothing);
+
+      // Dirty dialog prompts discard confirmation; Keep editing stays open, Discard closes.
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Modified');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard unsaved changes?'), findsOneWidget);
+
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MetadataEditDialog), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MetadataEditDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MetadataEditDialog disables Save while awaiting shared sidecar confirmation and resets on cancel',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final audioFile = AudioFile(
+        path: 'C:/music/song.flac',
+        extension: '.flac',
+        size: 1024,
+        modified: DateTime.now(),
+      );
+      final testProvider = _SharedSidecarAudioProvider(
+        SidecarCoverInfo(
+          path: 'C:/music/cover.png',
+          fileName: 'cover.png',
+          scope: SidecarCoverScope.folderShared,
+          cover: CoverImageData(
+            bytes: Uint8List.fromList(const <int>[
+              0x89,
+              0x50,
+              0x4E,
+              0x47,
+              0x0D,
+              0x0A,
+              0x1A,
+              0x0A,
+              0x00,
+              0x00,
+              0x00,
+              0x0D,
+              0x49,
+              0x48,
+              0x44,
+              0x52,
+              0x00,
+              0x00,
+              0x00,
+              0x01,
+              0x00,
+              0x00,
+              0x00,
+              0x01,
+              0x08,
+              0x02,
+              0x00,
+              0x00,
+              0x00,
+              0x90,
+              0x77,
+              0x53,
+              0xDE,
+              0x00,
+              0x00,
+              0x00,
+              0x0C,
+              0x49,
+              0x44,
+              0x41,
+              0x54,
+              0x08,
+              0xD7,
+              0x63,
+              0xF8,
+              0xCF,
+              0xC0,
+              0x00,
+              0x00,
+              0x03,
+              0x01,
+              0x01,
+              0x00,
+              0x18,
+              0xDD,
+              0x8D,
+              0xB0,
+              0x00,
+              0x00,
+              0x00,
+              0x00,
+              0x49,
+              0x45,
+              0x4E,
+              0x44,
+              0xAE,
+              0x42,
+              0x60,
+              0x82,
+            ]),
+            mimeType: at.MimeType.png,
+            width: 1,
+            height: 1,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AudioProvider>.value(
+          value: testProvider,
+          child: MaterialApp(
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [Locale('en')],
+            locale: const Locale('en'),
+            home: Scaffold(body: MetadataEditDialog(file: audioFile)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.image_outlined));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.delete_outline));
+      await tester.pumpAndSettle();
+
+      final dialogConfirmButton = find.descendant(
+        of: find.byType(MetadataEditDialog),
+        matching: find.widgetWithText(FilledButton, 'Confirm'),
+      );
+      await tester.tap(dialogConfirmButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(dialogConfirmButton).onPressed,
+        isNull,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(TextButton, 'Cancel'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        tester.widget<FilledButton>(dialogConfirmButton).onPressed,
+        isNotNull,
+      );
+      expect(testProvider.updateCallCount, 0);
+    },
+  );
+}
+
+class _SharedSidecarAudioProvider extends RecordingAudioProvider {
+  _SharedSidecarAudioProvider(this.sidecarInfo);
+
+  final SidecarCoverInfo sidecarInfo;
+
+  @override
+  Future<CoverImageData?> loadEmbeddedCover(AudioFile file) async => null;
+
+  @override
+  Future<SidecarCoverInfo?> loadSidecarCover(AudioFile file) async =>
+      sidecarInfo;
 }

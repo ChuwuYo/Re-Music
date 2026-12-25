@@ -35,15 +35,20 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
   final Map<LocalLyricSource, bool> _warningBySource = {};
   late LyricOutputFormat _outputFormat;
   bool _isLoading = true;
+  String? _loadErrorMessage;
   bool _isSaving = false;
+  bool _isImporting = false;
   bool _isConfirmingDiscard = false;
   bool _hasDecodingWarning = false;
   bool _lastDirty = false;
   String _lastText = '';
   bool _hasContent = false;
   LyricSyncType _syncType = LyricSyncType.none;
+
+  bool get _isBusy => _isSaving || _isImporting;
+
   bool get _hasUnsavedChanges {
-    if (_isLoading) return false;
+    if (_isLoading || _loadErrorMessage != null) return false;
     if (_textController.text != (_initialDraftBySource[_activeSource] ?? '')) {
       return true;
     }
@@ -218,22 +223,38 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
           _outputFormat = provider.detectPreferredOutputFormat(initialText);
         }
         _hasDecodingWarning = initialWarning;
+        _loadErrorMessage = null;
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
-      setState(() => _isLoading = false);
-      BragiMintSnackBar.showFloating(
-        context,
-        message: ErrorMessageMapper.format(error, l10n),
-      );
+      final message = ErrorMessageMapper.format(error, l10n);
+      setState(() {
+        _isLoading = false;
+        _loadErrorMessage = message;
+      });
+      BragiMintSnackBar.showFloating(context, message: message);
     }
+  }
+
+  void _retryLoad() {
+    if (_isLoading || _isBusy) return;
+    setState(() {
+      _isLoading = true;
+      _loadErrorMessage = null;
+    });
+    _loadLocalLyrics();
   }
 
   void _switchSource(LocalLyricSource source) {
     final inspection = _inspection;
-    if (inspection == null || source == _activeSource || _isSaving) return;
+    if (inspection == null ||
+        source == _activeSource ||
+        _isBusy ||
+        _loadErrorMessage != null) {
+      return;
+    }
     _draftBySource[_activeSource] = _textController.text;
     _warningBySource[_activeSource] = _hasDecodingWarning;
 
@@ -257,7 +278,8 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
   }
 
   Future<void> _importFromFile() async {
-    if (_isSaving || _isLoading) return;
+    if (_isBusy || _isLoading || _loadErrorMessage != null) return;
+    setState(() => _isImporting = true);
     final provider = context.read<LyricsProvider>();
     try {
       final loaded = await provider.pickAndReadExternalLyricFile();
@@ -278,11 +300,17 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
         context,
         message: ErrorMessageMapper.format(error, l10n),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isImporting = false);
+      }
     }
   }
 
   void _applyOffsetDelta(int deltaMs) {
-    if (_isSaving || _isLoading || deltaMs == 0) return;
+    if (_isBusy || _isLoading || _loadErrorMessage != null || deltaMs == 0) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final provider = context.read<LyricsProvider>();
     final raw = _textController.text;
@@ -327,7 +355,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
   }
 
   void _formatLyrics() {
-    if (_isSaving || _isLoading) return;
+    if (_isBusy || _isLoading || _loadErrorMessage != null) return;
     final provider = context.read<LyricsProvider>();
     final formatted = provider.formatRawLyricsText(
       _textController.text,
@@ -340,7 +368,12 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
 
   Future<void> _save() async {
     final content = _textController.text;
-    if (_isSaving || _isLoading || content.trim().isEmpty) return;
+    if (_isBusy ||
+        _isLoading ||
+        _loadErrorMessage != null ||
+        content.trim().isEmpty) {
+      return;
+    }
     setState(() => _isSaving = true);
     final provider = context.read<LyricsProvider>();
     final l10n = AppLocalizations.of(context)!;
@@ -356,6 +389,10 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
       if (!mounted) return;
       if (!saved) {
         setState(() => _isSaving = false);
+        BragiMintSnackBar.showFloating(
+          context,
+          message: l10n.errorOperationFailed,
+        );
         return;
       }
       final savedSource = _activeSource;
@@ -435,14 +472,14 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
   }
 
   Future<void> _confirmClose() async {
-    if (_isSaving || _isConfirmingDiscard) return;
+    if (_isBusy || _isConfirmingDiscard) return;
     if (!_hasUnsavedChanges) {
       Navigator.of(context).pop();
       return;
     }
     _isConfirmingDiscard = true;
     try {
-      final shouldDiscard = await confirmDiscardLyricChanges(
+      final shouldDiscard = await confirmDiscardChanges(
         context,
         AppLocalizations.of(context)!,
       );
@@ -473,7 +510,8 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
         _inspection?.sidecarText != null &&
         _inspection!.sidecarText!.trim().isNotEmpty;
     final syncType = _syncType;
-    final canEdit = !_isLoading && !_isSaving;
+    final hasLoadError = _loadErrorMessage != null;
+    final canEdit = !_isLoading && !_isBusy && !hasLoadError;
     final canSave = canEdit && _hasContent;
 
     final provider = context.watch<LyricsProvider>();
@@ -484,7 +522,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
     };
 
     return PopScope(
-      canPop: !_isSaving && !_hasUnsavedChanges,
+      canPop: !_isBusy && !_hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmClose();
       },
@@ -528,7 +566,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
                     ),
                     IconButton(
                       tooltip: l10n.close,
-                      onPressed: _isSaving ? null : _confirmClose,
+                      onPressed: _isBusy ? null : _confirmClose,
                       icon: const Icon(Icons.close),
                     ),
                   ],
@@ -557,6 +595,35 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
                 Expanded(
                   child: _isLoading
                       ? const Center(child: CircularProgressIndicator())
+                      : hasLoadError
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.error_outline,
+                                size: AppConstants.iconSizeDefault,
+                                color: scheme.error,
+                              ),
+                              const SizedBox(height: AppConstants.spacingSmall),
+                              Text(
+                                _loadErrorMessage!,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(
+                                height: AppConstants.spacingMediumSmall,
+                              ),
+                              FilledButton.tonalIcon(
+                                onPressed: _retryLoad,
+                                icon: const Icon(Icons.refresh),
+                                label: Text(l10n.retry),
+                              ),
+                            ],
+                          ),
+                        )
                       : TextField(
                           controller: _textController,
                           enabled: canEdit,
@@ -596,7 +663,7 @@ class _LyricsEditorDialogState extends State<LyricsEditorDialog>
                     ),
                     const Spacer(),
                     TextButton(
-                      onPressed: _isSaving ? null : _confirmClose,
+                      onPressed: _isBusy ? null : _confirmClose,
                       child: Text(l10n.cancel),
                     ),
                     const SizedBox(width: AppConstants.spacingSmall),

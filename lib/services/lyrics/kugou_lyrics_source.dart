@@ -18,6 +18,8 @@ class KugouLyricsSource extends HttpLyricsSource {
     bool allowLyricFallback = true,
   }) : _allowLyricFallback = allowLyricFallback;
 
+  // mobilecdn.kugou.com:443 fails TLS hostname verification (SEC_E_WRONG_PRINCIPAL),
+  // so HTTP is intentionally retained here; lyric search/download use HTTPS.
   static final Uri _songSearchUri = Uri.parse(
     'http://mobilecdn.kugou.com/api/v3/search/song',
   );

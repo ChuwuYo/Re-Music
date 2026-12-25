@@ -76,7 +76,7 @@ Future<bool> showConfirmDialog(
   return confirmed == true;
 }
 
-Future<bool> confirmDiscardLyricChanges(
+Future<bool> confirmDiscardChanges(
   BuildContext context,
   AppLocalizations l10n,
 ) => showConfirmDialog(

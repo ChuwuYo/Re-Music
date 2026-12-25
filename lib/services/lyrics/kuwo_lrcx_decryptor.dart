@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:bragimint/constants.dart';
 import 'package:bragimint/models/lyric_document.dart';
+import 'package:bragimint/services/lyrics/bounded_zlib.dart';
 import 'package:bragimint/services/lyrics/lyric_parser.dart';
 
 /// Decodes Kuwo's encrypted newlyric response and its word-timed LRCX format.
@@ -60,7 +61,9 @@ class KuwoLrcxDecryptor {
     }
     final List<int> decompressed;
     try {
-      decompressed = zlib.decode(bytes.sublist(headerEnd + separatorLength));
+      decompressed = boundedZlibDecode(
+        bytes.sublist(headerEnd + separatorLength),
+      );
     } on Object catch (error) {
       throw FormatException('Invalid Kuwo zlib payload: $error');
     }
@@ -103,14 +106,20 @@ class KuwoLrcxDecryptor {
       text = utf8.decode(bytes, allowMalformed: false);
     } on FormatException {
       text = Platform.isWindows
-          ? _decodeWindowsGb18030(bytes) ??
+          ? decodeWindowsGb18030(bytes) ??
                 utf8.decode(bytes, allowMalformed: true)
           : utf8.decode(bytes, allowMalformed: true);
     }
     return text.startsWith('\uFEFF') ? text.substring(1) : text;
   }
 
-  static String? _decodeWindowsGb18030(List<int> bytes) {
+  /// Decodes GB18030/GBK bytes using Windows `MultiByteToWideChar`.
+  /// When [allowMalformed] is `false`, passes `MB_ERR_INVALID_CHARS` so
+  /// invalid byte sequences return `null` instead of replacement characters.
+  static String? decodeWindowsGb18030(
+    List<int> bytes, {
+    bool allowMalformed = true,
+  }) {
     if (bytes.isEmpty) return '';
     if (bytes.length > 0x3FFFFFFF) return null;
     try {
@@ -146,9 +155,17 @@ class KuwoLrcxDecryptor {
         input = heapAlloc(heap, 8, bytes.length).cast<Uint8>();
         if (input == nullptr) return null;
         input.asTypedList(bytes.length).setAll(0, bytes);
+        final flags = allowMalformed ? 0 : 0x00000008;
         const codePages = [54936, 936];
         for (final codePage in codePages) {
-          final length = convert(codePage, 0, input, bytes.length, nullptr, 0);
+          final length = convert(
+            codePage,
+            flags,
+            input,
+            bytes.length,
+            nullptr,
+            0,
+          );
           if (length <= 0 || length > 0x3FFFFFFF) continue;
           Pointer<Uint16> output = nullptr;
           try {
@@ -156,7 +173,7 @@ class KuwoLrcxDecryptor {
             if (output == nullptr) return null;
             final written = convert(
               codePage,
-              0,
+              flags,
               input,
               bytes.length,
               output,

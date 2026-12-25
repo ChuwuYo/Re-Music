@@ -576,6 +576,7 @@
   "errorAudioProcessFailed": "音频处理失败，请检查文件格式或查看日志",
   "errorInvalidFormat": "文件格式不受支持或已损坏",
   "errorOperationFailed": "操作失败，请查看日志了解详情",
+  "retry": "重试",
   "transcodeOutputDirectoryMissing": "所选输出文件夹不存在或已被删除",
   "lyricsFilteredFilesSummary": "当前筛选 {visible} / 共 {total} 首（匹配全部）",
   "@lyricsFilteredFilesSummary": {

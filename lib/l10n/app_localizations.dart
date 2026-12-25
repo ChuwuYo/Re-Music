@@ -2210,6 +2210,12 @@ abstract class AppLocalizations {
   /// **'Operation failed. Check logs for details.'**
   String get errorOperationFailed;
 
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
   /// No description provided for @transcodeOutputDirectoryMissing.
   ///
   /// In en, this message translates to:

@@ -199,8 +199,7 @@ class TranscodeTaskQueue {
           _unreservePaths(activePlan, reservedOutputPaths);
           return null;
         }
-        if (request.outputMode != TranscodeOutputMode.replaceOriginal &&
-            FileService.canonicalPathKey(activePlan.finalOutputPath) !=
+        if (FileService.canonicalPathKey(activePlan.finalOutputPath) !=
                 FileService.canonicalPathKey(item.inputPath) &&
             File(activePlan.finalOutputPath).existsSync()) {
           _unreservePaths(activePlan, reservedOutputPaths);

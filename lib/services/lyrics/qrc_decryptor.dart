@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bragimint/constants.dart';
+import 'package:bragimint/services/lyrics/bounded_zlib.dart';
 
 /// QQ 音乐 QRC 歌词加解密器（自定义 3DES + zlib）。
 ///
@@ -78,7 +79,7 @@ class QrcDecryptor {
     }
     final decrypted = _processBlocks(encrypted, _decryptSchedule);
     try {
-      return utf8.decode(zlib.decode(decrypted), allowMalformed: true);
+      return utf8.decode(boundedZlibDecode(decrypted), allowMalformed: true);
     } on Object catch (error) {
       throw FormatException('Invalid QRC payload: $error');
     }
