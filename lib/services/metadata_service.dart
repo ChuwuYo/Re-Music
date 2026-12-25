@@ -511,9 +511,7 @@ class MetadataService {
           customTags = Map<String, String>.from(metadata.customMetadata);
           break;
         case VorbisMetadata metadata:
-          structuredArtists = VorbisArtistTagParser.readStructuredArtists(
-            filePath,
-          );
+          structuredArtists = VorbisArtistTagParser.readArtists(filePath);
           composer = metadata.composer.isNotEmpty
               ? metadata.composer.join(', ')
               : null;

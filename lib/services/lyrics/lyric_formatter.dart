@@ -345,12 +345,15 @@ class LyricFormatter {
     LyricFormatOptions options,
   ) {
     final tracks = _orderedTracks(options);
+    final isWordTimed = lineList.any((line) => line.syllables.isNotEmpty);
 
     final buffer = StringBuffer()
       ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
       ..writeln(
         '<tt xmlns="http://www.w3.org/ns/ttml" '
-        'xmlns:ttm="http://www.w3.org/ns/ttml#metadata">',
+        'xmlns:ttm="http://www.w3.org/ns/ttml#metadata" '
+        'xmlns:itunes="http://music.apple.com/lyric-ttml-internal" '
+        'itunes:timing="${isWordTimed ? 'Word' : 'Line'}">',
       );
 
     if (options.includeMetadataHeaders) {
@@ -403,11 +406,13 @@ class LyricFormatter {
         }
       }
 
+      final agent = options.includeMetadataHeaders ? ' ttm:agent="v1"' : '';
       final role = line.isBackgroundVocal ? ' ttm:role="x-bg"' : '';
 
       buffer
         ..write('      <p begin="${formatTtmlTimestamp(begin)}" ')
-        ..write('end="${formatTtmlTimestamp(safeEnd)}"$role>');
+        ..write('end="${formatTtmlTimestamp(safeEnd)}" ')
+        ..write('itunes:key="L${i + 1}"$agent$role>');
 
       if (normalizedSyllables.isEmpty) {
         buffer.write(_xmlEscape(line.originalText));
@@ -463,7 +468,8 @@ class LyricFormatter {
     ];
     buffer
       ..writeln('  <head>')
-      ..writeln('    <metadata>');
+      ..writeln('    <metadata>')
+      ..writeln('      <ttm:agent type="person" xml:id="v1"/>');
     if (title != null && title.isNotEmpty) {
       buffer.writeln('      <ttm:title>${_xmlEscape(title)}</ttm:title>');
     }

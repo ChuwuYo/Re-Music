@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../constants.dart';
 import 'artist_name_service.dart';
+import 'lyrics/bounded_zlib.dart';
 
 class Mp3ArtistTagParser {
   Mp3ArtistTagParser._();
@@ -67,12 +68,19 @@ class Mp3ArtistTagParser {
 
       if ((header[5] & 0x40) != 0) {
         final extendedHeaderBytes = reader.readSync(4);
+        if (extendedHeaderBytes.length < 4) {
+          return _buildArtistMap(trackArtists, albumArtists);
+        }
         final extendedHeaderSize = majorVersion == 4
             ? _decodeSyncSafeInt(extendedHeaderBytes)
             : _decodeBigEndianInt(extendedHeaderBytes);
         final extendedHeaderTotalSize = majorVersion == 4
             ? extendedHeaderSize
             : 4 + extendedHeaderSize;
+        if (extendedHeaderTotalSize < 4 ||
+            10 + extendedHeaderTotalSize > tagEnd) {
+          return _buildArtistMap(trackArtists, albumArtists);
+        }
         reader.setPositionSync(10 + extendedHeaderTotalSize);
         offset = 10 + extendedHeaderTotalSize;
       }
@@ -93,6 +101,14 @@ class Mp3ArtistTagParser {
           break;
         }
 
+        final isTrackArtist = frameId == AppConstants.mp3TrackArtistFrameId;
+        final isAlbumArtist = frameId == AppConstants.mp3AlbumArtistFrameId;
+        if ((!isTrackArtist && !isAlbumArtist) ||
+            frameSize > AppConstants.id3TextFrameMaxBytes) {
+          offset += 10 + frameSize;
+          continue;
+        }
+
         final frameData = reader.readSync(frameSize);
         final normalizedFrameData = _normalizeId3FrameData(
           frameData,
@@ -106,9 +122,9 @@ class Mp3ArtistTagParser {
         }
 
         final frameArtists = _decodeId3TextFrameValues(normalizedFrameData);
-        if (frameId == AppConstants.mp3TrackArtistFrameId) {
+        if (isTrackArtist) {
           trackArtists.addAll(frameArtists);
-        } else if (frameId == AppConstants.mp3AlbumArtistFrameId) {
+        } else {
           albumArtists.addAll(frameArtists);
         }
 
@@ -192,7 +208,10 @@ class Mp3ArtistTagParser {
     }
     if (compression) {
       try {
-        payload = Uint8List.fromList(ZLibDecoder().convert(payload));
+        payload = boundedZlibDecode(
+          payload,
+          maxOutputBytes: AppConstants.id3TextFrameMaxBytes,
+        );
       } catch (_) {
         return null;
       }

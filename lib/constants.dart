@@ -431,6 +431,9 @@ class AppConstants {
   static const String mp3AlbumArtistFrameId = 'TPE2';
   static const String vorbisTrackArtistCommentKey = 'ARTIST';
   static const String vorbisAlbumArtistCommentKey = 'ALBUMARTIST';
+  static const String vorbisLegacyAlbumArtistCommentKey = 'ALBUM ARTIST';
+  static const int id3TextFrameMaxBytes = 256 * 1024;
+  static const int vorbisCommentMaxBytes = 2 * 1024 * 1024;
 
   /// 可选的艺术家分隔符列表
   static const List<String> artistSeparatorOptions = ['_', ';', ',', '·', '、'];

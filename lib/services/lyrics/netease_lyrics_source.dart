@@ -180,25 +180,38 @@ class NeteaseLyricsSource extends HttpLyricsSource {
 
     if (originalDoc == null || originalDoc.isEmpty) return null;
 
-    final transRaw =
-        (useYrc ? _extractLyricField(decoded, 'ytlrc') : null) ??
-        _extractLyricField(decoded, 'tlyric');
-    final romaRaw =
-        (useYrc ? _extractLyricField(decoded, 'yromalrc') : null) ??
-        _extractLyricField(decoded, 'romalrc');
-
-    final transDoc = transRaw != null
-        ? LyricParser.parse(transRaw, splitInlineTranslation: false)
+    final ytlrcRaw = useYrc ? _extractLyricField(decoded, 'ytlrc') : null;
+    final yromalrcRaw = useYrc ? _extractLyricField(decoded, 'yromalrc') : null;
+    final tlyricRaw = ytlrcRaw == null
+        ? _extractLyricField(decoded, 'tlyric')
         : null;
-    final romaDoc = romaRaw != null
-        ? LyricParser.parse(romaRaw, splitInlineTranslation: false)
+    final romalrcRaw = yromalrcRaw == null
+        ? _extractLyricField(decoded, 'romalrc')
         : null;
 
-    final merged = LyricParser.mergeTracks(
-      original: originalDoc,
-      translation: transDoc,
-      romanization: romaDoc,
-    );
+    LyricDocument? parseAux(String? raw) => raw != null
+        ? LyricParser.parse(raw, splitInlineTranslation: false)
+        : null;
+
+    var merged = originalDoc;
+    if (ytlrcRaw != null || yromalrcRaw != null) {
+      merged = LyricParser.mergeTracks(
+        original: merged,
+        translation: parseAux(ytlrcRaw),
+        romanization: parseAux(yromalrcRaw),
+      );
+    }
+    if (tlyricRaw != null || romalrcRaw != null) {
+      final lrcRef = useYrc && lrcText != null
+          ? LyricParser.parse(lrcText, source: 'netease')
+          : null;
+      merged = LyricParser.mergeTracks(
+        original: merged,
+        translation: parseAux(tlyricRaw),
+        romanization: parseAux(romalrcRaw),
+        referenceOriginal: lrcRef,
+      );
+    }
 
     return LyricSourceHelpers.enrichDocumentMetadata(
       merged,
