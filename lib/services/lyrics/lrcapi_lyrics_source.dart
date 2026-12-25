@@ -21,6 +21,10 @@ class LrcApiLyricsSource extends HttpLyricsSource {
     r'<\s*span\b[^>]*\bbegin\s*=',
     caseSensitive: false,
   );
+  static final RegExp _untimedTtmlPattern = RegExp(
+    r'''itunes:timing\s*=\s*["']none["']''',
+    caseSensitive: false,
+  );
   static final RegExp _plainTextPrefix = RegExp(
     r'^\s*\[!text\]\s*',
     caseSensitive: false,
@@ -128,7 +132,7 @@ class LrcApiLyricsSource extends HttpLyricsSource {
   @override
   Future<LyricDocument?> fetchLyrics(LyricCandidate candidate) async {
     final ttml = LyricSourceHelpers.nonEmptyString(candidate.extra['lrcTtml']);
-    if (ttml.isNotEmpty) {
+    if (ttml.isNotEmpty && !_untimedTtmlPattern.hasMatch(ttml)) {
       final doc = LyricParser.parse(
         ttml,
         formatHint: LyricFormat.ttml,
@@ -159,7 +163,7 @@ class LrcApiLyricsSource extends HttpLyricsSource {
   }
 
   static bool _hasTimedTtml(String ttml) {
-    if (ttml.contains('itunes:timing="None"')) return false;
+    if (_untimedTtmlPattern.hasMatch(ttml)) return false;
     return _ttmlWordSpan.hasMatch(ttml);
   }
 

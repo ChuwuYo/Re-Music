@@ -105,6 +105,32 @@ void main() {
       expect(lyricLine.syllables, hasLength(3));
     });
 
+    test('bridges drifted tlyric/romalrc onto YRC via LRC reference', () async {
+      final client = MockClient((_) async {
+        return jsonHttpResponse({
+          'code': 200,
+          'yrc': {
+            'lyric':
+                '[1500,1000](1500,500,0)你(2000,500,0)好\n'
+                '[3500,1000](3500,1000,0)A / B',
+          },
+          'lrc': {'lyric': '[00:01.00]你好\n[00:03.00]A / B'},
+          'tlyric': {'lyric': '[00:01.00]Hello\n[00:03.00]甲 / 乙'},
+          'romalrc': {'lyric': '[00:01.00]ni hao'},
+        });
+      });
+      final doc = await NeteaseLyricsSource(client: client).fetchLyrics(
+        const LyricCandidate(
+          sourceId: LyricSourceId.netease,
+          id: '1',
+          title: '你好',
+        ),
+      );
+      expect(doc!.lines[0].translationText, 'Hello');
+      expect(doc.lines[0].romanizationText, 'ni hao');
+      expect(doc.lines[1].translationText, '甲 / 乙');
+    });
+
     test(
       'falls back to LRC when YRC is absent and throws on HTTP error',
       () async {

@@ -27,10 +27,6 @@ class VorbisArtistTagParser {
     0x73,
   ];
 
-  static Map<String, List<String>> readStructuredArtists(String filePath) {
-    return readArtists(filePath);
-  }
-
   static Map<String, List<String>> readArtists(String filePath) {
     final file = File(filePath);
     if (!file.existsSync()) {
@@ -101,6 +97,9 @@ class VorbisArtistTagParser {
       final blockLength = header[3] | (header[2] << 8) | (header[1] << 16);
 
       if (blockType == 4) {
+        if (blockLength > AppConstants.vorbisCommentMaxBytes) {
+          return _emptyArtistMap();
+        }
         final bytes = reader.readSync(blockLength);
         return _parseVorbisCommentBlock(bytes);
       }
@@ -187,7 +186,10 @@ class VorbisArtistTagParser {
     bool ensureLength(int length) {
       while (data.length - offset < length) {
         final nextChunk = readAdditionalData?.call();
-        if (nextChunk == null || nextChunk.isEmpty) {
+        if (nextChunk == null ||
+            nextChunk.isEmpty ||
+            data.length + nextChunk.length >
+                AppConstants.vorbisCommentMaxBytes) {
           return false;
         }
         data.addAll(nextChunk);
@@ -199,28 +201,23 @@ class VorbisArtistTagParser {
       return _emptyArtistMap();
     }
 
-    final vendorLength = _decodeLittleEndianInt(
-      data.sublist(offset, offset + 4),
-    );
+    final vendorLength = _readUint32Le(data, offset);
     offset += 4;
     if (!ensureLength(vendorLength + 4)) {
       return _emptyArtistMap();
     }
 
     offset += vendorLength;
-    final commentCount = _decodeLittleEndianInt(
-      data.sublist(offset, offset + 4),
-    );
+    final commentCount = _readUint32Le(data, offset);
     offset += 4;
 
     final trackArtists = <String>[];
     final albumArtists = <String>[];
+    final legacyAlbumArtists = <String>[];
 
     for (var index = 0; index < commentCount; index++) {
       if (!ensureLength(4)) break;
-      final commentLength = _decodeLittleEndianInt(
-        data.sublist(offset, offset + 4),
-      );
+      final commentLength = _readUint32Le(data, offset);
       offset += 4;
       if (!ensureLength(commentLength)) break;
 
@@ -235,24 +232,29 @@ class VorbisArtistTagParser {
 
       final key = comment.substring(0, separatorIndex).toUpperCase();
       final value = comment.substring(separatorIndex + 1);
+      if (value.trim().isEmpty) continue;
       if (key == AppConstants.vorbisTrackArtistCommentKey) {
         trackArtists.add(value);
       } else if (key == AppConstants.vorbisAlbumArtistCommentKey) {
         albumArtists.add(value);
+      } else if (key == AppConstants.vorbisLegacyAlbumArtistCommentKey) {
+        legacyAlbumArtists.add(value);
       }
     }
 
     return ArtistNameService.buildArtistMap(
       rawTrackArtists: trackArtists,
-      rawAlbumArtists: albumArtists,
+      rawAlbumArtists: albumArtists.isNotEmpty
+          ? albumArtists
+          : legacyAlbumArtists,
     );
   }
 
-  static int _decodeLittleEndianInt(List<int> bytes) {
-    return ByteData.sublistView(
-      Uint8List.fromList(bytes),
-    ).getUint32(0, Endian.little);
-  }
+  static int _readUint32Le(List<int> data, int offset) =>
+      data[offset] |
+      (data[offset + 1] << 8) |
+      (data[offset + 2] << 16) |
+      (data[offset + 3] << 24);
 
   static Map<String, List<String>> _emptyArtistMap() {
     return const {

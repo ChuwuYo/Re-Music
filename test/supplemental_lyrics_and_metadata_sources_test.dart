@@ -1162,6 +1162,23 @@ void main() {
         expect(doc, isNotNull);
         expect(doc!.lines.first.originalText, 'First line');
 
+        final singleQuotedDoc = await source.fetchLyrics(
+          const LyricCandidate(
+            sourceId: LyricSourceId.lrcapi,
+            id: 'single-quote',
+            title: 'Plain Song',
+            artists: [],
+            extra: {
+              'lrcTtml':
+                  "<tt itunes:timing='none'><body><div>"
+                  '<p><span begin="0:01.000" end="0:02.000">Untimed</span></p>'
+                  '</div></body></tt>',
+              'lrc': '[00:01.00]Fallback',
+            },
+          ),
+        );
+        expect(singleQuotedDoc!.lines.single.originalText, 'Fallback');
+
         final emptyDoc = await source.fetchLyrics(
           const LyricCandidate(
             sourceId: LyricSourceId.lrcapi,

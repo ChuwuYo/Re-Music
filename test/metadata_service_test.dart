@@ -10,6 +10,7 @@ import 'package:bragimint/models/audio_file.dart';
 import 'package:bragimint/services/artist_name_service.dart';
 import 'package:bragimint/services/metadata_service.dart';
 import 'package:bragimint/services/mp3_artist_tag_parser.dart';
+import 'package:bragimint/services/vorbis_artist_tag_parser.dart';
 
 void main() {
   group('Artist semantics', () {
@@ -1537,6 +1538,217 @@ void main() {
       );
       expect(fromRaw[AppConstants.tagArtistTrackKey], ['A', 'B', 'C']);
       expect(fromRaw[AppConstants.tagArtistAlbumKey], ['X', 'Y']);
+    });
+
+    test(
+      'Mp3ArtistTagParser rejects compressed ID3 frame decompression bombs',
+      () {
+        final rawBomb = [
+          0,
+          ...List<int>.filled(AppConstants.id3TextFrameMaxBytes + 1024, 0x41),
+        ];
+        final compressed = zlib.encode(rawBomb);
+        final v3Payload = [
+          (rawBomb.length >> 24) & 0xFF,
+          (rawBomb.length >> 16) & 0xFF,
+          (rawBomb.length >> 8) & 0xFF,
+          rawBomb.length & 0xFF,
+          ...compressed,
+        ];
+        expect(
+          MetadataService.decodeId3TextFrameValuesForTest(
+            v3Payload,
+            majorVersion: 3,
+            formatFlags: 0x80,
+          ),
+          isEmpty,
+        );
+        int synch(int v, int shift) => (v >> shift) & 0x7F;
+        final v4Payload = [
+          synch(rawBomb.length, 21),
+          synch(rawBomb.length, 14),
+          synch(rawBomb.length, 7),
+          synch(rawBomb.length, 0),
+          ...compressed,
+        ];
+        expect(
+          MetadataService.decodeId3TextFrameValuesForTest(
+            v4Payload,
+            majorVersion: 4,
+            formatFlags: 0x09,
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test('VorbisArtistTagParser falls back to legacy ALBUM ARTIST key', () {
+      final comments = [
+        'ARTIST=Track A',
+        'ALBUMARTIST=',
+        'ALBUM ARTIST=Legacy Album',
+      ];
+      final builder = BytesBuilder();
+      void writeU32Le(int v) => builder.add([
+        v & 0xFF,
+        (v >> 8) & 0xFF,
+        (v >> 16) & 0xFF,
+        (v >> 24) & 0xFF,
+      ]);
+      writeU32Le(0);
+      writeU32Le(comments.length);
+      for (final c in comments) {
+        final bytes = utf8.encode(c);
+        writeU32Le(bytes.length);
+        builder.add(bytes);
+      }
+      final parsed = MetadataService.parseVorbisCommentBlockForTest(
+        builder.toBytes(),
+      );
+      expect(parsed[AppConstants.tagArtistTrackKey], ['Track A']);
+      expect(parsed[AppConstants.tagArtistAlbumKey], ['Legacy Album']);
+    });
+
+    test(
+      'Mp3ArtistTagParser rejects oversized ID3 extended header and skips oversized frames',
+      () {
+        final tempDir = Directory.systemTemp.createTempSync('mp3_bounds_test_');
+        addTearDown(() => tempDir.deleteSync(recursive: true));
+
+        // 1) ID3v2.3 with extended header size exceeding tagEnd -> empty map.
+        final badExtFile = File('${tempDir.path}/bad_ext.mp3');
+        badExtFile.writeAsBytesSync([
+          0x49, 0x44, 0x33, // ID3
+          3, 0, // v2.3
+          0x40, // extended header flag
+          0, 0, 0, 10, // tagSize = 10
+          0, 0, 0, 100, // ext header size = 100 (> tagEnd)
+          0, 0, 0, 0, 0, 0,
+        ]);
+        final badExt = Mp3ArtistTagParser.readArtists(badExtFile.path);
+        expect(badExt[AppConstants.tagArtistTrackKey], isEmpty);
+        expect(badExt[AppConstants.tagArtistAlbumKey], isEmpty);
+
+        // 1b) ID3v2.4 with truncated extended header size (< 4) -> empty map.
+        final shortV4ExtFile = File('${tempDir.path}/short_v4_ext.mp3');
+        shortV4ExtFile.writeAsBytesSync([
+          0x49, 0x44, 0x33, // ID3
+          4, 0, // v2.4
+          0x40, // extended header flag
+          0, 0, 0, 10, // tagSize = 10
+          0, 0, 0, 2, // ext header size = 2 (< 4)
+          0, 0, 0, 0, 0, 0,
+        ]);
+        final shortV4Ext = Mp3ArtistTagParser.readArtists(shortV4ExtFile.path);
+        expect(shortV4Ext[AppConstants.tagArtistTrackKey], isEmpty);
+        expect(shortV4Ext[AppConstants.tagArtistAlbumKey], isEmpty);
+
+        // 2) Oversized TPE1 + non-artist APIC frame followed by valid TPE2.
+        final oversizedLen = AppConstants.id3TextFrameMaxBytes + 16;
+        final apicPayload = [0, 1, 2, 3];
+        final tpe2Payload = [3, ...utf8.encode('Valid Album Artist')];
+        final totalTagSize =
+            10 +
+            oversizedLen +
+            10 +
+            apicPayload.length +
+            10 +
+            tpe2Payload.length;
+        int synch(int v, int shift) => (v >> shift) & 0x7F;
+        final skipFile = File('${tempDir.path}/skip_oversized.mp3');
+        final bytes = BytesBuilder()
+          ..add([
+            0x49,
+            0x44,
+            0x33,
+            3,
+            0,
+            0,
+            synch(totalTagSize, 21),
+            synch(totalTagSize, 14),
+            synch(totalTagSize, 7),
+            synch(totalTagSize, 0),
+          ])
+          ..add(utf8.encode('TPE1'))
+          ..add([
+            (oversizedLen >> 24) & 0xFF,
+            (oversizedLen >> 16) & 0xFF,
+            (oversizedLen >> 8) & 0xFF,
+            oversizedLen & 0xFF,
+            0,
+            0,
+          ])
+          ..add(Uint8List(oversizedLen))
+          ..add(utf8.encode('APIC'))
+          ..add([0, 0, 0, apicPayload.length, 0, 0])
+          ..add(apicPayload)
+          ..add(utf8.encode('TPE2'))
+          ..add([0, 0, 0, tpe2Payload.length, 0, 0])
+          ..add(tpe2Payload);
+        skipFile.writeAsBytesSync(bytes.toBytes());
+        final result = Mp3ArtistTagParser.readArtists(skipFile.path);
+        expect(result[AppConstants.tagArtistTrackKey], isEmpty);
+        expect(result[AppConstants.tagArtistAlbumKey], ['Valid Album Artist']);
+      },
+    );
+
+    test('VorbisArtistTagParser skips oversized FLAC Vorbis comment block', () {
+      final tempDir = Directory.systemTemp.createTempSync(
+        'vorbis_bounds_test_',
+      );
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final oversizedLen = AppConstants.vorbisCommentMaxBytes + 1;
+      final flacFile = File('${tempDir.path}/oversized.flac');
+      flacFile.writeAsBytesSync([
+        0x66, 0x4C, 0x61, 0x43, // fLaC
+        0x84, // isLast=1, blockType=4 (VORBIS_COMMENT)
+        (oversizedLen >> 16) & 0xFF,
+        (oversizedLen >> 8) & 0xFF,
+        oversizedLen & 0xFF,
+      ]);
+      final parsed = VorbisArtistTagParser.readArtists(flacFile.path);
+      expect(parsed[AppConstants.tagArtistTrackKey], isEmpty);
+      expect(parsed[AppConstants.tagArtistAlbumKey], isEmpty);
+
+      // Multi-page Ogg OpusTags exceeding vorbisCommentMaxBytes stops safely.
+      final oggFile = File('${tempDir.path}/oversized.ogg');
+      final ogg = BytesBuilder();
+      void writeOggPage(List<int> payload) {
+        final fullSegs = payload.length ~/ 255;
+        final rem = payload.length % 255;
+        final segCount = fullSegs + (rem > 0 ? 1 : 0);
+        ogg
+          ..add(utf8.encode('OggS'))
+          ..add(Uint8List(22))
+          ..addByte(segCount)
+          ..add(List<int>.filled(fullSegs, 255));
+        if (rem > 0) ogg.addByte(rem);
+        ogg.add(payload);
+      }
+
+      final page1 = BytesBuilder()
+        ..add(utf8.encode('OpusTags'))
+        ..add([0, 0, 0, 0]) // vendorLen = 0
+        ..add([1, 0, 0, 0]) // commentCount = 1
+        ..add([
+          oversizedLen & 0xFF,
+          (oversizedLen >> 8) & 0xFF,
+          (oversizedLen >> 16) & 0xFF,
+          (oversizedLen >> 24) & 0xFF,
+        ]);
+      writeOggPage(page1.toBytes());
+      final chunk = Uint8List(255 * 255);
+      for (
+        var written = 0;
+        written <= AppConstants.vorbisCommentMaxBytes;
+        written += chunk.length
+      ) {
+        writeOggPage(chunk);
+      }
+      oggFile.writeAsBytesSync(ogg.toBytes());
+      final oggParsed = VorbisArtistTagParser.readArtists(oggFile.path);
+      expect(oggParsed[AppConstants.tagArtistTrackKey], isEmpty);
+      expect(oggParsed[AppConstants.tagArtistAlbumKey], isEmpty);
     });
   });
 }

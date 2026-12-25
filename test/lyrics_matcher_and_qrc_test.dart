@@ -356,6 +356,50 @@ void main() {
         greaterThanOrEqualTo(0.95),
       );
     });
+
+    test(
+      'canonicalizes version markers and matches parenthesized artist aliases',
+      () {
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: 'Idol', artists: []),
+            candidate(title: 'Idol (Off Vocal)', artists: []),
+          ),
+          lessThan(0.4),
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: 'Idol (Live)', artists: []),
+            candidate(title: 'Idol (现场)', artists: []),
+          ),
+          greaterThan(0.45),
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: '晴天', artists: ['周杰伦']),
+            candidate(
+              title: '晴天',
+              artists: ['周杰伦 (Jay Chou)'],
+              album: '',
+              durationMs: null,
+            ),
+          ),
+          1.0,
+        );
+        expect(
+          LyricsMatcher.score(
+            const LyricSearchQuery(title: '恋爱循环', artists: ['花泽香菜']),
+            candidate(
+              title: '恋爱循环',
+              artists: ['千石抚子 (CV: 花泽香菜)'],
+              album: '',
+              durationMs: null,
+            ),
+          ),
+          1.0,
+        );
+      },
+    );
   });
 
   group('LyricsMatcher.rankCandidates', () {

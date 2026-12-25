@@ -197,6 +197,9 @@ void main() {
         ),
       );
       expect(ttml, contains('<ttm:title>Title</ttm:title>'));
+      expect(ttml, contains('<ttm:agent type="person" xml:id="v1"/>'));
+      expect(ttml, contains('itunes:timing="Line"'));
+      expect(ttml, contains('itunes:key="L1" ttm:agent="v1"'));
       expect(
         ttml,
         contains(
@@ -452,6 +455,13 @@ void main() {
       );
       expect(formatted, startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
       expect(formatted, contains('<tt xmlns="http://www.w3.org/ns/ttml"'));
+      expect(
+        formatted,
+        contains('xmlns:itunes="http://music.apple.com/lyric-ttml-internal"'),
+      );
+      expect(formatted, contains('itunes:timing="Word"'));
+      expect(formatted, contains('itunes:key="L1"'));
+      expect(formatted, isNot(contains('ttm:agent=')));
       expect(formatted, contains('ttm:role="x-bg"'));
       expect(
         formatted,

@@ -10,7 +10,7 @@ class PreparedLyricQuery {
     required this.normalizedTitle,
     required this.titleTokens,
     required this.titleVersionMarkers,
-    required this.normalizedArtists,
+    required this.artistVariantSets,
     required this.joinedArtists,
     required this.normalizedAlbum,
     required this.durationMs,
@@ -18,17 +18,13 @@ class PreparedLyricQuery {
 
   factory PreparedLyricQuery.from(LyricSearchQuery query) {
     final normalizedTitle = LyricsMatcher.normalizeText(query.title);
-    final normalizedArtists = query.artists
-        .map(LyricsMatcher.normalizeText)
-        .where((artist) => artist.isNotEmpty)
-        .toSet();
     return PreparedLyricQuery._(
       normalizedTitle: normalizedTitle,
       titleTokens: normalizedTitle.isEmpty
           ? const <String>[]
           : normalizedTitle.split(' '),
       titleVersionMarkers: LyricsMatcher._extractVersionMarkers(query.title),
-      normalizedArtists: normalizedArtists,
+      artistVariantSets: _buildArtistVariantSets(query.artists),
       joinedArtists: LyricsMatcher.normalizeText(query.artists.join(' ')),
       normalizedAlbum: LyricsMatcher.normalizeText(query.album),
       durationMs: query.durationMs,
@@ -38,10 +34,22 @@ class PreparedLyricQuery {
   final String normalizedTitle;
   final List<String> titleTokens;
   final Set<String> titleVersionMarkers;
-  final Set<String> normalizedArtists;
+  final List<Set<String>> artistVariantSets;
   final String joinedArtists;
   final String normalizedAlbum;
   final int? durationMs;
+}
+
+List<Set<String>> _buildArtistVariantSets(List<String> artists) {
+  final seen = <String>{};
+  final variants = <Set<String>>[];
+  for (final rawArtist in artists) {
+    final norm = LyricsMatcher.normalizeText(rawArtist);
+    if (norm.isNotEmpty && seen.add(norm)) {
+      variants.add(LyricsMatcher._artistVariants(rawArtist, norm));
+    }
+  }
+  return variants;
 }
 
 /// Pre-normalized candidate fields for reuse across searches (e.g. AMLL index).
@@ -74,14 +82,12 @@ class PreparedLyricCandidate {
   final List<String> titleTokens;
   final Set<String> titleVersionMarkers;
 
-  Set<String>? _normalizedArtists;
+  List<Set<String>>? _artistVariantSets;
   String? _joinedArtists;
   String? _normalizedAlbum;
 
-  Set<String> get normalizedArtists => _normalizedArtists ??= candidate.artists
-      .map(LyricsMatcher.normalizeText)
-      .where((artist) => artist.isNotEmpty)
-      .toSet();
+  List<Set<String>> get artistVariantSets =>
+      _artistVariantSets ??= _buildArtistVariantSets(candidate.artists);
 
   String get joinedArtists => _joinedArtists ??= LyricsMatcher.normalizeText(
     candidate.artists.join(' '),
@@ -103,8 +109,16 @@ class LyricsMatcher {
   static const double _albumWeight = 0.05;
 
   static final RegExp _versionMarker = RegExp(
-    r'\blive\b|\bremix\b|\bdj\b|\binstrumental\b|伴奏|纯音乐|翻唱|\bcover\b|'
-    r'\bacoustic\b|演唱会|现场',
+    r'\blive\b|\bremix\b|\bdj\b|\binstrumental\b|\binst\b|off\s*vocal|'
+    r'伴奏|纯音乐|翻唱|\bcover\b|\bacoustic\b|演唱会|现场|'
+    r'tv\s*size|tvサイズ|\bkaraoke\b|卡拉\s*ok|\bdemo\b',
+    caseSensitive: false,
+  );
+  static final RegExp _artistAliasParens = RegExp(
+    r'^(.*?)\s*[（(]([^()（）]+)[)）]\s*$',
+  );
+  static final RegExp _artistCvPrefix = RegExp(
+    r'^(?:cv|vo)[.:：\s]+',
     caseSensitive: false,
   );
   static final RegExp _unicodeAlphaNum = RegExp(r'[\p{L}\p{N}]', unicode: true);
@@ -182,7 +196,7 @@ class LyricsMatcher {
       return 0.0;
     }
 
-    final hasArtists = query.normalizedArtists.isNotEmpty;
+    final hasArtists = query.artistVariantSets.isNotEmpty;
     final hasDuration =
         (query.durationMs ?? 0) > 0 && (candidate.durationMs ?? 0) > 0;
     final hasAlbum =
@@ -250,8 +264,41 @@ class LyricsMatcher {
     if (!_versionMarker.hasMatch(title)) return const <String>{};
     return _versionMarker
         .allMatches(title)
-        .map((match) => normalizeText(match.group(0)!))
+        .map((match) => _canonicalVersionMarker(normalizeText(match.group(0)!)))
         .toSet();
+  }
+
+  static String _canonicalVersionMarker(String marker) => switch (marker) {
+    'live' || '演唱会' || '现场' => 'live',
+    'instrumental' ||
+    'inst' ||
+    'off vocal' ||
+    'offvocal' ||
+    '伴奏' ||
+    '纯音乐' ||
+    'karaoke' ||
+    '卡拉 ok' ||
+    '卡拉ok' => 'inst',
+    'cover' || '翻唱' => 'cover',
+    'tv size' || 'tvsize' || 'tvサイズ' => 'tv_size',
+    _ => marker,
+  };
+
+  static Set<String> _artistVariants(String raw, String normalizedFull) {
+    if (!raw.contains('(') && !raw.contains('（')) {
+      return {normalizedFull};
+    }
+    final variants = <String>{normalizedFull};
+    final match = _artistAliasParens.firstMatch(raw.trim());
+    if (match != null) {
+      final before = normalizeText(match.group(1)!);
+      final inside = normalizeText(
+        match.group(2)!.trim().replaceFirst(_artistCvPrefix, ''),
+      );
+      if (before.isNotEmpty) variants.add(before);
+      if (inside.isNotEmpty) variants.add(inside);
+    }
+    return variants;
   }
 
   static bool _hasVersionMismatchSets(
@@ -269,30 +316,47 @@ class LyricsMatcher {
     PreparedLyricQuery query,
     PreparedLyricCandidate candidate,
   ) {
-    final queryArtists = query.normalizedArtists;
-    final candidateArtists = candidate.normalizedArtists;
+    final queryArtists = query.artistVariantSets;
+    final candidateArtists = candidate.artistVariantSets;
     if (queryArtists.isEmpty && candidateArtists.isEmpty) return 1.0;
     if (queryArtists.isEmpty || candidateArtists.isEmpty) return 0.0;
 
-    final unmatched = candidateArtists.toSet();
-    final remainingQuery = <String>[];
+    final unmatchedCandidateIndices = <int>{
+      for (var i = 0; i < candidateArtists.length; i++) i,
+    };
+    final remainingQuery = <int>[];
     var matches = 0.0;
-    // Match exact artist names first so fuzzy matching cannot steal them.
-    for (final queryArtist in queryArtists) {
-      if (unmatched.remove(queryArtist)) {
+    // Match exact artist names (including parenthesized aliases) first so
+    // fuzzy matching cannot steal them.
+    for (var q = 0; q < queryArtists.length; q++) {
+      final qVars = queryArtists[q];
+      int? exactCandidateIdx;
+      for (final c in unmatchedCandidateIndices) {
+        if (qVars.any(candidateArtists[c].contains)) {
+          exactCandidateIdx = c;
+          break;
+        }
+      }
+      if (exactCandidateIdx != null) {
+        unmatchedCandidateIndices.remove(exactCandidateIdx);
         matches += 1.0;
       } else {
-        remainingQuery.add(queryArtist);
+        remainingQuery.add(q);
       }
     }
-    if (remainingQuery.isNotEmpty && unmatched.isNotEmpty) {
-      final candidateList = unmatched.toList(growable: false);
+    if (remainingQuery.isNotEmpty && unmatchedCandidateIndices.isNotEmpty) {
       final pairs = <({int qIndex, int cIndex, double similarity})>[];
-      for (var q = 0; q < remainingQuery.length; q++) {
-        for (var c = 0; c < candidateList.length; c++) {
-          final similarity = _similarity(remainingQuery[q], candidateList[c]);
-          if (similarity > 0.0) {
-            pairs.add((qIndex: q, cIndex: c, similarity: similarity));
+      for (final q in remainingQuery) {
+        for (final c in unmatchedCandidateIndices) {
+          var best = 0.0;
+          for (final qv in queryArtists[q]) {
+            for (final cv in candidateArtists[c]) {
+              final s = _similarity(qv, cv);
+              if (s > best) best = s;
+            }
+          }
+          if (best > 0.0) {
+            pairs.add((qIndex: q, cIndex: c, similarity: best));
           }
         }
       }
@@ -308,14 +372,13 @@ class LyricsMatcher {
         usedCandidate.add(pair.cIndex);
         matches += pair.similarity;
         if (pair.similarity >= 0.85) {
-          unmatched.remove(candidateList[pair.cIndex]);
+          unmatchedCandidateIndices.remove(pair.cIndex);
         }
       }
     }
     final average = matches / queryArtists.length;
-    final extraPenalty = candidateArtists.isEmpty
-        ? 0.0
-        : unmatched.length / candidateArtists.length;
+    final extraPenalty =
+        unmatchedCandidateIndices.length / candidateArtists.length;
     final setScore = (average * (1 - extraPenalty * 0.15)).clamp(0.0, 1.0);
     // Also compare joined artist strings so single acts split differently
     // (e.g. "Earth, Wind & Fire" vs ["Earth", "Wind", "Fire"]) stay accurate.

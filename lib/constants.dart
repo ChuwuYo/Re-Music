@@ -41,6 +41,7 @@ class AppConstants {
   static const int lyricTimestampPrecisionMin = 2;
   static const int lyricTimestampPrecisionMax = 3;
   static const int lyricTrackMergeToleranceMs = 100;
+  static const int lyricBridgeMaxDriftMs = 15000;
   static const int lyricFallbackLineDurationMs = 3000;
   static const String lyricInlineTranslationSeparator = ' / ';
   static const List<String> supportedSidecarLyricExtensions = ['lrc', 'ttml'];
@@ -431,6 +432,9 @@ class AppConstants {
   static const String mp3AlbumArtistFrameId = 'TPE2';
   static const String vorbisTrackArtistCommentKey = 'ARTIST';
   static const String vorbisAlbumArtistCommentKey = 'ALBUMARTIST';
+  static const String vorbisLegacyAlbumArtistCommentKey = 'ALBUM ARTIST';
+  static const int id3TextFrameMaxBytes = 256 * 1024;
+  static const int vorbisCommentMaxBytes = 2 * 1024 * 1024;
 
   /// 可选的艺术家分隔符列表
   static const List<String> artistSeparatorOptions = ['_', ';', ',', '·', '、'];

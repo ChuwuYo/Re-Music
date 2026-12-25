@@ -655,5 +655,176 @@ void main() {
       expect(LyricParser.parseLrcTimestamp(0, 3, '456'), 3456);
       expect(LyricParser.parseLrcTimestamp(0, 3, '4567'), 3456);
     });
+
+    test('KRC language tracks stay aligned across empty original lines', () {
+      final lang = base64.encode(
+        utf8.encode(
+          jsonEncode({
+            'content': [
+              {
+                'type': 0,
+                'lyricContent': [
+                  ['yi'],
+                  ['er'],
+                ],
+              },
+              {
+                'type': 1,
+                'lyricContent': [
+                  ['one'],
+                  ['two'],
+                ],
+              },
+            ],
+          }),
+        ),
+      );
+      final doc = parse(
+        '[language:$lang]\n'
+        '[1000,500]<0,500,0>一\n'
+        '[2000,500]<0,500,0>\n'
+        '[3000,500]<0,500,0>二',
+      );
+      expect(doc.lines[0].romanizationText, 'yi');
+      expect(doc.lines[1].romanizationText, isNull);
+      expect(doc.lines[2].romanizationText, 'er');
+      expect(doc.lines[0].translationText, 'one');
+      expect(doc.lines[1].translationText, isNull);
+      expect(doc.lines[2].translationText, 'two');
+    });
+
+    test(
+      'mergeTracks uses global closest-first and referenceOriginal bridge',
+      () {
+        const orig = LyricDocument(
+          lines: [
+            LyricLine(startMs: 1000, originalText: 'A'),
+            LyricLine(startMs: 1080, originalText: 'B'),
+          ],
+        );
+        const trans = LyricDocument(
+          lines: [
+            LyricLine(startMs: 1050, originalText: 't1'),
+            LyricLine(startMs: 1075, originalText: 't2'),
+          ],
+        );
+        final closest = LyricParser.mergeTracks(
+          original: orig,
+          translation: trans,
+        );
+        expect(closest.lines[0].translationText, 't1');
+        expect(closest.lines[1].translationText, 't2');
+
+        const yrc = LyricDocument(
+          lines: [LyricLine(startMs: 1600, originalText: '都是勇')],
+        );
+        const lrcRef = LyricDocument(
+          lines: [LyricLine(startMs: 1000, originalText: '都是勇 (合)')],
+        );
+        const drifted = LyricDocument(
+          lines: [LyricLine(startMs: 1010, originalText: 'All brave')],
+        );
+        final bridged = LyricParser.mergeTracks(
+          original: yrc,
+          translation: drifted,
+          referenceOriginal: lrcRef,
+        );
+        expect(bridged.lines.single.translationText, 'All brave');
+
+        const chorusYrc = LyricDocument(
+          lines: [
+            LyricLine(startMs: 10500, originalText: 'Chorus'),
+            LyricLine(startMs: 90500, originalText: 'Chorus'),
+          ],
+        );
+        const chorusRef = LyricDocument(
+          lines: [
+            LyricLine(startMs: 10000, originalText: 'Chorus'),
+            LyricLine(startMs: 90000, originalText: 'Chorus'),
+          ],
+        );
+        const chorusTrans = LyricDocument(
+          lines: [
+            LyricLine(startMs: 10000, originalText: 'C1'),
+            LyricLine(startMs: 90000, originalText: 'C2'),
+          ],
+        );
+        final repeated = LyricParser.mergeTracks(
+          original: chorusYrc,
+          translation: chorusTrans,
+          referenceOriginal: chorusRef,
+        );
+        expect(repeated.lines[0].translationText, 'C1');
+        expect(repeated.lines[1].translationText, 'C2');
+
+        final missingFirst = LyricParser.mergeTracks(
+          original: const LyricDocument(
+            lines: [LyricLine(startMs: 90500, originalText: 'Chorus')],
+          ),
+          translation: chorusTrans,
+          referenceOriginal: chorusRef,
+        );
+        expect(missingFirst.lines.single.translationText, 'C2');
+      },
+    );
+
+    test(
+      'same-timestamp empty LRC line does not absorb lyric as translation',
+      () {
+        final doc = parse('[00:10.00]\n[00:10.00]你好\n[00:10.00]Hello');
+        expect(doc.lines, hasLength(1));
+        expect(doc.lines.single.originalText, '你好');
+        expect(doc.lines.single.translationText, 'Hello');
+      },
+    );
+
+    test('QRC blank word-timestamp line emits no phantom syllable', () {
+      final doc = parse('[12000,500](12000,500)', hint: LyricFormat.qrc);
+      expect(doc.lines.single.hasVerbatimTiming, isFalse);
+      expect(doc.lines.single.originalText, isEmpty);
+    });
+
+    test(
+      'TTML parses iTunesMetadata sidecar, amll:meta, and tts:ruby without gluing furigana',
+      () {
+        const ttml = '''
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:amll="http://www.example.com/ns/amll" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+  <head><metadata>
+    <amll:meta key="musicName" value="Ashita"/>
+    <amll:meta key="artists" value="Aimer"/>
+    <amll:meta key="album" value="Dawn"/>
+    <amll:meta key="ttmlAuthorGithubLogin" value="alice"/>
+    <iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">
+      <translations><translation xml:lang="zh-Hans">
+        <text for="L1">明天<span ttm:role="x-bg">回声</span></text>
+      </translation></translations>
+      <transliterations><transliteration xml:lang="ja-Latn">
+        <text for="L1"><span begin="1s" end="2s">ashita</span><span ttm:role="x-bg">echo</span></text>
+      </transliteration></transliterations>
+    </iTunesMetadata>
+  </metadata></head>
+  <body><div>
+    <p itunes:key="L1">
+      <span tts:ruby="container"><span tts:ruby="base">明日</span><span tts:ruby="textContainer"><span tts:ruby="text" begin="1s" end="1.5s">あ</span><span tts:ruby="text" begin="1.5s" end="2s">した</span></span></span>
+      <span ttm:role="x-bg"><span begin="2s" end="2.5s">Echo</span></span>
+    </p>
+  </div></body>
+</tt>''';
+        final doc = parse(ttml);
+        expect(doc.metadata.title, 'Ashita');
+        expect(doc.metadata.artist, 'Aimer');
+        expect(doc.metadata.album, 'Dawn');
+        expect(doc.metadata.by, 'alice');
+        expect(doc.lines, hasLength(2));
+        expect(doc.lines[0].startMs, 1000);
+        expect(doc.lines[0].endMs, 2000);
+        expect(doc.lines[0].originalText, '明日');
+        expect(doc.lines[0].translationText, '明天');
+        expect(doc.lines[0].romanizationText, 'ashita');
+        expect(doc.lines[1].isBackgroundVocal, isTrue);
+        expect(doc.lines[1].translationText, '回声');
+        expect(doc.lines[1].romanizationText, 'echo');
+      },
+    );
   });
 }
